@@ -393,3 +393,31 @@ Erzeugte Beispiel-PDFs: `artifacts/beispiele/` (nicht eingecheckt).
   Status/Filter, Aktionen Duplizieren/Korrektur/Versendet.
 - Konfiguration Datenbank- und Ablagepfad.
 
+
+---
+
+## 13. Stand Phase 3 (Oberfläche, 2026-11-21)
+
+| Bestandteil | Inhalt |
+|---|---|
+| `src/ERechnung.App` (WPF, MVVM) | Hauptfenster mit Rechnungsliste (Filter Status/Firma/Suche; Öffnen, Duplizieren, Rechnungskorrektur, Als versendet markieren, Entwurf löschen, PDF öffnen, Integritätsprüfung, Ablage öffnen), Absendefirmen inkl. Briefbogen-Upload, Empfänger-Stamm |
+| Rechnungsmaske | 3 Positionsplätze (mehrzeilig), deutsche Zahleneingabe, Live-Berechnung und Live-Prüfung, Vorschläge aus früheren Positionen/Texten, eingebettete PDF-Vorschau (WebView2, entprellt), Rückfrage bei ungespeicherten Änderungen, Finalisieren mit Bestätigung |
+| Start | Speicherorte (empfohlen: Netzlaufwerk) per Dialog, `erechnung.settings.json` neben der EXE (Vorgabe für alle) oder pro Benutzer in `%APPDATA%\ERechnung` |
+| Sitzungssperre | `erechnung.lock` im Datenordner, exklusiv geöffnet; zeigt, wer gerade arbeitet; wird bei Absturz vom Betriebssystem freigegeben |
+| `tests/…App.Tests` | 23 Tests (ViewModels, Sperre, Einstellungen) |
+| `tools/DemoData` | legt einen Datenordner mit fiktiven Demodaten an |
+
+Gesamt: **169 Tests**, alle grün. Oberfläche zusätzlich per Bildschirmfoto mit Demodaten geprüft.
+
+**Befunde**
+
+- Die EXE ist derzeit „framework-dependent“ und benötigt die .NET-10-Desktop-Laufzeit. Auf dem Testrechner ist
+  nur .NET 8 installiert → **Phase 6: self-contained Veröffentlichung** (Laufzeit wird mitgeliefert,
+  keine Installation auf dem Terminal Server nötig).
+- WebView2-Daten liegen im lokalen Profil (`%LOCALAPPDATA%\ERechnung\WebView2`), da der Programmordner auf
+  Terminal Servern meist schreibgeschützt ist. Fehlt die WebView2-Runtime, bleibt „Vorschau extern öffnen“.
+
+**Offen / Ideen für spätere Phasen**
+
+- Speicherorte aus dem laufenden Programm ändern (derzeit: Einstellungsdatei bzw. Dialog beim Start).
+- Phase 4: Layout-Editor (Blockpositionen in mm mit Live-Vorschau), Prüfung hochgeladener Briefbögen auf PDF/A-Tauglichkeit.

@@ -12,6 +12,8 @@ public sealed partial class LineViewModel : ObservableObject
 
     public int Position { get; }
 
+    public string Header => $"Position {Position}";
+
     [ObservableProperty] public partial string Name { get; set; } = "";
     [ObservableProperty] public partial string Description { get; set; } = "";
     [ObservableProperty] public partial string Quantity { get; set; } = "";

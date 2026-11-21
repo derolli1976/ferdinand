@@ -124,12 +124,7 @@
                 <ItemsControl ItemsSource="{Binding Lines}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <GroupBox>
-                                <GroupBox.Header>
-                                    <TextBlock>
-                                        <Run Text="Position" /> <Run Text="{Binding Position, Mode=OneWay}" />
-                                    </TextBlock>
-                                </GroupBox.Header>
+                            <GroupBox Header="{Binding Header}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
@@ -152,12 +147,15 @@
                                     <TextBlock Grid.Row="1" Text="Beschreibung" Style="{StaticResource FieldLabel}" VerticalAlignment="Top" Margin="0,4,8,0" />
                                     <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
                                              AcceptsReturn="True" TextWrapping="Wrap" Height="52" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" />
-                                    <TextBlock Grid.Row="2" Text="Menge / Einheit" Style="{StaticResource FieldLabel}" />
+                                    <TextBlock Grid.Row="2" Text="Menge / Einheit / Preis" Style="{StaticResource FieldLabel}" />
                                     <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right" />
                                     <ComboBox Grid.Row="2" Grid.Column="2" ItemsSource="{Binding DataContext.UnitOptions, ElementName=Root}" DisplayMemberPath="Label"
                                               SelectedValuePath="Key" SelectedValue="{Binding UnitKey}" />
-                                    <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding GrossPrice, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"
-                                             ToolTip="Einzelpreis BRUTTO (bei „Tsd. Stk“ je 1000 Stück)" />
+                                    <DockPanel Grid.Row="2" Grid.Column="3">
+                                        <TextBlock DockPanel.Dock="Right" Text="€ brutto" Style="{StaticResource FieldLabel}" Margin="0,2,6,2" />
+                                        <TextBox Text="{Binding GrossPrice, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"
+                                                 ToolTip="Einzelpreis BRUTTO je Einheit (bei „Tsd. Stk“ je 1000 Stück)" />
+                                    </DockPanel>
                                     <TextBlock Grid.Row="3" Text="Umsatzsteuer" Style="{StaticResource FieldLabel}" />
                                     <ComboBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding DataContext.TaxCategoryOptions, ElementName=Root}"
                                               DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding TaxCategory}" />

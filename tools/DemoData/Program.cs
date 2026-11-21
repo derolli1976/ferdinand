@@ -1,0 +1,80 @@
+﻿// Füllt einen Datenordner mit fiktiven Demodaten (zwei Musterfirmen, Empfänger, Rechnungen in allen Status).
+// Aufruf: dotnet run --project tools/DemoData -- <Datenordner>
+using ERechnung.Application;
+using ERechnung.Core.Model;
+using ERechnung.Data;
+using ERechnung.Output.Layout;
+using ERechnung.Output.Tests;
+
+if (args.Length != 1)
+{
+    Console.Error.WriteLine("Aufruf: DemoData <Datenordner>");
+    return 1;
+}
+
+var settings = new AppSettings { DataDirectory = Path.GetFullPath(args[0]) };
+if (File.Exists(settings.DatabasePath))
+{
+    Console.Error.WriteLine($"Im Ordner existiert bereits eine Datenbank: {settings.DatabasePath}");
+    return 1;
+}
+
+var repoRoot = FindRepoRoot();
+var db = new Database(settings.DatabasePath);
+db.EnsureCreated();
+var senders = new SenderRepository(db);
+var recipients = new RecipientRepository(db);
+var invoices = new InvoiceRepository(db);
+var workflow = new InvoiceWorkflow(db, settings.EffectiveArchiveDirectory);
+
+var etiketten = senders.Insert(Samples.Sender() with { Id = 0 });
+var service = senders.Insert(Samples.ServiceSender() with { Id = 0 });
+senders.SetTemplate(etiketten, "briefbogen-muster-etiketten.pdf",
+    File.ReadAllBytes(Path.Combine(repoRoot, "assets", "vorlagen", "briefbogen-muster-etiketten.pdf")), LayoutConfig.Default.ToJson());
+senders.SetTemplate(service, "briefbogen-muster-service.pdf",
+    File.ReadAllBytes(Path.Combine(repoRoot, "assets", "vorlagen", "briefbogen-muster-service.pdf")), LayoutConfig.Default.ToJson());
+
+recipients.Insert(new Recipient
+{
+    Address = new Address { Name = "Kunde AG", Street = "Kundenweg 5", Postcode = "54321", City = "Kundenstadt" },
+    VatId = "DE123456789", DefaultContact = "Frau Beispiel", ElectronicAddress = "einkauf@kunde.example",
+});
+recipients.Insert(new Recipient
+{
+    Address = new Address { Name = "Beispiel Handels GmbH", Street = "Ringstraße 1", Postcode = "1010", City = "Wien", CountryCode = "AT" },
+    VatId = "ATU12345678", DefaultContact = "Herr Muster",
+});
+recipients.Insert(new Recipient
+{
+    Address = new Address { Name = "Exempel AG", Street = "Bahnhofstrasse 10", Postcode = "8001", City = "Zürich", CountryCode = "CH" },
+    VatId = "CHE123456789",
+});
+
+Invoice Pick(string name, string? number, long senderId) =>
+    Samples.All().Single(c => c.Name == name).Invoice with { SenderId = senderId, Number = number };
+
+// Finalisiert + versendet
+var a = invoices.CreateDraft(Pick("gemischt_tsd", "RE-2026-0101", etiketten));
+Check(workflow.Finalize(a));
+invoices.MarkSent(a, DateTimeOffset.Now);
+// Finalisiert, noch nicht versendet
+Check(workflow.Finalize(invoices.CreateDraft(Pick("igl", "RE-2026-0102", etiketten))));
+Check(workflow.Finalize(invoices.CreateDraft(Pick("zeitraum", "SV-2026-0040", service))));
+// Entwürfe
+invoices.CreateDraft(Pick("rundung_122", "RE-2026-0103", etiketten));
+invoices.CreateDraft(Pick("reverse_charge", null, service));
+
+Console.WriteLine($"Demodaten angelegt in {settings.DataDirectory}");
+return 0;
+
+static void Check(FinalizeResult r)
+{
+    if (!r.Success) throw new InvalidOperationException(string.Join("; ", r.Issues.Select(i => i.Message)));
+}
+
+static string FindRepoRoot()
+{
+    var dir = new DirectoryInfo(AppContext.BaseDirectory);
+    while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ERechnung.slnx"))) dir = dir.Parent;
+    return dir?.FullName ?? throw new DirectoryNotFoundException("Repo-Wurzel nicht gefunden.");
+}
