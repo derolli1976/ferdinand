@@ -1,0 +1,47 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+
+namespace ERechnung.Data;
+
+/// <summary>Verlustfreie Text-Konvertierung für SQLite (invariante Kultur, ISO-Datumsformate).</summary>
+internal static class DbText
+{
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
+
+    public static string Dec(decimal value) => value.ToString(Inv);
+    public static decimal Dec(string value) => decimal.Parse(value, NumberStyles.Number, Inv);
+
+    public static string? Date(DateOnly? value) => value?.ToString("yyyy-MM-dd", Inv);
+    public static DateOnly? Date(string? value) => value is null ? null : DateOnly.ParseExact(value, "yyyy-MM-dd", Inv);
+
+    public static string? Time(DateTimeOffset? value) => value?.ToString("O", Inv);
+    public static DateTimeOffset? Time(string? value) =>
+        value is null ? null : DateTimeOffset.ParseExact(value, "O", Inv, DateTimeStyles.RoundtripKind);
+
+    public static string? ToJson<T>(T? value) where T : class => value is null ? null : JsonSerializer.Serialize(value, Json);
+    public static T? FromJson<T>(string? json) where T : class => json is null ? null : JsonSerializer.Deserialize<T>(json, Json);
+
+    public static string? NullIfBlank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+}
+
+/// <summary>Die Rechnung ist finalisiert und darf nicht mehr geändert oder gelöscht werden.</summary>
+public sealed class InvoiceLockedException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
+
+/// <summary>Die Rechnungsnummer ist für diese Absendefirma bereits vergeben.</summary>
+public sealed class DuplicateInvoiceNumberException(string number, Exception? inner = null)
+    : InvalidOperationException($"Die Rechnungsnummer „{number}“ ist für diese Absendefirma bereits vergeben.", inner)
+{
+    public string Number { get; } = number;
+}
+
+internal static class SqliteErrors
+{
+    private const int Constraint = 19;
+
+    public static bool IsLocked(SqliteException ex) => ex.SqliteErrorCode == Constraint && ex.Message.Contains("invoice_locked");
+
+    public static bool IsDuplicateNumber(SqliteException ex) =>
+        ex.SqliteErrorCode == Constraint && ex.Message.Contains("invoices.sender_id, invoices.number");
+}

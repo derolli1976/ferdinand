@@ -308,3 +308,39 @@ Code: `spike/Spike` · Prüfwerkzeug: Mustang-CLI 2.26.0 (EN-16931-Schematron + 
 - **Bibliotheksstatus:** ZUGFeRD-csharp beendet den Maintainer-Support am **30.11.2026** und wird danach
   als Legacy geführt. Version 18.0.1 bleibt unter Apache-2.0 nutzbar. Der kommerzielle Nachfolger heißt
   „FactoorSharp“. → Entscheidung 9.3.
+
+---
+
+## 11. Stand Phase 1 (Kern, 2026-11-21)
+
+Solution `ERechnung.slnx` (.NET 10):
+
+| Projekt | Inhalt |
+|---|---|
+| `src/ERechnung.Core` | Domänenmodell, Einheitenkatalog (UN/ECE), `InvoiceCalculator` (Variante b, Netto-Verteilung, Preisbasis je Position), `InvoiceValidator` (§ 14 UStG + EN-16931-Regeln aus Phase 0), Steuertexte |
+| `src/ERechnung.Data` | SQLite + Dapper: Absender (inkl. Briefbogen-BLOB, Layout-JSON), Empfänger, Rechnungen, Positionen; Vorschlagslisten |
+| `tests/…Core.Tests` | 58 Tests, u. a. alle Cent-Beträge 0,01–100 € bei 19/7 % gegen Vergleichsrechnung, Mischfälle, Kleinstpreise/Bruchmengen |
+| `tests/…Data.Tests` | 30 Tests, u. a. verlustfreie Beträge unter de-DE, Trigger-Sperren gegen direktes SQL, Nummern-Eindeutigkeit |
+
+**Umgesetzte Festlegungen**
+
+- Beträge/Mengen als invarianter TEXT, Datumswerte ISO; `PRAGMA foreign_keys` je Verbindung; **kein WAL**
+  (Netzlaufwerk/umgeleitete Profile).
+- Rechnungsnummer: im Entwurf optional; eindeutig je Absendefirma unter Nicht-Entwürfen (partieller Index).
+- Finalisierte Rechnungen und ihre Positionen sind per Trigger gesperrt; einziger erlaubter Wechsel:
+  Finalisiert → Versendet (mit Zeitpunkt).
+- Beim Finalisieren wird ein **Snapshot der Absendefirma** gespeichert. Spätere Stammdatenänderungen wirken
+  sich nicht auf alte Rechnungen aus.
+- Preisbasis je Position: Ausgehend von der natürlichen Basis (1 bzw. 1000) wird in Zehnerpotenzen erhöht,
+  bis `round2(Preis₄ × Menge / Basis) = Positionsnetto` gilt; Rückfallebene Basis = Menge.
+- Bei „nicht steuerbar“ (O) gilt: keine Mischung mit anderen Kategorien, Handelsregisternummer Pflicht.
+
+**Für Phase 2 vorgemerkt**
+
+- XML-Writer muss Preise mit genau 4 Nachkommastellen ausgeben (der Rechenkern garantiert die
+  Reproduzierbarkeit auf dieser Basis).
+- PDF/A-Bereinigung (`/Interpolate`) aus dem Spike übernehmen; Validator-Test prüft `isCompliant=true`
+  **und** 0 Fehler/Warnungen.
+- Bei O keine USt-IdNr. ins XML schreiben; Handelsregister immer als BT-30.
+- `System.Security.Cryptography.Pkcs` auf eine aktuelle Version pinnen.
+

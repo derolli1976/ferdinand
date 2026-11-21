@@ -1,0 +1,105 @@
+using Dapper;
+using ERechnung.Core.Model;
+
+namespace ERechnung.Data;
+
+/// <summary>Absendefirmen der Gruppe inkl. Briefbogen-Vorlage und Layout.</summary>
+public sealed class SenderRepository(Database db)
+{
+    public long Insert(SenderCompany sender)
+    {
+        using var c = db.Open();
+        return c.ExecuteScalar<long>(
+            "INSERT INTO senders (short_name, data, updated_at) VALUES (@ShortName, @Data, @Now) RETURNING id;",
+            new { sender.ShortName, Data = DbText.ToJson(sender with { Id = 0 }), Now = DbText.Time(DateTimeOffset.Now) });
+    }
+
+    public void Update(SenderCompany sender)
+    {
+        using var c = db.Open();
+        var n = c.Execute("UPDATE senders SET short_name = @ShortName, data = @Data, updated_at = @Now WHERE id = @Id;",
+            new { sender.Id, sender.ShortName, Data = DbText.ToJson(sender with { Id = 0 }), Now = DbText.Time(DateTimeOffset.Now) });
+        if (n == 0) throw new KeyNotFoundException($"Absendefirma {sender.Id} nicht gefunden.");
+    }
+
+    public SenderCompany? Get(long id)
+    {
+        using var c = db.Open();
+        var row = c.QuerySingleOrDefault<(long Id, string Data)>("SELECT id, data FROM senders WHERE id = @id;", new { id });
+        return row.Data is null ? null : DbText.FromJson<SenderCompany>(row.Data)! with { Id = row.Id };
+    }
+
+    public IReadOnlyList<SenderCompany> List()
+    {
+        using var c = db.Open();
+        return c.Query<(long Id, string Data)>("SELECT id, data FROM senders ORDER BY short_name COLLATE NOCASE;")
+            .Select(r => DbText.FromJson<SenderCompany>(r.Data)! with { Id = r.Id })
+            .ToList();
+    }
+
+    /// <summary>Speichert die Briefbogen-Vorlage (PDF) und optional die Layout-Konfiguration (JSON).</summary>
+    public void SetTemplate(long senderId, string fileName, byte[] pdf, string? layoutJson)
+    {
+        using var c = db.Open();
+        c.Execute("""
+            UPDATE senders SET template_pdf = @pdf, template_file_name = @fileName, layout_json = @layoutJson, updated_at = @now
+            WHERE id = @senderId;
+            """, new { senderId, fileName, pdf, layoutJson, now = DbText.Time(DateTimeOffset.Now) });
+    }
+
+    public (string FileName, byte[] Pdf, string? LayoutJson)? GetTemplate(long senderId)
+    {
+        using var c = db.Open();
+        var row = c.QuerySingleOrDefault<(string? FileName, byte[]? Pdf, string? LayoutJson)>(
+            "SELECT template_file_name, template_pdf, layout_json FROM senders WHERE id = @senderId;", new { senderId });
+        return row.Pdf is null ? null : (row.FileName ?? "vorlage.pdf", row.Pdf, row.LayoutJson);
+    }
+}
+
+/// <summary>Wiederverwendbare Rechnungsempfänger.</summary>
+public sealed class RecipientRepository(Database db)
+{
+    public long Insert(Recipient recipient)
+    {
+        using var c = db.Open();
+        return c.ExecuteScalar<long>(
+            "INSERT INTO recipients (name, data, updated_at) VALUES (@Name, @Data, @Now) RETURNING id;",
+            new { recipient.Address.Name, Data = DbText.ToJson(recipient with { Id = 0 }), Now = DbText.Time(DateTimeOffset.Now) });
+    }
+
+    public void Update(Recipient recipient)
+    {
+        using var c = db.Open();
+        var n = c.Execute("UPDATE recipients SET name = @Name, data = @Data, updated_at = @Now WHERE id = @Id;",
+            new { recipient.Id, recipient.Address.Name, Data = DbText.ToJson(recipient with { Id = 0 }), Now = DbText.Time(DateTimeOffset.Now) });
+        if (n == 0) throw new KeyNotFoundException($"Empfänger {recipient.Id} nicht gefunden.");
+    }
+
+    public Recipient? Get(long id)
+    {
+        using var c = db.Open();
+        var row = c.QuerySingleOrDefault<(long Id, string Data)>("SELECT id, data FROM recipients WHERE id = @id;", new { id });
+        return row.Data is null ? null : DbText.FromJson<Recipient>(row.Data)! with { Id = row.Id };
+    }
+
+    /// <summary>Suche nach Namensbestandteil, zuletzt bearbeitete zuerst.</summary>
+    public IReadOnlyList<Recipient> Search(string? term, int limit = 50)
+    {
+        using var c = db.Open();
+        var pattern = "%" + (term ?? "").Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+        return c.Query<(long Id, string Data)>("""
+                SELECT id, data FROM recipients
+                WHERE name LIKE @pattern ESCAPE '\'
+                ORDER BY updated_at DESC LIMIT @limit;
+                """, new { pattern, limit })
+            .Select(r => DbText.FromJson<Recipient>(r.Data)! with { Id = r.Id })
+            .ToList();
+    }
+
+    /// <summary>Löscht den Stammsatz; Rechnungen behalten ihre eigene Kopie der Empfängerdaten.</summary>
+    public void Delete(long id)
+    {
+        using var c = db.Open();
+        c.Execute("DELETE FROM recipients WHERE id = @id;", new { id });
+    }
+}

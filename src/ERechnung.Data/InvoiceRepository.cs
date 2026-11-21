@@ -1,0 +1,366 @@
+using System.Data;
+using Dapper;
+using ERechnung.Core.Calculation;
+using ERechnung.Core.Model;
+using Microsoft.Data.Sqlite;
+
+namespace ERechnung.Data;
+
+/// <summary>Kurzinfo für die Rechnungsliste.</summary>
+public sealed record InvoiceSummary(
+    long Id, InvoiceStatus Status, InvoiceKind Kind, long SenderId, string? Number,
+    string RecipientName, DateOnly InvoiceDate, decimal GrossTotal, DateTimeOffset? SentAt);
+
+/// <summary>Zuletzt verwendete Position (Vorschlagsliste, kein Artikelstamm).</summary>
+public sealed record LineSuggestion(string Name, string? Description, string UnitKey, decimal GrossUnitPrice,
+    TaxCategory TaxCategory, decimal TaxRate, string? ExemptionReason);
+
+public sealed class InvoiceRepository(Database db)
+{
+    // ------------------------------------------------------------------ Entwürfe
+
+    public long CreateDraft(Invoice invoice)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction();
+        var row = ToRow(invoice with { Status = InvoiceStatus.Draft, CreatedAt = DateTimeOffset.Now });
+        var id = c.ExecuteScalar<long>($"""
+            INSERT INTO invoices ({string.Join(", ", HeaderColumns)}, status, created_at)
+            VALUES ({string.Join(", ", HeaderColumns.Select(Param))}, 'Draft', @CreatedAt)
+            RETURNING id;
+            """, row, tx);
+        InsertLines(c, tx, id, invoice.Lines);
+        tx.Commit();
+        return id;
+    }
+
+    /// <summary>Überschreibt Kopf und Positionen eines Entwurfs.</summary>
+    public void UpdateDraft(Invoice invoice)
+    {
+        Execute(() =>
+        {
+            using var c = db.Open();
+            using var tx = c.BeginTransaction();
+            EnsureDraft(c, tx, invoice.Id);
+            var row = ToRow(invoice);
+            c.Execute($"UPDATE invoices SET {string.Join(", ", HeaderColumns.Select(col => $"{col} = {Param(col)}"))} WHERE id = @Id;", row, tx);
+            c.Execute("DELETE FROM invoice_lines WHERE invoice_id = @Id;", new { invoice.Id }, tx);
+            InsertLines(c, tx, invoice.Id, invoice.Lines);
+            tx.Commit();
+        }, invoice.Number);
+    }
+
+    public void DeleteDraft(long id)
+    {
+        Execute(() =>
+        {
+            using var c = db.Open();
+            using var tx = c.BeginTransaction();
+            EnsureDraft(c, tx, id);
+            c.Execute("DELETE FROM invoices WHERE id = @id;", new { id }, tx);
+            tx.Commit();
+        });
+    }
+
+    /// <summary>Neuer Entwurf als Kopie (ohne Nummer, mit neuem Rechnungsdatum).</summary>
+    public long Duplicate(long id, DateOnly invoiceDate)
+    {
+        var src = Get(id) ?? throw new KeyNotFoundException($"Rechnung {id} nicht gefunden.");
+        return CreateDraft(src with
+        {
+            Id = 0, Number = null, InvoiceDate = invoiceDate, SenderSnapshot = null,
+            FinalizedAt = null, SentAt = null, PdfPath = null, PdfSha256 = null,
+        });
+    }
+
+    /// <summary>Neuer Entwurf einer Rechnungskorrektur/Stornorechnung mit Bezug auf eine finalisierte Rechnung.</summary>
+    public long CreateCorrection(long originalId, DateOnly invoiceDate)
+    {
+        var src = Get(originalId) ?? throw new KeyNotFoundException($"Rechnung {originalId} nicht gefunden.");
+        if (src.Status == InvoiceStatus.Draft)
+            throw new InvalidOperationException("Ein Entwurf kann nicht korrigiert werden – bitte direkt bearbeiten.");
+        return CreateDraft(src with
+        {
+            Id = 0, Kind = InvoiceKind.Correction, Number = null, InvoiceDate = invoiceDate,
+            CorrectedInvoiceNumber = src.Number, CorrectedInvoiceDate = src.InvoiceDate,
+            SenderSnapshot = null, FinalizedAt = null, SentAt = null, PdfPath = null, PdfSha256 = null,
+        });
+    }
+
+    // ------------------------------------------------------------------ Statuswechsel
+
+    /// <summary>
+    /// Setzt einen Entwurf auf „finalisiert“. Wird vom Finalisieren-Ablauf aufgerufen, nachdem die
+    /// Rechnung geprüft und PDF/A-3 + XML erzeugt wurden.
+    /// </summary>
+    public void MarkFinalized(long id, SenderCompany senderSnapshot, string pdfPath, string pdfSha256, DateTimeOffset finalizedAt)
+    {
+        string? number = null;
+        Execute(() =>
+        {
+            using var c = db.Open();
+            using var tx = c.BeginTransaction();
+            EnsureDraft(c, tx, id);
+            number = c.ExecuteScalar<string?>("SELECT number FROM invoices WHERE id = @id;", new { id }, tx);
+            if (string.IsNullOrWhiteSpace(number))
+                throw new InvalidOperationException("Ohne Rechnungsnummer kann nicht finalisiert werden.");
+            c.Execute("""
+                UPDATE invoices SET status = 'Finalized', sender_snapshot = @snapshot, pdf_path = @pdfPath,
+                                    pdf_sha256 = @pdfSha256, finalized_at = @finalizedAt
+                WHERE id = @id;
+                """, new { id, snapshot = DbText.ToJson(senderSnapshot), pdfPath, pdfSha256, finalizedAt = DbText.Time(finalizedAt) }, tx);
+            tx.Commit();
+        }, () => number);
+    }
+
+    /// <summary>Manueller Marker „versendet“ (nur von „finalisiert“ aus).</summary>
+    public void MarkSent(long id, DateTimeOffset sentAt)
+    {
+        Execute(() =>
+        {
+            using var c = db.Open();
+            var n = c.Execute("UPDATE invoices SET status = 'Sent', sent_at = @sentAt WHERE id = @id AND status = 'Finalized';",
+                new { id, sentAt = DbText.Time(sentAt) });
+            if (n == 0) throw new InvalidOperationException("Nur finalisierte Rechnungen können als versendet markiert werden.");
+        });
+    }
+
+    // ------------------------------------------------------------------ Lesen
+
+    public Invoice? Get(long id)
+    {
+        using var c = db.Open();
+        var row = c.QuerySingleOrDefault<InvoiceRow>("SELECT * FROM invoices WHERE id = @id;", new { id });
+        if (row is null) return null;
+        var lines = c.Query<LineRow>("SELECT * FROM invoice_lines WHERE invoice_id = @id ORDER BY position;", new { id });
+        return FromRow(row, lines.Select(FromRow).ToList());
+    }
+
+    public IReadOnlyList<InvoiceSummary> List(InvoiceStatus? status = null, long? senderId = null, string? search = null, int limit = 500)
+    {
+        using var c = db.Open();
+        var pattern = string.IsNullOrWhiteSpace(search) ? null : "%" + search.Trim() + "%";
+        return c.Query<InvoiceRow>("""
+                SELECT * FROM invoices
+                WHERE (@status IS NULL OR status = @status)
+                  AND (@senderId IS NULL OR sender_id = @senderId)
+                  AND (@pattern IS NULL OR number LIKE @pattern OR json_extract(recipient, '$.Address.Name') LIKE @pattern)
+                ORDER BY invoice_date DESC, id DESC
+                LIMIT @limit;
+                """, new { status = status?.ToString(), senderId, pattern, limit })
+            .Select(r => new InvoiceSummary(r.Id, Enum.Parse<InvoiceStatus>(r.Status), Enum.Parse<InvoiceKind>(r.Kind), r.SenderId,
+                r.Number, DbText.FromJson<Recipient>(r.Recipient)!.Address.Name, DbText.Date(r.InvoiceDate)!.Value,
+                DbText.Dec(r.GrossTotal), DbText.Time(r.SentAt)))
+            .ToList();
+    }
+
+    /// <summary>Prüft, ob die Nummer für die Absendefirma schon in einer nicht-Entwurfsrechnung vergeben ist.</summary>
+    public bool NumberExists(long senderId, string number)
+    {
+        using var c = db.Open();
+        return c.ExecuteScalar<long>("SELECT COUNT(*) FROM invoices WHERE sender_id = @senderId AND number = @number AND status <> 'Draft';",
+            new { senderId, number = number.Trim() }) > 0;
+    }
+
+    // ------------------------------------------------------------------ Wiederverwendung
+
+    public IReadOnlyList<string> RecentPaymentTerms(int limit = 20) => RecentTexts("payment_terms", limit);
+
+    public IReadOnlyList<string> RecentFreeTexts(int limit = 20) => RecentTexts("free_text", limit);
+
+    public IReadOnlyList<LineSuggestion> RecentLines(int limit = 30)
+    {
+        using var c = db.Open();
+        return c.Query<LineRow>("""
+                SELECT l.* FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
+                ORDER BY i.created_at DESC, l.position
+                """)
+            .Select(FromRow)
+            .Select(l => new LineSuggestion(l.Name, l.Description, l.UnitKey, l.GrossUnitPrice, l.TaxCategory, l.TaxRate, l.ExemptionReason))
+            .Distinct()
+            .Take(limit)
+            .ToList();
+    }
+
+    private IReadOnlyList<string> RecentTexts(string column, int limit)
+    {
+        using var c = db.Open();
+        return c.Query<string>($"""
+            SELECT {column} FROM invoices WHERE {column} IS NOT NULL AND trim({column}) <> ''
+            GROUP BY {column} ORDER BY MAX(created_at) DESC LIMIT @limit;
+            """, new { limit }).ToList();
+    }
+
+    // ------------------------------------------------------------------ Intern
+
+    /// <summary>Kopfspalten, die beim Anlegen/Ändern eines Entwurfs geschrieben werden.</summary>
+    private static readonly string[] HeaderColumns =
+    [
+        "kind", "sender_id", "recipient_id", "recipient", "delivery_address", "number", "invoice_date",
+        "service_date", "service_period_start", "service_period_end", "order_number", "buyer_reference",
+        "contact_person", "corrected_invoice_number", "corrected_invoice_date", "payment_terms", "due_date",
+        "free_text", "gross_total",
+    ];
+
+    private static string Param(string column) => "@" + string.Concat(column.Split('_').Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
+
+    private static void EnsureDraft(SqliteConnection c, IDbTransaction tx, long id)
+    {
+        var status = c.ExecuteScalar<string?>("SELECT status FROM invoices WHERE id = @id;", new { id }, tx)
+                     ?? throw new KeyNotFoundException($"Rechnung {id} nicht gefunden.");
+        if (status != nameof(InvoiceStatus.Draft))
+            throw new InvoiceLockedException("Die Rechnung ist finalisiert und kann nicht mehr geändert werden.");
+    }
+
+    private static void InsertLines(SqliteConnection c, IDbTransaction tx, long invoiceId, IReadOnlyList<InvoiceLine> lines)
+    {
+        if (lines.Count > Invoice.MaxLines)
+            throw new ArgumentException($"Höchstens {Invoice.MaxLines} Positionen.", nameof(lines));
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var l = lines[i];
+            c.Execute("""
+                INSERT INTO invoice_lines (invoice_id, position, name, description, quantity, unit_key, gross_unit_price,
+                                           tax_category, tax_rate, exemption_reason)
+                VALUES (@invoiceId, @position, @Name, @Description, @Quantity, @UnitKey, @GrossUnitPrice,
+                        @TaxCategory, @TaxRate, @ExemptionReason);
+                """, new
+            {
+                invoiceId, position = i + 1, l.Name, Description = DbText.NullIfBlank(l.Description),
+                Quantity = DbText.Dec(l.Quantity), l.UnitKey, GrossUnitPrice = DbText.Dec(l.GrossUnitPrice),
+                TaxCategory = l.TaxCategory.ToString(), TaxRate = DbText.Dec(l.TaxRate), ExemptionReason = DbText.NullIfBlank(l.ExemptionReason),
+            }, tx);
+        }
+    }
+
+    private static void Execute(Action action, string? number = null) => Execute(action, () => number);
+
+    private static void Execute(Action action, Func<string?> number)
+    {
+        try
+        {
+            action();
+        }
+        catch (SqliteException ex) when (SqliteErrors.IsLocked(ex))
+        {
+            throw new InvoiceLockedException("Die Rechnung ist finalisiert und kann nicht mehr geändert werden.", ex);
+        }
+        catch (SqliteException ex) when (SqliteErrors.IsDuplicateNumber(ex))
+        {
+            throw new DuplicateInvoiceNumberException(number() ?? "", ex);
+        }
+    }
+
+    private static InvoiceRow ToRow(Invoice i) => new()
+    {
+        Id = i.Id,
+        Kind = i.Kind.ToString(),
+        SenderId = i.SenderId,
+        RecipientId = i.RecipientId,
+        Recipient = DbText.ToJson(i.Recipient)!,
+        DeliveryAddress = DbText.ToJson(i.DeliveryAddress),
+        Number = DbText.NullIfBlank(i.Number),
+        InvoiceDate = DbText.Date(i.InvoiceDate)!,
+        ServiceDate = DbText.Date(i.ServiceDate),
+        ServicePeriodStart = DbText.Date(i.ServicePeriodStart),
+        ServicePeriodEnd = DbText.Date(i.ServicePeriodEnd),
+        OrderNumber = DbText.NullIfBlank(i.OrderNumber),
+        BuyerReference = DbText.NullIfBlank(i.BuyerReference),
+        ContactPerson = DbText.NullIfBlank(i.ContactPerson),
+        CorrectedInvoiceNumber = DbText.NullIfBlank(i.CorrectedInvoiceNumber),
+        CorrectedInvoiceDate = DbText.Date(i.CorrectedInvoiceDate),
+        PaymentTerms = DbText.NullIfBlank(i.PaymentTerms),
+        DueDate = DbText.Date(i.DueDate),
+        FreeText = DbText.NullIfBlank(i.FreeText),
+        GrossTotal = DbText.Dec(InvoiceCalculator.Calculate(i.Lines).GrossTotal),
+        CreatedAt = DbText.Time(i.CreatedAt)!,
+    };
+
+    private static Invoice FromRow(InvoiceRow r, IReadOnlyList<InvoiceLine> lines) => new()
+    {
+        Id = r.Id,
+        Status = Enum.Parse<InvoiceStatus>(r.Status),
+        Kind = Enum.Parse<InvoiceKind>(r.Kind),
+        SenderId = r.SenderId,
+        SenderSnapshot = DbText.FromJson<SenderCompany>(r.SenderSnapshot),
+        RecipientId = r.RecipientId,
+        Recipient = DbText.FromJson<Recipient>(r.Recipient)!,
+        DeliveryAddress = DbText.FromJson<Address>(r.DeliveryAddress),
+        Number = r.Number,
+        InvoiceDate = DbText.Date(r.InvoiceDate)!.Value,
+        ServiceDate = DbText.Date(r.ServiceDate),
+        ServicePeriodStart = DbText.Date(r.ServicePeriodStart),
+        ServicePeriodEnd = DbText.Date(r.ServicePeriodEnd),
+        OrderNumber = r.OrderNumber,
+        BuyerReference = r.BuyerReference,
+        ContactPerson = r.ContactPerson,
+        CorrectedInvoiceNumber = r.CorrectedInvoiceNumber,
+        CorrectedInvoiceDate = DbText.Date(r.CorrectedInvoiceDate),
+        PaymentTerms = r.PaymentTerms,
+        DueDate = DbText.Date(r.DueDate),
+        FreeText = r.FreeText,
+        Lines = lines,
+        CreatedAt = DbText.Time(r.CreatedAt)!.Value,
+        FinalizedAt = DbText.Time(r.FinalizedAt),
+        SentAt = DbText.Time(r.SentAt),
+        PdfPath = r.PdfPath,
+        PdfSha256 = r.PdfSha256,
+    };
+
+    private static InvoiceLine FromRow(LineRow r) => new()
+    {
+        Name = r.Name,
+        Description = r.Description,
+        Quantity = DbText.Dec(r.Quantity),
+        UnitKey = r.UnitKey,
+        GrossUnitPrice = DbText.Dec(r.GrossUnitPrice),
+        TaxCategory = Enum.Parse<TaxCategory>(r.TaxCategory),
+        TaxRate = DbText.Dec(r.TaxRate),
+        ExemptionReason = r.ExemptionReason,
+    };
+
+    private sealed class InvoiceRow
+    {
+        public long Id { get; set; }
+        public string Status { get; set; } = "";
+        public string Kind { get; set; } = "";
+        public long SenderId { get; set; }
+        public string? SenderSnapshot { get; set; }
+        public long? RecipientId { get; set; }
+        public string Recipient { get; set; } = "";
+        public string? DeliveryAddress { get; set; }
+        public string? Number { get; set; }
+        public string InvoiceDate { get; set; } = "";
+        public string? ServiceDate { get; set; }
+        public string? ServicePeriodStart { get; set; }
+        public string? ServicePeriodEnd { get; set; }
+        public string? OrderNumber { get; set; }
+        public string? BuyerReference { get; set; }
+        public string? ContactPerson { get; set; }
+        public string? CorrectedInvoiceNumber { get; set; }
+        public string? CorrectedInvoiceDate { get; set; }
+        public string? PaymentTerms { get; set; }
+        public string? DueDate { get; set; }
+        public string? FreeText { get; set; }
+        public string GrossTotal { get; set; } = "0";
+        public string CreatedAt { get; set; } = "";
+        public string? FinalizedAt { get; set; }
+        public string? SentAt { get; set; }
+        public string? PdfPath { get; set; }
+        public string? PdfSha256 { get; set; }
+    }
+
+    private sealed class LineRow
+    {
+        public long InvoiceId { get; set; }
+        public long Position { get; set; }
+        public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        public string Quantity { get; set; } = "0";
+        public string UnitKey { get; set; } = "";
+        public string GrossUnitPrice { get; set; } = "0";
+        public string TaxCategory { get; set; } = "";
+        public string TaxRate { get; set; } = "0";
+        public string? ExemptionReason { get; set; }
+    }
+}
