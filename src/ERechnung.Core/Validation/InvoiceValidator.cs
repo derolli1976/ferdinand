@@ -16,6 +16,8 @@ public static class InvoiceValidator
 {
     public const int MaxQuantityDecimals = 4;
     public const int MaxPriceDecimals = 4;
+    /// <summary>Obergrenze für die erfasste Menge (hält die Preisbasis-Suche im Normalbereich).</summary>
+    public const decimal MaxQuantity = 999_999_999m;
 
     private static readonly HashSet<string> EuCountries =
     [
@@ -100,8 +102,14 @@ public static class InvoiceValidator
                 Error("DeliveryAddress.CountryCode", "Innergemeinschaftliche Lieferung: Das Lieferland muss ein anderer EU-Staat sein.");
         }
 
-        if (categories.Contains(TaxCategory.G) && string.IsNullOrWhiteSpace(sender.VatId) && string.IsNullOrWhiteSpace(sender.TaxNumber))
-            Error("Sender.VatId", "Ausfuhr: USt-IdNr. oder Steuernummer der Absendefirma ist Pflicht.");
+        if (categories.Contains(TaxCategory.G))
+        {
+            if (string.IsNullOrWhiteSpace(sender.VatId) && string.IsNullOrWhiteSpace(sender.TaxNumber))
+                Error("Sender.VatId", "Ausfuhr: USt-IdNr. oder Steuernummer der Absendefirma ist Pflicht.");
+            var deliveryCountry = (invoice.DeliveryAddress ?? invoice.Recipient.Address).CountryCode;
+            if (EuCountries.Contains(deliveryCountry))
+                Error("DeliveryAddress.CountryCode", "Ausfuhr: Das Lieferland muss außerhalb der EU liegen.");
+        }
 
         if (issues.Count == 0 && InvoiceCalculator.Calculate(invoice.Lines).DuePayable <= 0m)
             Error(nameof(invoice.Lines), "Der Rechnungsbetrag muss größer als 0 sein.");
@@ -120,6 +128,8 @@ public static class InvoiceValidator
 
         if (line.Quantity <= 0m)
             error($"{field}.Quantity", $"{label}: Die Menge muss größer als 0 sein.");
+        else if (line.Quantity > MaxQuantity)
+            error($"{field}.Quantity", $"{label}: Die Menge ist zu groß.");
         else if (Money.DecimalPlaces(line.Quantity) > MaxQuantityDecimals)
             error($"{field}.Quantity", $"{label}: Höchstens {MaxQuantityDecimals} Nachkommastellen bei der Menge.");
 

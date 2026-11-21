@@ -172,9 +172,25 @@ public class InvoiceCalculatorTests
     [Fact]
     public void PriceFor_FallbackIsExact()
     {
-        // Rückfallebene: Basis = Menge, Preis = Netto
-        var (price, basis) = InvoiceCalculator.PriceFor(0.01m, 3.3333m, 1m);
-        Assert.Equal(0.01m, Money.Round2(price * 3.3333m / basis));
+        // Rückfallebene (Basis = Menge, Preis = Netto) greift erst bei absurden Mengen; per Validator ausgeschlossen
+        const decimal billed = 123_456_789_012m;
+        var (price, basis) = InvoiceCalculator.PriceFor(0.01m, billed, 1m);
+        Assert.Equal(billed, basis);
+        Assert.Equal(0.01m, price);
+        Assert.Equal(0.01m, Money.Round2(price * billed / basis));
+    }
+
+    [Fact]
+    public void ExemptLinesWithDifferentReasons_AreJoinedInOneBreakdown()
+    {
+        var calc = InvoiceCalculator.Calculate([
+            Line(1, 100, cat: TaxCategory.E) with { ExemptionReason = "Steuerfrei gemäß § 4 Nr. 21 UStG" },
+            Line(1, 50, cat: TaxCategory.E) with { ExemptionReason = "Steuerfrei gemäß § 4 Nr. 14 UStG" },
+            Line(1, 10, cat: TaxCategory.E) with { ExemptionReason = " Steuerfrei gemäß § 4 Nr. 21 UStG " },
+        ]);
+
+        var b = Assert.Single(calc.TaxBreakdowns);
+        Assert.Equal("Steuerfrei gemäß § 4 Nr. 21 UStG; Steuerfrei gemäß § 4 Nr. 14 UStG", b.ExemptionReason);
     }
 
     /// <summary>Prüft genau das, was ein Empfänger mit dem XML (Preis mit 4 Stellen) nachrechnet.</summary>

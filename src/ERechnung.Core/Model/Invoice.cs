@@ -17,8 +17,6 @@ public sealed record InvoiceLine
     public decimal TaxRate { get; init; } = 19m;
     /// <summary>Befreiungsgrund (BT-120), Pflicht bei allen Kategorien außer S.</summary>
     public string? ExemptionReason { get; init; }
-
-    public UnitOfMeasure Unit => Units.Get(UnitKey);
 }
 
 public sealed record Invoice

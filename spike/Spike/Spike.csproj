@@ -8,8 +8,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <PackageReference Include="ZUGFeRD-csharp" Version="18.0.1" />
     <PackageReference Include="ZUGFeRD.PDF-csharp" Version="18.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ERechnung.Core\ERechnung.Core.csproj" />
   </ItemGroup>
 
 </Project>

@@ -61,7 +61,10 @@ public static class InvoiceCalculator
             var (groupNet, groupTax) = SplitGross(groupGross, group.Key.Rate);
             DistributeNet(items.Select(x => x.index).ToList(), gross, groupGross, groupNet, net);
 
-            var reason = items.Select(x => x.line.ExemptionReason).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r));
+            // EN 16931 erlaubt nur eine Aufschlüsselung je Kategorie+Satz: unterschiedliche Befreiungsgründe zusammenführen
+            var reasons = items.Select(x => x.line.ExemptionReason?.Trim())
+                .Where(r => !string.IsNullOrEmpty(r)).Distinct().ToList();
+            var reason = reasons.Count == 0 ? null : string.Join("; ", reasons);
             breakdowns.Add(new TaxBreakdown(group.Key.TaxCategory, group.Key.Rate, groupGross, groupNet, groupTax,
                 group.Key.TaxCategory == TaxCategory.S ? null : reason));
         }

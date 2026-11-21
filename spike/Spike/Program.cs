@@ -43,14 +43,21 @@ var cases = new List<SpikeCase>
     new("T10_gemischt_S_E", InvoiceType.Invoice, [
         new("Etiketten", "", 2m, Unit.Tausend, 12.50m, TaxCategoryCodes.S, 19m),
         new("Schulung", "Fortbildung", 1m, Unit.Pauschal, 300m, TaxCategoryCodes.E, 0m)]),
+    // Kleinstpreise / Bruchmengen: Preisbasis wird vom Rechenkern erhöht
+    new("T11_kleinstpreis_12500", InvoiceType.Invoice, [new("Kleinteil", "Einzelstück", 12_500m, Unit.Stueck, 0.0279m, TaxCategoryCodes.S, 19m)]),
+    new("T12_kg_bruch", InvoiceType.Invoice, [new("Granulat", "lose", 2.345m, Unit.Kg, 9.99m, TaxCategoryCodes.S, 19m)]),
+    new("T13_kleinstpreis_99999", InvoiceType.Invoice, [
+        new("Nieten", "", 99_999m, Unit.Stueck, 0.0013m, TaxCategoryCodes.S, 19m),
+        new("Granulat", "", 0.333m, Unit.Kg, 1234.56m, TaxCategoryCodes.S, 7m),
+        new("Etiketten", "", 0.5m, Unit.Tausend, 12.50m, TaxCategoryCodes.S, 19m)]),
 };
 
 var only = Environment.GetEnvironmentVariable("SPIKE_ONLY");
 foreach (var c in cases.Where(c => only == null || c.Name.StartsWith(only)))
 {
-    foreach (var mode in new[] { RoundingMode.Naive, RoundingMode.Adjusted })
+    foreach (var mode in new[] { RoundingMode.Core })
     {
-        var calc = Calculator.Compute(c.Lines, mode);
+        var calc = mode == RoundingMode.Core ? CoreAdapter.Compute(c.Lines) : Calculator.Compute(c.Lines, mode);
         var visual = Path.Combine(outDir, $"{c.Name}_{mode}_visual.pdf");
         RenderOverlay(letterhead, visual, c, calc);
         SanitizeForPdfA(visual);
@@ -161,10 +168,10 @@ static InvoiceDescriptor BuildDescriptor(SpikeCase c, CalcResult calc)
     for (int i = 0; i < c.Lines.Count; i++)
     {
         var l = c.Lines[i]; var r = calc.Lines[i];
-        var basis = l.Unit == Unit.Tausend ? 1000m : 1m;
-        var billed = l.Qty * basis;
+        var basis = r.Basis ?? (l.Unit == Unit.Tausend ? 1000m : 1m);
+        var billed = r.Billed ?? l.Qty * (l.Unit == Unit.Tausend ? 1000m : 1m);
         d.AddTradeLineItem((i + 1).ToString(), l.Name, r.NetPrice, Calculator.UnitCode(l.Unit), l.Description.Length > 0 ? l.Description : null,
-            unitQuantity: l.Unit == Unit.Tausend ? 1000m : null, billedQuantity: billed, lineTotalAmount: r.Net,
+            unitQuantity: basis == 1m ? null : basis, billedQuantity: billed, lineTotalAmount: r.Net,
             taxType: TaxTypes.VAT, categoryCode: l.Cat, taxPercent: l.Rate);
     }
     foreach (var t in calc.Groups)
@@ -187,10 +194,10 @@ static InvoiceDescriptor BuildDescriptor(SpikeCase c, CalcResult calc)
 }
 
 enum Unit { Stueck, Tausend, Stunde, Pauschal, Kg }
-enum RoundingMode { Naive, Adjusted }
+enum RoundingMode { Naive, Adjusted, Core }
 record SpikeLine(string Name, string Description, decimal Qty, Unit Unit, decimal GrossPrice, TaxCategoryCodes Cat, decimal Rate);
 record SpikeCase(string Name, InvoiceType Type, List<SpikeLine> Lines, string? BuyerVat = null, CountryCodes BuyerCountry = CountryCodes.DE, string? RefInvoice = null);
-record LineResult(decimal Gross, decimal Net, decimal NetPrice);
+record LineResult(decimal Gross, decimal Net, decimal NetPrice, decimal? Basis = null, decimal? Billed = null);
 record TaxGroup(TaxCategoryCodes Category, decimal Rate, decimal Gross, decimal Net, decimal Tax);
 record CalcResult(List<LineResult> Lines, List<TaxGroup> Groups, decimal GrossTotal, decimal NetTotal, decimal TaxTotal, decimal GrandTotal, decimal Rounding, decimal Due);
 
@@ -246,4 +253,22 @@ class WinFontResolver : IFontResolver
     public FontResolverInfo? ResolveTypeface(string familyName, bool bold, bool italic) =>
         new((bold, italic) switch { (true, true) => "arialbi", (true, false) => "arialbd", (false, true) => "ariali", _ => "arial" });
     public byte[]? GetFont(string faceName) => File.ReadAllBytes(Path.Combine(Dir, faceName + ".ttf"));
+}
+
+static class CoreAdapter
+{
+    static string Key(Unit u) => u switch { Unit.Tausend => "TSD", Unit.Stunde => "STD", Unit.Pauschal => "PAU", Unit.Kg => "KG", _ => "STK" };
+
+    public static CalcResult Compute(List<SpikeLine> lines)
+    {
+        var core = ERechnung.Core.Calculation.InvoiceCalculator.Calculate(lines.Select(l => new ERechnung.Core.Model.InvoiceLine
+        {
+            Name = l.Name, Description = l.Description, Quantity = l.Qty, UnitKey = Key(l.Unit), GrossUnitPrice = l.GrossPrice,
+            TaxCategory = Enum.Parse<ERechnung.Core.Model.TaxCategory>(l.Cat.ToString()), TaxRate = l.Rate,
+        }).ToList());
+        return new CalcResult(
+            core.Lines.Select(x => new LineResult(x.Gross, x.Net, x.NetPrice, x.BasisQuantity, x.BilledQuantity)).ToList(),
+            core.TaxBreakdowns.Select(b => new TaxGroup(Enum.Parse<TaxCategoryCodes>(b.Category.ToString()), b.Rate, b.Gross, b.Net, b.Tax)).ToList(),
+            core.GrossTotal, core.NetTotal, core.TaxTotal, core.GrandTotal, core.RoundingAmount, core.DuePayable);
+    }
 }

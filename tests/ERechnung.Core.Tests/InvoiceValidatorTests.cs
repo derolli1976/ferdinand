@@ -18,9 +18,24 @@ public class InvoiceValidatorTests
     [Fact]
     public void AllZeroRateCategories_ValidWithDefaults()
     {
-        foreach (var cat in new[] { TaxCategory.E, TaxCategory.AE, TaxCategory.G, TaxCategory.O })
+        foreach (var cat in new[] { TaxCategory.E, TaxCategory.AE, TaxCategory.O })
             Assert.Empty(Validate(Invoice(Line(1, 100m, cat: cat))));
     }
+
+    [Fact]
+    public void Export_RequiresNonEuDeliveryCountry()
+    {
+        var inv = Invoice(Line(5, 11m, cat: TaxCategory.G, unit: "TSD"));
+        AssertIssue(Validate(inv), "DeliveryAddress.CountryCode"); // Empfänger in DE
+
+        var ch = inv with { Recipient = inv.Recipient with { Address = inv.Recipient.Address with { CountryCode = "CH" } } };
+        Assert.Empty(Validate(ch));
+        AssertIssue(Validate(ch with { DeliveryAddress = ch.Recipient.Address with { CountryCode = "AT" } }), "DeliveryAddress.CountryCode");
+    }
+
+    [Fact]
+    public void QuantityTooLarge() =>
+        AssertIssue(Validate(Invoice(Line(1_000_000_000m, 1))), "Lines[0].Quantity");
 
     [Fact]
     public void MissingNumber() => AssertIssue(Validate(Invoice() with { Number = " " }), "Number");

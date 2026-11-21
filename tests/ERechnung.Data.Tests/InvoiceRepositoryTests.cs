@@ -346,6 +346,18 @@ public sealed class InvoiceRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void LockTrigger_CoversEveryInvoiceColumn()
+    {
+        // Schutz für spätere Migrationen: jede neue Spalte muss in die Sperrliste (Schema.LockedInvoiceColumns)
+        using var c = _db.Open();
+        var columns = c.Query<string>("SELECT name FROM pragma_table_info('invoices')").ToHashSet();
+        var trigger = c.ExecuteScalar<string>("SELECT sql FROM sqlite_master WHERE name = 'trg_invoices_locked'")!;
+
+        foreach (var col in columns.Except(["status", "sent_at"]))
+            Assert.Contains($"NEW.{col} IS OLD.{col}", trigger);
+    }
+
+    [Fact]
     public void EnsureCreated_IsIdempotent()
     {
         _db.EnsureCreated();

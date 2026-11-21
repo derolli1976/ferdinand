@@ -319,8 +319,8 @@ Solution `ERechnung.slnx` (.NET 10):
 |---|---|
 | `src/ERechnung.Core` | Domänenmodell, Einheitenkatalog (UN/ECE), `InvoiceCalculator` (Variante b, Netto-Verteilung, Preisbasis je Position), `InvoiceValidator` (§ 14 UStG + EN-16931-Regeln aus Phase 0), Steuertexte |
 | `src/ERechnung.Data` | SQLite + Dapper: Absender (inkl. Briefbogen-BLOB, Layout-JSON), Empfänger, Rechnungen, Positionen; Vorschlagslisten |
-| `tests/…Core.Tests` | 58 Tests, u. a. alle Cent-Beträge 0,01–100 € bei 19/7 % gegen Vergleichsrechnung, Mischfälle, Kleinstpreise/Bruchmengen |
-| `tests/…Data.Tests` | 30 Tests, u. a. verlustfreie Beträge unter de-DE, Trigger-Sperren gegen direktes SQL, Nummern-Eindeutigkeit |
+| `tests/…Core.Tests` | 61 Tests, u. a. alle Cent-Beträge 0,01–100 € bei 19/7 % gegen Vergleichsrechnung, Mischfälle, Kleinstpreise/Bruchmengen |
+| `tests/…Data.Tests` | 31 Tests, u. a. verlustfreie Beträge unter de-DE, Trigger-Sperren gegen direktes SQL, Nummern-Eindeutigkeit |
 
 **Umgesetzte Festlegungen**
 
@@ -334,6 +334,16 @@ Solution `ERechnung.slnx` (.NET 10):
 - Preisbasis je Position: Ausgehend von der natürlichen Basis (1 bzw. 1000) wird in Zehnerpotenzen erhöht,
   bis `round2(Preis₄ × Menge / Basis) = Positionsnetto` gilt; Rückfallebene Basis = Menge.
 - Bei „nicht steuerbar“ (O) gilt: keine Mischung mit anderen Kategorien, Handelsregisternummer Pflicht.
+- Ausfuhr (G): Das Lieferland muss außerhalb der EU liegen. Innergemeinschaftliche Lieferung (K): anderer EU-Staat.
+- Unterschiedliche Befreiungsgründe innerhalb einer Steuergruppe werden in BT-120 mit „; “ zusammengeführt.
+- Menge höchstens 999 999 999 (die Rückfallebene der Preisbasis wird damit praktisch nie benötigt).
+
+**Gegen Mustang geprüft (Spike mit Core-Rechenkern, Briefbogen-Mock-up):** 13 Fälle, alle PDF/A-3-konform
+und gültig nach EN 16931 mit 0 Fehlern/Warnungen: Rundungsfälle, 19/7 % gemischt, 1000 Stück, alle
+Steuerkategorien, Korrektur 381 sowie Kleinstpreise mit erhöhter Basis (12 500 Stk à 0,0279 €,
+99 999 Stk à 0,0013 €) und kg-Bruchmengen. Die Nachrechnung aus dem erzeugten XML
+(Preis × Menge / Basis) ergibt in allen Positionen exakt den Positionsbetrag.
+Nur per Unit-Test abgesichert sind: Prüfregeln (Validator), Datenschicht, Mehrfach-Befreiungsgründe.
 
 **Für Phase 2 vorgemerkt**
 
@@ -342,5 +352,5 @@ Solution `ERechnung.slnx` (.NET 10):
 - PDF/A-Bereinigung (`/Interpolate`) aus dem Spike übernehmen; Validator-Test prüft `isCompliant=true`
   **und** 0 Fehler/Warnungen.
 - Bei O keine USt-IdNr. ins XML schreiben; Handelsregister immer als BT-30.
-- `System.Security.Cryptography.Pkcs` auf eine aktuelle Version pinnen.
+- `System.Security.Cryptography.Pkcs` auf 10.0.15 pinnen (im Spike bereits erledigt; Build bricht sonst wegen Sicherheitswarnung ab).
 
