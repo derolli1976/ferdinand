@@ -147,6 +147,41 @@ public sealed class WorkflowTests : IDisposable
     }
 
     [Fact]
+    public void Archive_CanBeRelocated_PathIsStoredRelative()
+    {
+        var id = Draft("RE-MOVE");
+        Assert.True(_workflow.Finalize(id).Success);
+        Assert.Equal(Path.Combine("Etiketten", "2026", "RE-MOVE.pdf"), _invoices.Get(id)!.PdfPath);
+
+        // Ablage auf neues "Laufwerk" kopieren und dort pruefen
+        var newRoot = Path.Combine(_dir, "NeuerServer", "Ablage");
+        foreach (var file in Directory.GetFiles(Path.Combine(_dir, "Ablage"), "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(newRoot, Path.GetRelativePath(Path.Combine(_dir, "Ablage"), file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target);
+        }
+        var moved = new InvoiceWorkflow(_db, newRoot);
+        Assert.True(moved.VerifyArchive(id));
+        Assert.Equal(Path.Combine(newRoot, "Etiketten", "2026", "RE-MOVE.pdf"), moved.ResolveArchivePath(_invoices.Get(id)!));
+    }
+
+    [Fact]
+    public void Finalize_UnknownCountry_ReturnsIssue_InsteadOfCrash()
+    {
+        var inv = Samples.All().First().Invoice;
+        var id = _invoices.CreateDraft(inv with
+        {
+            SenderId = _senderId,
+            Recipient = inv.Recipient with { Address = inv.Recipient.Address with { CountryCode = "UK" } },
+        });
+
+        var result = _workflow.Finalize(id);
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, i => i.Field == "Recipient.Address.CountryCode");
+    }
+
+    [Fact]
     public void SafeName_ReplacesInvalidCharacters() =>
         Assert.Equal("RE_2026_01", InvoiceWorkflow.SafeName("RE/2026:01"));
 }

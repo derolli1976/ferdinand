@@ -89,6 +89,17 @@ public class ZugferdWriterTests
     }
 
     [Fact]
+    public void Correction_HasNoPaymentInstructionToOurAccount()
+    {
+        var x = Xml(All().Single(c => c.Name == "korrektur_381").Invoice);
+        Assert.Empty(x.Descendants(Ram + "SpecifiedTradeSettlementPaymentMeans"));
+        Assert.Empty(x.Descendants(Ram + "IBANID"));
+
+        var normal = Xml(All().Single(c => c.Name == "gemischt_tsd").Invoice);
+        Assert.Equal("DE02120300000000202051", normal.Descendants(Ram + "IBANID").Single().Value);
+    }
+
+    [Fact]
     public void NotTaxable_HasNoVatIds_ButLegalRegistration()
     {
         var x = Xml(All().Single(c => c.Name == "nicht_steuerbar_O").Invoice);

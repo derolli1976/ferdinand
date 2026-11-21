@@ -160,6 +160,22 @@ public class InvoiceValidatorTests
         AssertIssue(issues, "Recipient.Address.CountryCode");
     }
 
+    [Theory]
+    [InlineData("UK")]
+    [InlineData("XX")]
+    [InlineData("D")]
+    public void UnknownCountryCode_IsInvalid(string code)
+    {
+        var inv = Invoice();
+        var issues = Validate(inv with { Recipient = inv.Recipient with { Address = inv.Recipient.Address with { CountryCode = code } } });
+        AssertIssue(issues, "Recipient.Address.CountryCode");
+        if (code == "UK") Assert.Contains(issues, i => i.Message.Contains("GB"));
+    }
+
+    [Fact]
+    public void DeliveryAddress_UnknownCountry_IsInvalid() =>
+        AssertIssue(Validate(Invoice() with { DeliveryAddress = new Address { Name = "x", CountryCode = "UK" } }), "DeliveryAddress.CountryCode");
+
     [Fact]
     public void ZeroTotal_IsInvalid() => AssertIssue(Validate(Invoice(Line(1, 0))), "Lines");
 

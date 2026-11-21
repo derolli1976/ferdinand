@@ -362,10 +362,10 @@ Nur per Unit-Test abgesichert sind: Prüfregeln (Validator), Datenschicht, Mehrf
 |---|---|
 | `src/ERechnung.Output` | `LayoutConfig` (Blöcke in mm, DIN-5008-Standard, JSON), `InvoicePdfRenderer` (Overlay auf Briefbogen, Zeilenumbruch, Summenblock, Steuerhinweise, Wasserzeichen „ENTWURF“, Überlauferkennung), `PdfASanitizer`, `IEInvoiceWriter` + `ZugferdCsharpWriter`, `InvoiceDocumentGenerator` |
 | `src/ERechnung.Application` | `InvoiceWorkflow`: Prüfen, Vorschau (auch ungespeichert), Finalisieren (PDF/A-3 + XML → Ablage `<Ablage>\<Firma>\<Jahr>\<Nr>.pdf`, schreibgeschützt, SHA-256, Snapshot, Sperre), Integritätsprüfung |
-| `tests/…Output.Tests` | 21 Tests: XML-Inhalte je Steuerfall, Nachrechnung der Positionen aus dem XML, Überlauf, Umbruch, Bereinigung |
-| `tests/…Integration.Tests` | 26 Tests: alle 13 Beispielrechnungen (+2 auf zweitem Briefbogen) gegen **Mustang** (PDF/A **und** XML, 0 Meldungen), Gegenprobe ohne Bereinigung, kompletter Ablauf mit DB und Ablage |
+| `tests/…Output.Tests` | 22 Tests: XML-Inhalte je Steuerfall, Nachrechnung der Positionen aus dem XML, Überlauf, Umbruch, Bereinigung |
+| `tests/…Integration.Tests` | 28 Tests: alle 13 Beispielrechnungen (+2 auf zweitem Briefbogen) gegen **Mustang** (PDF/A **und** XML, 0 Meldungen), Gegenprobe ohne Bereinigung, kompletter Ablauf mit DB und Ablage |
 
-Gesamt: **139 Tests**, alle grün. Integrationstests benötigen Java 17+ und `tools/validator/get-mustang.ps1`.
+Gesamt: **146 Tests**, alle grün. Integrationstests benötigen Java 17+ und `tools/validator/get-mustang.ps1`.
 Erzeugte Beispiel-PDFs: `artifacts/beispiele/` (nicht eingecheckt).
 
 **Befunde**
@@ -378,6 +378,14 @@ Erzeugte Beispiel-PDFs: `artifacts/beispiele/` (nicht eingecheckt).
 - Hinweise zu Steuerbefreiungen (BT-120) werden unter den Summen gedruckt.
 - Verwaiste Ablagedateien (Abbruch zwischen Schreiben und Datenbank) werden beim nächsten Finalisieren ersetzt.
   Eine von einer finalisierten Rechnung belegte Datei wird nie überschrieben.
+- **Ablagepfad relativ gespeichert** (`Firma/Jahr/Nr.pdf`). Die Ablage kann auf ein anderes Laufwerk/einen
+  anderen Server umziehen; die Integritätsprüfung (SHA-256) funktioniert dann weiter. Abgesichert per Test.
+- **Rechnungskorrekturen** übernehmen weder Zahlungsbedingungen noch Fälligkeit der Ursprungsrechnung, und das XML
+  enthält keine Zahlungsanweisung auf das eigene Konto (Mustang: gültig).
+- **Ländercodes** werden gegen ISO 3166 geprüft (Hinweis bei „UK“ → „GB“), statt beim Finalisieren abzustürzen.
+- **Mustang-Auswertung verschärft:** Fehler/Warnungen im gesamten Bericht und Gesamtstatus werden geprüft;
+  die Gegenprobe (ohne PDF/A-Bereinigung) muss durchfallen.
+- Standardlayout: Inhalt 25–190 mm, bündig mit üblichen Fußzeilen.
 
 **Offen für Phase 3 (Oberfläche)**
 

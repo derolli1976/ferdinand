@@ -61,6 +61,8 @@ public static class InvoiceValidator
 
         // --- Empfänger ---
         ValidateAddress(invoice.Recipient.Address, "Recipient.Address", "Empfänger", Error);
+        if (invoice.DeliveryAddress is { } delivery && !IsoCountries.IsValid(delivery.CountryCode))
+            Error("DeliveryAddress.CountryCode", $"Lieferanschrift: Ländercode „{delivery.CountryCode}“ ist ungültig.");
 
         // --- Positionen ---
         if (invoice.Lines.Count == 0)
@@ -158,8 +160,10 @@ public static class InvoiceValidator
         if (string.IsNullOrWhiteSpace(a.Street)) error($"{field}.Street", $"{label}: Die Straße fehlt.");
         if (string.IsNullOrWhiteSpace(a.Postcode)) error($"{field}.Postcode", $"{label}: Die PLZ fehlt.");
         if (string.IsNullOrWhiteSpace(a.City)) error($"{field}.City", $"{label}: Der Ort fehlt.");
-        if (a.CountryCode is not { Length: 2 } || !a.CountryCode.All(char.IsAsciiLetterUpper))
-            error($"{field}.CountryCode", $"{label}: Ländercode (z. B. DE) ist ungültig.");
+        if (!IsoCountries.IsValid(a.CountryCode))
+            error($"{field}.CountryCode", a.CountryCode == "UK"
+                ? $"{label}: Ländercode „UK“ ist ungültig – für das Vereinigte Königreich bitte „GB“ verwenden."
+                : $"{label}: Ländercode „{a.CountryCode}“ ist ungültig (ISO 3166, z. B. DE, AT, CH).");
     }
 
     /// <summary>IBAN-Prüfung nach ISO 13616 (Prüfziffer mod 97).</summary>

@@ -83,6 +83,7 @@ public sealed class InvoiceRepository(Database db)
         {
             Id = 0, Kind = InvoiceKind.Correction, Number = null, InvoiceDate = invoiceDate,
             CorrectedInvoiceNumber = src.Number, CorrectedInvoiceDate = src.InvoiceDate,
+            PaymentTerms = null, DueDate = null, // gelten nicht für die Korrektur
             SenderSnapshot = null, FinalizedAt = null, SentAt = null, PdfPath = null, PdfSha256 = null,
         });
     }

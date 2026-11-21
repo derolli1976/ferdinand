@@ -92,9 +92,12 @@ public sealed class ZugferdCsharpWriter : IEInvoiceWriter
         if (inv.Kind == InvoiceKind.Correction && !string.IsNullOrWhiteSpace(inv.CorrectedInvoiceNumber))
             d.AddInvoiceReferencedDocument(inv.CorrectedInvoiceNumber, inv.CorrectedInvoiceDate is { } cd ? Dt(cd) : null); // BT-25/26
 
-        // --- Zahlung ---
-        d.SetPaymentMeans(PaymentMeansTypeCodes.SEPACreditTransfer);
-        d.AddCreditorFinancialAccount(sender.Iban.Replace(" ", ""), sender.Bic?.Replace(" ", ""), bankName: sender.BankName);
+        // --- Zahlung --- (bei Korrektur fließt Geld an den Kunden: keine Zahlungsanweisung auf unser Konto)
+        if (inv.Kind != InvoiceKind.Correction)
+        {
+            d.SetPaymentMeans(PaymentMeansTypeCodes.SEPACreditTransfer);
+            d.AddCreditorFinancialAccount(sender.Iban.Replace(" ", ""), sender.Bic?.Replace(" ", ""), bankName: sender.BankName);
+        }
         if (!string.IsNullOrWhiteSpace(inv.PaymentTerms) || inv.DueDate is not null)
             d.AddTradePaymentTerms(inv.PaymentTerms?.Trim() ?? "", inv.DueDate is { } due ? Dt(due) : null);
         if (!string.IsNullOrWhiteSpace(inv.FreeText)) d.AddNote(inv.FreeText.Trim());
@@ -142,6 +145,8 @@ public sealed class ZugferdCsharpWriter : IEInvoiceWriter
     }
 
     private static DateTime Dt(DateOnly d) => d.ToDateTime(TimeOnly.MinValue);
-    private static CountryCodes Country(string code) => Enum.Parse<CountryCodes>(code);
+    private static CountryCodes Country(string code) =>
+        Enum.TryParse<CountryCodes>(code, out var c) && Enum.IsDefined(c)
+            ? c : throw new DocumentGenerationException($"Ländercode „{code}“ ist ungültig.");
     private static TaxCategoryCodes Category(TaxCategory c) => Enum.Parse<TaxCategoryCodes>(c.ToString());
 }

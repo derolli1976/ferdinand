@@ -85,6 +85,7 @@ public static class Samples
         yield return ("korrektur_381", Invoice("T-06", Line("Etiketten", 25, "TSD", 12.50m)) with
         {
             Kind = InvoiceKind.Correction, CorrectedInvoiceNumber = "RE-2026-0001", CorrectedInvoiceDate = new DateOnly(2026, 11, 1),
+            PaymentTerms = "Der Betrag wird Ihrem Konto gutgeschrieben.", DueDate = null,
         });
         yield return ("steuerfrei_E", Invoice("T-07", Line("Schulung", 1, "PAU", 800m, cat: TaxCategory.E, description: "Berufliche Fortbildung")));
         yield return ("export_G", Abroad(Invoice("T-08", Line("Etiketten", 5, "TSD", 11m, cat: TaxCategory.G)), "CH", "CHE123456789"));

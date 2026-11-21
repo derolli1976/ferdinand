@@ -16,9 +16,9 @@ public sealed record LayoutConfig
     /// <summary>Anschriftfeld (Empfänger).</summary>
     public Block Address { get; init; } = new(25, 56, 85);
     /// <summary>Informationsblock rechts (Rechnungsnummer, Datum …).</summary>
-    public Block Info { get; init; } = new(125, 50, 70);
+    public Block Info { get; init; } = new(125, 50, 65);
     /// <summary>Beginn von Titel, Positionen, Summen und Texten; der Inhalt fließt nach unten.</summary>
-    public Block Body { get; init; } = new(25, 103, 170);
+    public Block Body { get; init; } = new(25, 103, 165);
     /// <summary>Untere Grenze des Inhalts (Oberkante der Fußzeile des Briefbogens).</summary>
     public double BodyBottom { get; init; } = 262;
 

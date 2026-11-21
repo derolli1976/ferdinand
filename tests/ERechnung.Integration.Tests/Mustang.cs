@@ -38,9 +38,11 @@ public static partial class Mustang
 
         var pdfA = PdfACompliant().Match(raw) is { Success: true } m && m.Groups["c"].Value == "true";
         var xmlSection = XmlSection().Match(raw);
-        var xmlValid = xmlSection.Success && xmlSection.Value.Contains("<summary status=\"valid\"/>");
-        var messages = Messages().Matches(xmlSection.Success ? xmlSection.Value : raw)
-            .Select(m => m.Groups["text"].Value.Trim()).ToList();
+        // XML-Teil gültig UND Gesamtstatus (letzter <summary>) gültig
+        var xmlValid = xmlSection.Success && xmlSection.Value.Contains("<summary status=\"valid\"/>")
+                       && Summaries().Matches(raw).LastOrDefault()?.Groups["s"].Value == "valid";
+        // Fehler/Warnungen im GESAMTEN Bericht zählen – auch im Block <messages> außerhalb von <xml>
+        var messages = Messages().Matches(raw).Select(m => m.Groups["text"].Value.Trim()).ToList();
         return new MustangResult(pdfA, xmlValid, messages, raw);
     }
 
@@ -56,6 +58,9 @@ public static partial class Mustang
 
     [GeneratedRegex(@"<xml>.*?</xml>", RegexOptions.Singleline)]
     private static partial Regex XmlSection();
+
+    [GeneratedRegex("<summary status=\"(?<s>[a-z]+)\"")]
+    private static partial Regex Summaries();
 
     [GeneratedRegex(@"<(?:error|warning)[^>]*>(?<text>[^<]*)", RegexOptions.Singleline)]
     private static partial Regex Messages();

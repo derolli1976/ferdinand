@@ -83,14 +83,16 @@ public sealed class InvoiceWorkflow
             return FinalizeResult.Failed([new("Layout", ex.Message)]);
         }
 
-        var path = ArchivePath(sender, invoice);
-        if (File.Exists(path) && _invoices.PdfPathInUse(path))
+        var relative = RelativeArchivePath(sender, invoice);
+        var path = Path.Combine(ArchiveRoot, relative);
+        if (File.Exists(path) && _invoices.PdfPathInUse(relative))
             return FinalizeResult.Failed([new("Number", $"In der Ablage existiert bereits eine finalisierte Rechnung: {path}")]);
 
         WriteArchiveFile(path, doc.Pdf); // eine verwaiste Datei (Abbruch nach dem Schreiben) wird ersetzt
         try
         {
-            _invoices.MarkFinalized(invoiceId, sender, path, doc.Sha256, _time.GetLocalNow());
+            // relativ speichern: die Ablage darf später umziehen (anderes Laufwerk/Server)
+            _invoices.MarkFinalized(invoiceId, sender, relative, doc.Sha256, _time.GetLocalNow());
         }
         catch (Exception ex)
         {
@@ -106,16 +108,24 @@ public sealed class InvoiceWorkflow
     public bool VerifyArchive(long invoiceId)
     {
         var invoice = _invoices.Get(invoiceId) ?? throw new KeyNotFoundException($"Rechnung {invoiceId} nicht gefunden.");
-        if (invoice.PdfPath is null || invoice.PdfSha256 is null || !File.Exists(invoice.PdfPath)) return false;
-        var hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(invoice.PdfPath)));
+        var path = ResolveArchivePath(invoice);
+        if (path is null || invoice.PdfSha256 is null || !File.Exists(path)) return false;
+        var hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
         return hash == invoice.PdfSha256;
     }
 
-    public string ArchivePath(SenderCompany sender, Invoice invoice)
+    /// <summary>Absoluter Pfad der abgelegten PDF einer finalisierten Rechnung (bezogen auf die aktuelle Ablage).</summary>
+    public string? ResolveArchivePath(Invoice invoice) =>
+        invoice.PdfPath is null ? null : Path.Combine(ArchiveRoot, invoice.PdfPath);
+
+    public string ArchivePath(SenderCompany sender, Invoice invoice) => Path.Combine(ArchiveRoot, RelativeArchivePath(sender, invoice));
+
+    /// <summary>Pfad relativ zur Ablage: Firma\Jahr\Rechnungsnr.pdf</summary>
+    public static string RelativeArchivePath(SenderCompany sender, Invoice invoice)
     {
         var company = SafeName(string.IsNullOrWhiteSpace(sender.ShortName) ? sender.Address.Name : sender.ShortName);
         var number = SafeName(invoice.Number ?? throw new InvalidOperationException("Rechnungsnummer fehlt."));
-        return Path.Combine(ArchiveRoot, company, invoice.InvoiceDate.Year.ToString(), number + ".pdf");
+        return Path.Combine(company, invoice.InvoiceDate.Year.ToString(), number + ".pdf");
     }
 
     private (byte[]? Template, LayoutConfig Layout) LoadTemplate(long senderId)
