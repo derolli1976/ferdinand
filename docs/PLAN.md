@@ -119,7 +119,7 @@ Bei 0 %-Kategorien gilt brutto = netto.
   Die Darstellung im PDF bleibt „25 × 1000 Stück à 12,50 €“.
 - Weitere Einheitencodes nach UN/ECE Rec. 20: `H87` Stück, `HUR` Stunde, `KGM` kg, `LS` Pauschal, …
 
-### 4.4 Rundung vs. Prüfregel BR-CO-17 → **entschieden, siehe 9.1**
+### 4.4 Rundung vs. Prüfregel BR-CO-17 → siehe 9.1 und 10
 
 EN 16931 verlangt `Steuer = round(Netto × Satz)`. Wird die Steuer aus dem Brutto herausgerechnet, geht das
 bei etwa jedem sechsten Bruttobetrag nicht exakt auf.
