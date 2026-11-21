@@ -223,3 +223,48 @@ BT-112 weicht um 1 Cent ab, Hinweis in der Eingabemaske.
 Kein Self-Billing (Typ 389). Umsetzung als Gutschrift/Credit Note (Typ 381) bzw. Korrekturrechnung (Typ 384)
 mit Verweis auf die Ursprungsrechnung (BT-25). Welcher Typ standardmäßig verwendet wird, klärt Phase 0
 anhand der Validator-Ergebnisse (Vorschlag: 381 mit positiven Beträgen).
+
+---
+
+## 10. Ergebnis Phase 0 (Technik-Spike, 2026-11-21)
+
+Code: `spike/Spike` · Prüfwerkzeug: Mustang-CLI 2.26.0 (EN-16931-Schematron + veraPDF), liegt lokal unter
+`tools/validator/` und ist nicht eingecheckt.
+
+| Testfall | PDF/A-3 | EN 16931 | Bemerkung |
+|---|---|---|---|
+| T1 Rundung 1,22 € (19 %) | konform | gültig, 0 Meldungen | Rundungsbetrag −0,01 € |
+| T2 Rundung 0,03 € (19 %) | konform | gültig, 0 Meldungen | Rundungsbetrag −0,01 € |
+| T3 gemischt 19/7 %, 1000 Stück, Stunden | konform | gültig, 0 Meldungen | BT-149 = 1000, Menge 25 000 H87 |
+| T4 Reverse Charge (AE) | konform | gültig, 0 Meldungen | VATEX-EU-AE + Text |
+| T5 innergem. Lieferung (K) | konform | gültig, 0 Meldungen | Lieferanschrift mit Land Pflicht (BR-IC-12) |
+| T6 Gutschrift 381 mit Bezug | konform | gültig, 0 Meldungen | BT-25 gesetzt |
+
+**Erkenntnisse**
+
+- **Rundung (9.1):** Die Variante (b) ist bestätigt. Die naive Variante (Steuer aus Brutto, ohne Ausgleich)
+  erzeugt Rechenwarnungen – auch bei alltäglichen Beträgen wie 312,50 €.
+  Verfahren: Netto ermitteln, für das `Netto + round(Netto × Satz) = Brutto` gilt. Gibt es keins, wird
+  `Steuer = round(Netto × Satz)` gesetzt und die Differenz über BT-114 ausgeglichen. Im PDF erscheint
+  dann eine Zeile „Rundungsdifferenz“.
+- **Nettopreise** mit 4 Nachkommastellen (z. B. 10,5044 € je 1000 Stück) sind zulässig.
+- **Gutschrift (9.2):** Typ 381 mit positiven Beträgen und Verweis BT-25 ist gültig → wird Standard.
+- **Innergemeinschaftliche Lieferung:** Die Lieferanschrift inkl. Land ist Pflicht. Die Eingabemaske
+  übernimmt sie standardmäßig aus der Empfängeradresse.
+- **Briefbogen-Overlay:** Das Überlagern mit PDFsharp funktioniert. Die Bibliothek wandelt das Ergebnis
+  in PDF/A-3a um. Nur mit einem selbst erzeugten Briefbogen getestet → **mit einem echten Firmen-Briefbogen
+  nachtesten**.
+- **Abhängigkeit mit Sicherheitslücke:** ZUGFeRD.PDF-csharp zieht `System.Security.Cryptography.Pkcs`
+  8.0.1 mit bekannten Sicherheitslücken nach → im Produktivprojekt auf eine aktuelle Version pinnen.
+- **Bibliotheksstatus:** ZUGFeRD-csharp beendet den Maintainer-Support am **30.11.2026** und wird danach
+  als Legacy geführt. Version 18.0.1 bleibt unter Apache-2.0 nutzbar. Der kommerzielle Nachfolger heißt
+  „FactoorSharp“. → Entscheidung 9.3.
+
+### 9.3 Bibliothek nach Support-Ende (offen)
+
+- **(a)** ZUGFeRD-csharp 18.0.1 einfrieren und hinter einer eigenen Schnittstelle (`IEInvoiceWriter`) kapseln.
+  Validator-Tests sichern das Verhalten ab; bei Normänderungen wird die Bibliothek ausgetauscht.
+  *(Empfehlung)*
+- **(b)** FactoorSharp lizenzieren (kommerziell, aktiv gepflegt).
+- **(c)** XML selbst erzeugen (CII-Teilmenge für max. 3 Positionen ist überschaubar) und nur die
+  PDF/A-3-Einbettung per Bibliothek.
