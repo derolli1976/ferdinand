@@ -484,3 +484,6 @@ $RECYCLE.BIN/
 # Lokale Werkzeuge / Ausgaben
 tools/validator/*.jar
 spike/out/
+
+# Erzeugte Beispiel-PDFs der Integrationstests
+artifacts/

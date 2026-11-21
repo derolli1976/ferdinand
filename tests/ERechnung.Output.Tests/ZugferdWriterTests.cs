@@ -1,0 +1,134 @@
+using System.Globalization;
+using System.Xml.Linq;
+using ERechnung.Core.Calculation;
+using ERechnung.Core.Model;
+using ERechnung.Core.Validation;
+using ERechnung.Output.Xml;
+using static ERechnung.Output.Tests.Samples;
+
+namespace ERechnung.Output.Tests;
+
+public class ZugferdWriterTests
+{
+    private static readonly XNamespace Ram = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100";
+    private static readonly XNamespace Rsm = "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100";
+
+    private static XDocument Xml(Invoice inv, SenderCompany? sender = null)
+    {
+        var bytes = new ZugferdCsharpWriter().CreateXml(inv, sender ?? Sender(), InvoiceCalculator.Calculate(inv.Lines));
+        return XDocument.Load(new MemoryStream(bytes));
+    }
+
+    private static string? Val(XDocument x, string local) => x.Descendants(Ram + local).FirstOrDefault()?.Value;
+    private static decimal Dec(string s) => decimal.Parse(s, CultureInfo.InvariantCulture);
+
+    [Fact]
+    public void AllSamples_AreValidPerCoreValidator_AndProduceXml()
+    {
+        foreach (var (name, inv) in All())
+        {
+            Assert.True(InvoiceValidator.Validate(inv, Sender()).Count == 0,
+                $"{name}: {string.Join("; ", InvoiceValidator.Validate(inv, Sender()).Select(i => i.Message))}");
+            Assert.NotNull(Xml(inv).Root);
+        }
+    }
+
+    [Fact]
+    public void Rounding_IsWrittenAsBT114_AndDueEqualsGross()
+    {
+        var x = Xml(All().Single(c => c.Name == "rundung_122").Invoice);
+        Assert.Equal(-0.01m, Dec(Val(x, "RoundingAmount")!));
+        Assert.Equal(1.23m, Dec(Val(x, "GrandTotalAmount")!));
+        Assert.Equal(1.22m, Dec(Val(x, "DuePayableAmount")!));
+    }
+
+    [Fact]
+    public void NoRounding_OmitsBT114()
+    {
+        var x = Xml(All().Single(c => c.Name == "gemischt_tsd").Invoice);
+        Assert.Null(Val(x, "RoundingAmount"));
+    }
+
+    [Fact]
+    public void LinePrices_AreReproducibleFromXml()
+    {
+        foreach (var (name, inv) in All())
+        {
+            var x = Xml(inv);
+            foreach (var item in x.Descendants(Ram + "IncludedSupplyChainTradeLineItem"))
+            {
+                var price = item.Descendants(Ram + "NetPriceProductTradePrice").Single();
+                var amount = Dec(price.Element(Ram + "ChargeAmount")!.Value);
+                var basis = price.Element(Ram + "BasisQuantity") is { } b ? Dec(b.Value) : 1m;
+                var billed = Dec(item.Descendants(Ram + "BilledQuantity").Single().Value);
+                var total = Dec(item.Descendants(Ram + "LineTotalAmount").Single().Value);
+                Assert.True(Math.Round(amount * billed / basis, 2, MidpointRounding.AwayFromZero) == total,
+                    $"{name}: {amount} × {billed} / {basis} ≠ {total}");
+            }
+        }
+    }
+
+    [Fact]
+    public void ThousandUnit_HasBasis1000AndH87()
+    {
+        var x = Xml(All().Single(c => c.Name == "gemischt_tsd").Invoice);
+        var first = x.Descendants(Ram + "IncludedSupplyChainTradeLineItem").First();
+        Assert.Equal(1000m, Dec(first.Descendants(Ram + "BasisQuantity").Single().Value));
+        var billed = first.Descendants(Ram + "BilledQuantity").Single();
+        Assert.Equal(25000m, Dec(billed.Value));
+        Assert.Equal("H87", billed.Attribute("unitCode")!.Value);
+    }
+
+    [Fact]
+    public void Correction_HasType381AndReference()
+    {
+        var x = Xml(All().Single(c => c.Name == "korrektur_381").Invoice);
+        Assert.Equal("381", x.Descendants(Rsm + "ExchangedDocument").Single().Element(Ram + "TypeCode")!.Value);
+        var reference = x.Descendants(Ram + "InvoiceReferencedDocument").Single();
+        Assert.Equal("RE-2026-0001", reference.Element(Ram + "IssuerAssignedID")!.Value);
+    }
+
+    [Fact]
+    public void NotTaxable_HasNoVatIds_ButLegalRegistration()
+    {
+        var x = Xml(All().Single(c => c.Name == "nicht_steuerbar_O").Invoice);
+        var schemes = x.Descendants(Ram + "SpecifiedTaxRegistration").Select(e => e.Element(Ram + "ID")!.Attribute("schemeID")!.Value).ToList();
+        Assert.DoesNotContain("VA", schemes);
+        Assert.Contains("FC", schemes);
+        Assert.Equal("HRB 12345 AG Musterstadt", Val(x, "SpecifiedLegalOrganization") is null ? null
+            : x.Descendants(Ram + "SpecifiedLegalOrganization").Single().Element(Ram + "ID")!.Value);
+    }
+
+    [Theory]
+    [InlineData("igl", "AT")]
+    [InlineData("export_G", "CH")]
+    public void IntraCommunityAndExport_HaveShipToCountry(string sample, string country)
+    {
+        var x = Xml(All().Single(c => c.Name == sample).Invoice);
+        var shipTo = x.Descendants(Ram + "ShipToTradeParty").Single();
+        Assert.Equal(country, shipTo.Descendants(Ram + "CountryID").Single().Value);
+    }
+
+    [Fact]
+    public void ExemptionReason_And_Code_AreWritten()
+    {
+        var x = Xml(All().Single(c => c.Name == "reverse_charge").Invoice);
+        var tax = x.Descendants(Ram + "ApplicableHeaderTradeSettlement").Single().Elements(Ram + "ApplicableTradeTax").Single();
+        Assert.Equal("AE", tax.Element(Ram + "CategoryCode")!.Value);
+        Assert.Equal("VATEX-EU-AE", tax.Element(Ram + "ExemptionReasonCode")!.Value);
+        Assert.Contains("13b", tax.Element(Ram + "ExemptionReason")!.Value);
+    }
+
+    [Fact]
+    public void ServicePeriod_IsWrittenAsBillingPeriod()
+    {
+        var x = Xml(All().Single(c => c.Name == "zeitraum").Invoice);
+        var period = x.Descendants(Ram + "BillingSpecifiedPeriod").First();
+        Assert.Contains("20261101", period.ToString());
+        Assert.Contains("20261130", period.ToString());
+    }
+
+    [Fact]
+    public void MissingNumber_Throws() =>
+        Assert.Throws<InvalidOperationException>(() => Xml(Invoice(" ", Line("x", 1, "STK", 1))));
+}

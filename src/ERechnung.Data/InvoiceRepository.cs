@@ -162,6 +162,14 @@ public sealed class InvoiceRepository(Database db)
             new { senderId, number = number.Trim() }) > 0;
     }
 
+    /// <summary>Ist der Ablagepfad bereits einer nicht-Entwurfsrechnung zugeordnet?</summary>
+    public bool PdfPathInUse(string pdfPath)
+    {
+        using var c = db.Open();
+        return c.ExecuteScalar<long>("SELECT COUNT(*) FROM invoices WHERE pdf_path = @pdfPath COLLATE NOCASE AND status <> 'Draft';",
+            new { pdfPath }) > 0;
+    }
+
     // ------------------------------------------------------------------ Wiederverwendung
 
     public IReadOnlyList<string> RecentPaymentTerms(int limit = 20) => RecentTexts("payment_terms", limit);

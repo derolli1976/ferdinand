@@ -354,3 +354,34 @@ Nur per Unit-Test abgesichert sind: Prüfregeln (Validator), Datenschicht, Mehrf
 - Bei O keine USt-IdNr. ins XML schreiben; Handelsregister immer als BT-30.
 - `System.Security.Cryptography.Pkcs` auf 10.0.15 pinnen (im Spike bereits erledigt; Build bricht sonst wegen Sicherheitswarnung ab).
 
+---
+
+## 12. Stand Phase 2 (Ausgabe, 2026-11-21)
+
+| Projekt | Inhalt |
+|---|---|
+| `src/ERechnung.Output` | `LayoutConfig` (Blöcke in mm, DIN-5008-Standard, JSON), `InvoicePdfRenderer` (Overlay auf Briefbogen, Zeilenumbruch, Summenblock, Steuerhinweise, Wasserzeichen „ENTWURF“, Überlauferkennung), `PdfASanitizer`, `IEInvoiceWriter` + `ZugferdCsharpWriter`, `InvoiceDocumentGenerator` |
+| `src/ERechnung.Application` | `InvoiceWorkflow`: Prüfen, Vorschau (auch ungespeichert), Finalisieren (PDF/A-3 + XML → Ablage `<Ablage>\<Firma>\<Jahr>\<Nr>.pdf`, schreibgeschützt, SHA-256, Snapshot, Sperre), Integritätsprüfung |
+| `tests/…Output.Tests` | 21 Tests: XML-Inhalte je Steuerfall, Nachrechnung der Positionen aus dem XML, Überlauf, Umbruch, Bereinigung |
+| `tests/…Integration.Tests` | 26 Tests: alle 13 Beispielrechnungen (+2 auf zweitem Briefbogen) gegen **Mustang** (PDF/A **und** XML, 0 Meldungen), Gegenprobe ohne Bereinigung, kompletter Ablauf mit DB und Ablage |
+
+Gesamt: **139 Tests**, alle grün. Integrationstests benötigen Java 17+ und `tools/validator/get-mustang.ps1`.
+Erzeugte Beispiel-PDFs: `artifacts/beispiele/` (nicht eingecheckt).
+
+**Befunde**
+
+- **Fehler in ZUGFeRD-csharp 18.0.1:** Bei reinem Leistungszeitraum (ohne Leistungsdatum) fehlt das
+  Pflichtelement `ApplicableHeaderTradeDelivery` → Schemafehler. Umgehung: Lieferanschrift (BG-15) wird immer
+  geschrieben (abweichende Lieferanschrift, sonst Empfängeradresse). Abgesichert durch Testfall „zeitraum“.
+- Summenblock ohne Rundung: Gesamtbetrag → „darin enthalten x % USt“ → Nettobetrag. Mit Rundung: Nettobetrag →
+  „zzgl. x % USt“ → Summe → Rundungsdifferenz → Zahlbetrag. Bei Korrekturen heißt die letzte Zeile „Korrekturbetrag“.
+- Hinweise zu Steuerbefreiungen (BT-120) werden unter den Summen gedruckt.
+- Verwaiste Ablagedateien (Abbruch zwischen Schreiben und Datenbank) werden beim nächsten Finalisieren ersetzt.
+  Eine von einer finalisierten Rechnung belegte Datei wird nie überschrieben.
+
+**Offen für Phase 3 (Oberfläche)**
+
+- WPF-Maske für Stammdaten, Rechnungserfassung mit Live-Berechnung und -Prüfung, Vorschau, Rechnungsliste mit
+  Status/Filter, Aktionen Duplizieren/Korrektur/Versendet.
+- Konfiguration Datenbank- und Ablagepfad.
+
