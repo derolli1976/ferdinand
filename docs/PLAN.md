@@ -1,0 +1,225 @@
+# E-Rechnung – Umsetzungsplan
+
+Einfaches Werkzeug zur Erfassung von Rechnungen (max. 3 Positionen, einseitig) und Erzeugung von
+ZUGFeRD-Rechnungen (PDF/A-3 mit eingebettetem XML, Profil **EN 16931 / Comfort**) für eine Firmengruppe.
+
+Stand: 2026-11-21 · Status: freigegeben, Entscheidungen siehe Abschnitt 9
+
+---
+
+## 1. Rahmenbedingungen (aus Abstimmung)
+
+| Thema | Entscheidung |
+|---|---|
+| Einsatz | Einzelplatz, lauffähig auf Windows Terminal Server |
+| Profil | ZUGFeRD 2.x, EN 16931 (Comfort) |
+| Positionen | max. 3, mehrzeilig (Bezeichnung + Beschreibung), kein Artikelstamm |
+| Beträge | alle **brutto** erfasst; Steuer wird mit der Gesamtsumme ausgewiesen |
+| Steuerfälle | Regelsatz 19 %, ermäßigt 7 %, gemischt, steuerfrei, Reverse Charge, innergemeinschaftlich, Export |
+| Rabatte/Zuschläge | keine – nur Positionen |
+| Einheiten | 1000 Stück, Stück, Stunde, Pauschal, kg, … (Auswahlliste) |
+| Layout | PDF-Briefbogen je Absendefirma, Position der Blöcke einstellbar |
+| Rechnungsnummer | manuell, Eindeutigkeitsprüfung je Absendefirma |
+| Empfänger | Adresse, Bestellnummer, Referenz, Ansprechpartner, USt-IdNr. |
+| Kopf | Rechnungsdatum, Leistungsdatum/-zeitraum, Zahlungsbedingungen (Freitext), allg. Freitext |
+| Ablage | PDF/A-3 speichern, Vorschau, Status „Versendet“ |
+| Storno/Gutschrift | ja – Korrektur/Storno eigener Rechnungen (siehe 9.2) |
+| Versand | manuell (kein E-Mail-Versand im Tool) |
+
+---
+
+## 2. Architektur
+
+**Native Windows-Desktop-App**, keine lokale Web-App: Auf einem Terminal Server würden sich mehrere
+Sitzungen um denselben Port streiten; eine Desktop-App hat dieses Problem nicht.
+
+Vorgeschlagener Stack:
+
+- **.NET 10 (LTS), WPF** (Oberfläche) – .NET 8 ist seit 10.11.2026 ohne Support
+- **ZUGFeRD-csharp** (s2industries) – Erzeugung des CII-XML (EN 16931) und Einbettung in PDF/A-3
+- **PDFsharp** – Briefbogen-PDF als Hintergrund importieren und Inhalt darüber zeichnen
+- **SQLite** (Microsoft.Data.Sqlite) – Stammdaten und Rechnungen
+
+Auslieferung als **self-contained, portabler Ordner** (keine Admin-Installation, keine .NET-Runtime auf dem
+Server nötig). Pfade für Datenbank und PDF-Ablage sind in einer Konfigurationsdatei einstellbar
+(Standard: `%APPDATA%\E-Rechnung`, alternativ ein Netzlaufwerk).
+
+Zu prüfen in Phase 0: ZUGFeRD-csharp erzeugt PDF/A-3, das veraPDF besteht; Lizenzen von ZUGFeRD-csharp und
+PDFsharp passen zum Einsatz.
+
+Schichten:
+
+```
+UI (WPF)  →  Anwendungslogik (Berechnung, Validierung, Status)  →  Ausgabe (Layout/PDF, XML)
+                                   ↓
+                              Speicher (SQLite + PDF-Ablage)
+```
+
+Die Berechnungslogik ist UI-unabhängig und vollständig per Unit-Tests abgedeckt.
+
+---
+
+## 3. Datenmodell
+
+**Absendefirma** (`Sender`)
+Name, Anschrift, Land, Steuernummer, USt-IdNr., IBAN, BIC, Bank, Handelsregister, Kontakt (Tel./E-Mail),
+Vorlage-PDF (Datei), Layout-Konfiguration (Blockpositionen in mm).
+
+**Empfänger** (`Recipient`) – wiederverwendbar
+Name, Anschrift, Land, USt-IdNr., Standard-Ansprechpartner.
+
+**Rechnung** (`Invoice`)
+Absendefirma, Empfänger (Kopie der Daten zum Zeitpunkt der Erstellung), Rechnungsnummer, Rechnungsart
+(Rechnung / Storno / Gutschrift), Bezug auf Ursprungsrechnung, Rechnungsdatum, Leistungsdatum oder
+Leistungszeitraum, Bestellnummer, Referenz, Ansprechpartner, Zahlungsbedingungen (Freitext), allgemeiner
+Freitext, Status, Zeitstempel (erstellt, finalisiert, versendet), Dateipfad, SHA-256-Hash der PDF.
+
+**Position** (`InvoiceLine`, 1–3 je Rechnung)
+Bezeichnung, Beschreibung (mehrzeilig), Menge, Einheit, Bruttoeinzelpreis, Steuerkategorie, Steuersatz,
+Befreiungsgrund (Text, bei 0 %).
+
+**Wiederverwendung ohne Artikelstamm:** Empfänger werden über eine Auswahlliste mit Suche übernommen.
+Positionen, Zahlungsbedingungen und Freitexte werden aus früheren Rechnungen per „Übernehmen aus …“
+bzw. als Vorschlagsliste (zuletzt verwendet) angeboten. „Rechnung duplizieren“ legt einen neuen Entwurf an.
+
+---
+
+## 4. Rechenlogik
+
+### 4.1 Positionen
+
+```
+Positionswert brutto = Menge × Bruttoeinzelpreis / Preisbasis
+```
+
+Preisbasis ist 1 – oder 1000 bei der Einheit „1000 Stück“.
+Beispiel: Menge 25 (Tsd.), Preis 12,50 € je 1000 Stück → 312,50 €.
+
+Die Gesamtsumme brutto ist die Summe aller Positionswerte brutto.
+
+### 4.2 Steuer (je Steuerkategorie und Steuersatz)
+
+```
+Steuer       = Brutto_Gruppe × Satz / (100 + Satz)   (kaufmännisch auf 2 Stellen gerundet)
+Netto_Gruppe = Brutto_Gruppe − Steuer
+```
+
+Gemischte Sätze ergeben je Satz eine eigene Zeile im Summenblock und einen eigenen Steuerblock im XML.
+
+Bei 0 %-Kategorien gilt brutto = netto.
+
+### 4.3 Abbildung im XML (EN 16931 rechnet netto)
+
+- Je Position: Nettopreis (BT-146) und Netto-Positionsbetrag (BT-131).
+- Der Bruttopreis gehört **nicht** in `GrossPriceProductTradePrice` (BT-148). „Brutto“ heißt dort „vor
+  Preisnachlass“, nicht „inkl. USt“.
+- Das Netto einer Gruppe wird auf deren Positionen verteilt; der Cent-Rest kommt auf die größte Position.
+  So stimmt die Summe der Positionsnettos exakt mit BT-106 überein (BR-CO-10).
+- Einheit „1000 Stück“: Menge in Stück (z. B. 25 000, Einheit `C62`) mit Basismenge BT-149 = 1000.
+  Die Darstellung im PDF bleibt „25 × 1000 Stück à 12,50 €“.
+- Weitere Einheitencodes nach UN/ECE Rec. 20: `C62` Stück, `HUR` Stunde, `KGM` kg, `LS` Pauschal, …
+
+### 4.4 Rundung vs. Prüfregel BR-CO-17 → **entschieden, siehe 9.1**
+
+EN 16931 verlangt `Steuer = round(Netto × Satz)`. Wird die Steuer aus dem Brutto herausgerechnet, geht das
+bei etwa jedem sechsten Bruttobetrag nicht exakt auf.
+
+Beispiel bei 19 %:
+- 1,22 € brutto → Steuer 0,19 €, Netto 1,03 €.
+- Aber 1,03 € × 19 % = 0,1957 €, gerundet **0,20 €**.
+
+In Phase 0 wird mit dem Validator geprüft, ob BR-CO-17 so streng greift (Testfälle 1,22 € und 0,03 €).
+
+---
+
+## 5. Steuerfälle
+
+| Fall | Kategorie | Satz | Pflichten |
+|---|---|---|---|
+| Regelsatz / ermäßigt | `S` | 19 / 7 | – |
+| Steuerfrei | `E` | 0 | Befreiungsgrund (BT-120) |
+| Reverse Charge (§ 13b UStG) | `AE` | 0 | USt-IdNr. Käufer, Hinweistext |
+| Innergemeinschaftliche Lieferung | `K` | 0 | USt-IdNr. Käufer und Verkäufer, Hinweistext |
+| Ausfuhr Drittland | `G` | 0 | Hinweistext |
+| Nicht steuerbar | `O` | – | Hinweistext |
+
+Die Kategorie wird je Position gewählt. Vorbelegte Hinweistexte sind editierbar. Die Eingabemaske prüft die
+Pflichtfelder vor dem Finalisieren.
+
+---
+
+## 6. Layout und PDF
+
+- **Vorlage:** einseitiges PDF (Briefbogen mit Logo und Footer) je Absendefirma, wird als Hintergrund verwendet.
+- **Prüfung beim Hochladen:** veraPDF-Check, ob die Vorlage PDF/A-3-tauglich ist (Schriften eingebettet,
+  keine Verschlüsselung, Transparenz). Falls nicht: Konvertierung mit Ghostscript, sonst Ablehnung mit
+  verständlicher Meldung.
+- **Blockpositionen in mm, je Vorlage gespeichert:** Absenderzeile, Anschriftfeld (DIN 5008), Rechnungskopf
+  (Nr., Datum, Leistungsdatum, Bestellnr., Referenz, Ansprechpartner), Positionstabelle, Summenblock,
+  Zahlungsbedingungen, Freitext.
+- **Layout-Editor:** Zahlenfelder (X, Y, Breite) mit Live-Vorschau. Drag & Drop ist optional für später.
+- **Inhalt:** Schriften eingebettet, einseitig. Die Positionsbeschreibung wird umbrochen; eine Warnung erscheint,
+  wenn der Inhalt den Bereich überschreitet.
+- **Summenblock:**
+  ```
+  Gesamtbetrag brutto              1.234,56 €
+  darin enthalten 19 % USt           197,11 €
+  Nettobetrag                      1.037,45 €
+  ```
+  Bei gemischten Sätzen steht eine Zeile je Satz da.
+
+---
+
+## 7. Workflow und Status
+
+```
+Entwurf ──(Finalisieren)──▶ Finalisiert ──(als versendet markieren)──▶ Versendet
+   ▲  Vorschau jederzeit                │
+   └──────── Storno/Gutschrift erzeugt neuen Entwurf mit Bezug ◀──────┘
+```
+
+- **Vorschau:** PDF mit Wasserzeichen „ENTWURF“, wird nicht abgelegt.
+- **Finalisieren:**
+  1. Validierung (Pflichtfelder, Rechnungsnummer eindeutig je Absendefirma).
+  2. Erzeugung PDF/A-3 + XML.
+  3. Ablage als `<Ablage>\<Firma>\<Jahr>\<Rechnungsnr>.pdf`.
+  4. SHA-256-Hash wird gespeichert.
+
+  Danach ist die Rechnung **schreibgeschützt** (GoBD).
+- **Versendet:** manueller Marker mit Datum, sichtbar in der Rechnungsliste (Filter: Entwurf / offen / versendet).
+- **Korrekturen** nur über Storno bzw. Gutschrift. Ein Löschen finalisierter Rechnungen ist nicht möglich.
+
+---
+
+## 8. Umsetzungsphasen
+
+| Phase | Inhalt | Ergebnis |
+|---|---|---|
+| **0 – Technik-Spike** | Minimalrechnung mit ZUGFeRD-csharp + PDFsharp auf Beispiel-Briefbogen; Prüfung mit veraPDF und KoSIT-/Mustang-Validator; Rundungsfälle (9.1) testen; Lizenzen prüfen | Stack bestätigt, Rundungsverfahren entschieden |
+| **1 – Kern** | Datenmodell, SQLite, Rechenlogik mit Unit-Tests (alle Steuerfälle, 1000 Stück, Rundung) | getestete Fachlogik |
+| **2 – Ausgabe** | XML-Erzeugung EN 16931, PDF-Rendering auf Vorlage, PDF/A-3-Einbettung | valide ZUGFeRD-PDFs |
+| **3 – Oberfläche** | Stammdaten (Firmen, Empfänger), Rechnungsmaske, Vorschau, Rechnungsliste mit Status | nutzbares Tool |
+| **4 – Vorlagen** | Upload und Prüfung, Layout-Editor mit Live-Vorschau | eigenes Corporate Design je Firma |
+| **5 – Storno/Gutschrift** | Rechnungsarten, Bezug auf Ursprungsrechnung | Korrekturfälle abgedeckt |
+| **6 – Auslieferung** | Self-contained Build, Test auf Terminal Server, Kurzanleitung | einsatzbereit |
+
+**Qualitätssicherung:** Jede Testrechnung (alle Steuerfälle) wird automatisiert gegen den KoSIT-Validator
+(XRechnung-/EN-16931-Regeln) bzw. Mustang und gegen veraPDF geprüft. Diese Werkzeuge werden nur in
+Entwicklung und Test eingesetzt, nicht im Tool selbst.
+
+---
+
+## 9. Entscheidungen
+
+### 9.1 Rundung bei Brutto-Erfassung – entschieden: Variante (b)
+
+Steuer je Gruppe wird aus dem Brutto herausgerechnet. Geht `round(Netto × Satz)` nicht exakt auf (BR-CO-17),
+gleicht der **Rundungsbetrag BT-114** die Differenz aus, sodass der Zahlbetrag (BT-115) exakt dem erfassten
+Brutto entspricht. Phase 0 bestätigt per Validator, dass dies konform ist; falls nicht, Rückfall auf (a):
+BT-112 weicht um 1 Cent ab, Hinweis in der Eingabemaske.
+
+### 9.2 „Gutschrift“ – entschieden: Korrektur/Storno eigener Rechnungen
+
+Kein Self-Billing (Typ 389). Umsetzung als Gutschrift/Credit Note (Typ 381) bzw. Korrekturrechnung (Typ 384)
+mit Verweis auf die Ursprungsrechnung (BT-25). Welcher Typ standardmäßig verwendet wird, klärt Phase 0
+anhand der Validator-Ergebnisse (Vorschlag: 381 mit positiven Beträgen).
