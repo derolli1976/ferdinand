@@ -11,8 +11,9 @@ GlobalFontSettings.FontResolver = new WinFontResolver();
 var outDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../out"));
 Directory.CreateDirectory(outDir);
 
-var letterhead = Path.Combine(outDir, "briefbogen.pdf");
-CreateLetterhead(letterhead);
+// Optional: Pfad zu einem vorhandenen Briefbogen als erstes Argument
+var letterhead = args.Length > 0 ? Path.GetFullPath(args[0]) : Path.Combine(outDir, "briefbogen.pdf");
+if (args.Length == 0) CreateLetterhead(letterhead);
 
 // Testfälle
 var cases = new List<SpikeCase>
@@ -41,6 +42,7 @@ foreach (var c in cases)
         var calc = Calculator.Compute(c.Lines, mode);
         var visual = Path.Combine(outDir, $"{c.Name}_{mode}_visual.pdf");
         RenderOverlay(letterhead, visual, c, calc);
+        SanitizeForPdfA(visual);
         var desc = BuildDescriptor(c, calc);
         var target = Path.Combine(outDir, $"{c.Name}_{mode}.pdf");
         InvoicePdfProcessor.SaveToPdf(target, ZUGFeRDVersion.Version23, Profile.Comfort, ZUGFeRDFormats.CII, visual, desc);
@@ -64,6 +66,18 @@ static void CreateLetterhead(string path)
     g.DrawString("Muster Handels GmbH · Musterstraße 1 · 12345 Musterstadt · HRB 12345 AG Musterstadt", f, XBrushes.Gray, mm(20), mm(277));
     g.DrawString("USt-IdNr. DE999999999 · IBAN DE02 1203 0000 0000 2020 51 · BIC BYLADEM1001", f, XBrushes.Gray, mm(20), mm(281));
     doc.Save(path);
+}
+
+// PDF/A (ISO 19005-3, 6.2.8): Bilder dürfen kein /Interpolate true haben
+static void SanitizeForPdfA(string path)
+{
+    var doc = PdfReader.Open(path, PdfDocumentOpenMode.Modify);
+    int fixedCount = 0;
+    foreach (var obj in doc.Internals.GetAllObjects())
+        if (obj is PdfDictionary d && d.Elements.GetName("/Subtype") == "/Image" && d.Elements.ContainsKey("/Interpolate"))
+        { d.Elements.Remove("/Interpolate"); fixedCount++; }
+    doc.Save(path);
+    if (fixedCount > 0) Console.WriteLine($"  PDF/A-Bereinigung: {fixedCount} Bild(er) /Interpolate entfernt");
 }
 
 static void RenderOverlay(string template, string target, SpikeCase c, CalcResult calc)

@@ -291,6 +291,14 @@ Code: `spike/Spike` · Prüfwerkzeug: Mustang-CLI 2.26.0 (EN-16931-Schematron + 
   nachtesten**. Es liegt kein echter Briefbogen vor → Test mit Mock-up-Briefbögen unter
   `assets/vorlagen/` (fiktive Firmen). Ghostscript (AGPL-Lizenz!) kommt nur ins Spiel, falls ein echter Briefbogen die
   Umwandlung nicht besteht.
+- **Test mit Mock-up-Briefbögen (2026-11-21):** zwei fiktive Firmen (`assets/vorlagen/`, erzeugt mit
+  `tools/MockLetterhead`) mit PNG-Logo mit Alphakanal, Transparenz, Farbverlauf und den Schriften Georgia
+  und Segoe UI. Erstes Ergebnis: **kein gültiges PDF/A** (ISO 19005-3, 6.2.8: Bild mit `/Interpolate true`).
+  Ursache ist ein sehr verbreitetes Merkmal von Bildern in PDFs. Abhilfe: eigene Bereinigung vor der
+  PDF/A-Umwandlung (`/Interpolate` entfernen). Danach sind alle 12 Rechnungen (6 Fälle × 2 Briefbögen)
+  PDF/A-3a-konform und gültig nach EN 16931, mit 0 Meldungen. Ghostscript ist nicht nötig.
+- **Achtung Validator:** Der Gesamtstatus von Mustang ist auch bei verletztem PDF/A „valid“. Automatische
+  Tests müssen `isCompliant=true` aus dem veraPDF-Teil **und** 0 Fehler/Warnungen im XML-Teil prüfen.
 - **Abhängigkeit mit Sicherheitslücke:** ZUGFeRD.PDF-csharp zieht `System.Security.Cryptography.Pkcs`
   8.0.1 mit bekannten Sicherheitslücken nach → im Produktivprojekt auf eine aktuelle Version pinnen.
 - **Bibliotheksstatus:** ZUGFeRD-csharp beendet den Maintainer-Support am **30.11.2026** und wird danach
