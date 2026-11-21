@@ -5,7 +5,9 @@ using CommunityToolkit.Mvvm.Input;
 using ERechnung.App.Services;
 using ERechnung.Core.Calculation;
 using ERechnung.Core.Model;
+using ERechnung.Core.Validation;
 using ERechnung.Data;
+using ERechnung.Output.Layout;
 
 namespace ERechnung.App.ViewModels;
 
@@ -24,6 +26,11 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private readonly AppServices _services;
     private readonly IUiService _ui;
     private bool _loading;
+
+    // Zwischenspeicher, damit nicht jeder Tastendruck die (ggf. entfernte) Datenbank abfragt
+    private byte[]? _template;
+    private LayoutConfig _layout = LayoutConfig.Default;
+    private bool _numberTaken;
 
     public InvoiceEditorViewModel(AppServices services, IUiService ui, Invoice? existing = null)
     {
@@ -147,6 +154,18 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     /// <summary>Das Fenster soll geschlossen werden (Ergebnis: gespeichert/finalisiert).</summary>
     public event EventHandler<bool>? CloseRequested;
 
+    partial void OnSelectedSenderChanged(SenderCompany? value)
+    {
+        (_template, _layout) = value is null ? (null, LayoutConfig.Default) : _services.Workflow.LoadTemplate(value.Id);
+        UpdateNumberTaken();
+    }
+
+    partial void OnNumberChanged(string value) => UpdateNumberTaken();
+
+    private void UpdateNumberTaken() =>
+        _numberTaken = SelectedSender is not null && !string.IsNullOrWhiteSpace(Number)
+                       && _services.Invoices.NumberExists(SelectedSender.Id, Number);
+
     partial void OnSelectedRecipientChanged(Recipient? value)
     {
         if (value is null || _loading) return;
@@ -210,7 +229,11 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         Issues.Clear();
         foreach (var e in errors) Issues.Add(e);
         if (errors.Count == 0)
-            foreach (var issue in _services.Workflow.Check(invoice)) Issues.Add(issue.Message);
+        {
+            if (SelectedSender is null) Issues.Add("Bitte eine Absendefirma wählen.");
+            else foreach (var issue in InvoiceValidator.Validate(invoice, SelectedSender)) Issues.Add(issue.Message);
+            if (_numberTaken) Issues.Add($"Die Rechnungsnummer „{Number.Trim()}“ ist für diese Absendefirma bereits vergeben.");
+        }
         OnPropertyChanged(nameof(HasIssues));
         OnPropertyChanged(nameof(StatusText));
     }
@@ -279,8 +302,12 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         if (SaveRecipient && !string.IsNullOrWhiteSpace(invoice.Recipient.Address.Name))
         {
             var recipient = invoice.Recipient;
-            if (RecipientId is long id && _services.Recipients.Get(id) is not null)
-                _services.Recipients.Update(recipient with { Id = id });
+            // Nur aktualisieren, wenn der verknüpfte Stammsatz noch derselbe Empfänger ist (gleicher Name).
+            // Wurde z. B. nach "Duplizieren" ein anderer Kunde eingetragen, entsteht ein neuer Stammsatz –
+            // der ursprüngliche bleibt unverändert.
+            var linked = RecipientId is long id ? _services.Recipients.Get(id) : null;
+            if (linked is not null && SameName(linked.Address.Name, recipient.Address.Name))
+                _services.Recipients.Update(recipient with { Id = linked.Id });
             else
                 RecipientId = _services.Recipients.Insert(recipient with { Id = 0 });
             invoice = invoice with { RecipientId = RecipientId, Recipient = recipient with { Id = RecipientId ?? 0 } };
@@ -348,7 +375,9 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     {
         snapshot ??= PreviewSnapshot();
         if (snapshot is null) return null;
-        var result = _services.Workflow.Preview(snapshot);
+        var result = SelectedSender is { } sender
+            ? _services.Workflow.Preview(snapshot, sender, _template, _layout)
+            : _services.Workflow.Preview(snapshot);
         var dir = Path.Combine(Path.GetTempPath(), "ERechnung");
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, $"vorschau-{Guid.NewGuid():N}.pdf");
@@ -401,4 +430,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             else Lines[i].Clear();
         }
     }
+
+    private static bool SameName(string a, string b) =>
+        string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 }

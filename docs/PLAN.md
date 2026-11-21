@@ -421,3 +421,16 @@ Gesamt: **169 Tests**, alle grün. Oberfläche zusätzlich per Bildschirmfoto mi
 
 - Speicherorte aus dem laufenden Programm ändern (derzeit: Einstellungsdatei bzw. Dialog beim Start).
 - Phase 4: Layout-Editor (Blockpositionen in mm mit Live-Vorschau), Prüfung hochgeladener Briefbögen auf PDF/A-Tauglichkeit.
+
+**Nachträge Phase 3**
+
+- **Empfänger-Stamm:** Ein verknüpfter Stammsatz wird beim Speichern nur aktualisiert, wenn der Name noch
+  übereinstimmt. Wird nach „Duplizieren“ ein anderer Kunde eingetragen, entsteht ein neuer Stammsatz; der
+  ursprüngliche bleibt unverändert (Test vorhanden).
+- **Netzlaufwerk:** Absendefirma, Briefbogen und Nummernprüfung werden nur bei Änderung geladen, nicht bei jedem
+  Tastendruck.
+- **Ausprobieren:** `dotnet publish src/ERechnung.App -c Release -r win-x64 --self-contained -o artifacts/app`
+  erzeugt einen lauffähigen Ordner (≈ 140 MB, keine .NET-Installation nötig). Demodaten:
+  `dotnet run --project tools/DemoData -- <Ordner>`.
+- **Terminal Server:** Eine *getrennte* (nicht abgemeldete) RDP-Sitzung hält die Sperre weiter. Kolleginnen
+  sehen dann „wird verwendet von …“, bis die Sitzung abgemeldet oder das Programm dort beendet wird.

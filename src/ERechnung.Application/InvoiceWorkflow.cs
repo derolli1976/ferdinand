@@ -128,7 +128,12 @@ public sealed class InvoiceWorkflow
         return Path.Combine(company, invoice.InvoiceDate.Year.ToString(), number + ".pdf");
     }
 
-    private (byte[]? Template, LayoutConfig Layout) LoadTemplate(long senderId)
+    /// <summary>Vorschau mit bereits geladenen Stammdaten (spart Datenbankzugriffe, z. B. auf Netzlaufwerken).</summary>
+    public RenderResult Preview(Invoice invoice, SenderCompany sender, byte[]? template, LayoutConfig layout) =>
+        _generator.Preview(invoice, sender, template, layout);
+
+    /// <summary>Briefbogen und Layout einer Absendefirma (Standardlayout, falls keiner hinterlegt).</summary>
+    public (byte[]? Template, LayoutConfig Layout) LoadTemplate(long senderId)
     {
         var t = _senders.GetTemplate(senderId);
         return t is null ? (null, LayoutConfig.Default) : (t.Value.Pdf, LayoutConfig.FromJson(t.Value.LayoutJson));

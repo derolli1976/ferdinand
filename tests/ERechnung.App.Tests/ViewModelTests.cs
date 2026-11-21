@@ -192,6 +192,50 @@ public sealed class ViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Editor_DuplicateWithOtherCustomer_DoesNotOverwriteOriginalRecipient()
+    {
+        var first = NewEditor();
+        FillValid(first);
+        first.RecipientVatId = "DE123456789";
+        Assert.True(first.TrySave());
+        var kundeId = first.RecipientId!.Value;
+
+        // Duplizieren und anderen Kunden eintragen
+        var copyId = _services.Invoices.Duplicate(first.InvoiceId!.Value, new DateOnly(2026, 12, 1));
+        var copy = new InvoiceEditorViewModel(_services, _ui, _services.Invoices.Get(copyId));
+        copy.RecipientName = "Andere GmbH";
+        copy.RecipientStreet = "Andere Straße 1";
+        copy.RecipientVatId = "DE999000111";
+        Assert.True(copy.TrySave());
+
+        var kunde = _services.Recipients.Get(kundeId)!;
+        Assert.Equal("Kunde AG", kunde.Address.Name);
+        Assert.Equal("DE123456789", kunde.VatId);
+        Assert.Equal(2, _services.Recipients.Search(null).Count);
+        Assert.NotEqual(kundeId, copy.RecipientId);
+
+        // Gleicher Kunde mit geänderter Anschrift -> Stammsatz wird aktualisiert, kein neuer
+        var again = new InvoiceEditorViewModel(_services, _ui, _services.Invoices.Get(first.InvoiceId!.Value));
+        again.RecipientStreet = "Neuer Weg 9";
+        Assert.True(again.TrySave());
+        Assert.Equal("Neuer Weg 9", _services.Recipients.Get(kundeId)!.Address.Street);
+        Assert.Equal(2, _services.Recipients.Search(null).Count);
+    }
+
+    [Fact]
+    public void Editor_NumberTaken_IsReported()
+    {
+        var a = _services.Invoices.CreateDraft(Samples.All().First().Invoice with { SenderId = _senderId, Number = "RE-9" });
+        Assert.True(_services.Workflow.Finalize(a).Success);
+
+        var vm = NewEditor();
+        FillValid(vm, "RE-9");
+        Assert.Contains(vm.Issues, i => i.Contains("bereits vergeben"));
+        vm.Number = "RE-10";
+        Assert.DoesNotContain(vm.Issues, i => i.Contains("bereits vergeben"));
+    }
+
+    [Fact]
     public void Editor_Save_WithInvalidNumber_IsRejected()
     {
         var vm = NewEditor();
