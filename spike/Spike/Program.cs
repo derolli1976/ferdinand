@@ -33,9 +33,20 @@ var cases = new List<SpikeCase>
     new("T5_igl", InvoiceType.Invoice, [new("Etiketten", "Lieferung nach AT", 10m, Unit.Tausend, 9.90m, TaxCategoryCodes.K, 0m)], BuyerVat: "ATU12345678", BuyerCountry: CountryCodes.AT),
     // Gutschrift/Storno (381) mit Bezug
     new("T6_gutschrift_381", InvoiceType.CreditNote, [new("Etiketten", "Storno zu RE-2026-0001", 25m, Unit.Tausend, 12.50m, TaxCategoryCodes.S, 19m)], RefInvoice: "RE-2026-0001"),
+    // Steuerfrei (E), z. B. § 4 Nr. 21 UStG
+    new("T7_steuerfrei_E", InvoiceType.Invoice, [new("Schulung", "Berufliche Fortbildung", 1m, Unit.Pauschal, 800m, TaxCategoryCodes.E, 0m)]),
+    // Ausfuhr Drittland (G)
+    new("T8_export_G", InvoiceType.Invoice, [new("Etiketten", "Lieferung in die Schweiz", 5m, Unit.Tausend, 11m, TaxCategoryCodes.G, 0m)], BuyerVat: "CHE123456789", BuyerCountry: CountryCodes.CH),
+    // Nicht steuerbar (O) – keine USt-IdNr. Verkäufer/Käufer
+    new("T9_nicht_steuerbar_O", InvoiceType.Invoice, [new("Schadenersatz", "Pauschale Entschädigung", 1m, Unit.Pauschal, 250m, TaxCategoryCodes.O, 0m)]),
+    // Gemischt S + E
+    new("T10_gemischt_S_E", InvoiceType.Invoice, [
+        new("Etiketten", "", 2m, Unit.Tausend, 12.50m, TaxCategoryCodes.S, 19m),
+        new("Schulung", "Fortbildung", 1m, Unit.Pauschal, 300m, TaxCategoryCodes.E, 0m)]),
 };
 
-foreach (var c in cases)
+var only = Environment.GetEnvironmentVariable("SPIKE_ONLY");
+foreach (var c in cases.Where(c => only == null || c.Name.StartsWith(only)))
 {
     foreach (var mode in new[] { RoundingMode.Naive, RoundingMode.Adjusted })
     {
@@ -123,14 +134,18 @@ static InvoiceDescriptor BuildDescriptor(SpikeCase c, CalcResult calc)
 {
     var d = InvoiceDescriptor.CreateInvoice(c.Name, new DateTime(2026, 11, 21), CurrencyCodes.EUR);
     d.Type = c.Type;
-    d.SetSeller("Muster Handels GmbH", "12345", "Musterstadt", "Musterstraße 1", CountryCodes.DE);
-    d.AddSellerTaxRegistration("DE999999999", TaxRegistrationSchemeID.VA);
+    d.SetSeller("Muster Handels GmbH", "12345", "Musterstadt", "Musterstraße 1", CountryCodes.DE,
+        legalOrganization: new LegalOrganization(null, "HRB 12345 AG Musterstadt", "Muster Handels GmbH")); // BT-30
+    bool notTaxable = c.Lines.Any(l => l.Cat == TaxCategoryCodes.O);
+    // BR-O-02/03: bei "nicht steuerbar" keine USt-IdNr. -> Steuernummer (FC) statt VA
+    if (notTaxable) d.AddSellerTaxRegistration("123/456/78901", TaxRegistrationSchemeID.FC);
+    else d.AddSellerTaxRegistration("DE999999999", TaxRegistrationSchemeID.VA);
     d.SetSellerContact("Max Muster", emailAddress: "rechnung@example.com", phoneno: "+49 123 4567");
     d.SetSellerElectronicAddress("rechnung@example.com", ElectronicAddressSchemeIdentifiers.ElectronicMailSmtp);
     d.SetBuyer("Kunde AG", "54321", "Kundenstadt", "Kundenweg 5", c.BuyerCountry);
     d.SetBuyerContact("Frau Beispiel");
     d.SetBuyerElectronicAddress("einkauf@example.org", ElectronicAddressSchemeIdentifiers.ElectronicMailSmtp);
-    if (c.BuyerVat != null) d.AddBuyerTaxRegistration(c.BuyerVat, TaxRegistrationSchemeID.VA);
+    if (c.BuyerVat != null && !notTaxable) d.AddBuyerTaxRegistration(c.BuyerVat, TaxRegistrationSchemeID.VA);
     // BR-IC-12: bei innergemeinschaftlicher Lieferung ist das Lieferland Pflicht
     if (c.Lines.Any(l => l.Cat == TaxCategoryCodes.K))
         d.ShipTo = new Party { Name = "Kunde AG", Postcode = "54321", City = "Kundenstadt", Street = "Kundenweg 5", Country = c.BuyerCountry };
@@ -158,9 +173,13 @@ static InvoiceDescriptor BuildDescriptor(SpikeCase c, CalcResult calc)
         {
             TaxCategoryCodes.AE => "Steuerschuldnerschaft des Leistungsempfängers (§ 13b UStG)",
             TaxCategoryCodes.K => "Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1b UStG)",
+            TaxCategoryCodes.E => "Steuerfrei gemäß § 4 Nr. 21 UStG",
+            TaxCategoryCodes.G => "Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1a UStG)",
+            TaxCategoryCodes.O => "Nicht im Inland steuerbare Leistung",
             _ => null
         };
-        TaxExemptionReasonCodes? code = t.Category switch { TaxCategoryCodes.AE => TaxExemptionReasonCodes.VATEX_EU_AE, TaxCategoryCodes.K => TaxExemptionReasonCodes.VATEX_EU_IC, _ => null };
+        TaxExemptionReasonCodes? code = t.Category switch { TaxCategoryCodes.AE => TaxExemptionReasonCodes.VATEX_EU_AE, TaxCategoryCodes.K => TaxExemptionReasonCodes.VATEX_EU_IC,
+            TaxCategoryCodes.G => TaxExemptionReasonCodes.VATEX_EU_G, TaxCategoryCodes.O => TaxExemptionReasonCodes.VATEX_EU_O, _ => null };
         d.AddApplicableTradeTax(t.Net, t.Rate, t.Tax, TaxTypes.VAT, t.Category, exemptionReasonCode: code, exemptionReason: reason);
     }
     d.SetTotals(calc.NetTotal, 0m, 0m, calc.NetTotal, calc.TaxTotal, calc.GrandTotal, 0m, calc.Due, calc.Rounding == 0 ? null : calc.Rounding);

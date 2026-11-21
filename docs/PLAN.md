@@ -297,6 +297,10 @@ Code: `spike/Spike` · Prüfwerkzeug: Mustang-CLI 2.26.0 (EN-16931-Schematron + 
   Ursache ist ein sehr verbreitetes Merkmal von Bildern in PDFs. Abhilfe: eigene Bereinigung vor der
   PDF/A-Umwandlung (`/Interpolate` entfernen). Danach sind alle 12 Rechnungen (6 Fälle × 2 Briefbögen)
   PDF/A-3a-konform und gültig nach EN 16931, mit 0 Meldungen. Ghostscript ist nicht nötig.
+- **Steuerkategorien E, G, O + gemischt S/E (2026-11-21):** alle gültig. Bei O (nicht steuerbar) dürfen
+  keine USt-IdNr. erscheinen. Dann verlangt BR-CO-26 eine andere Kennung des Verkäufers →
+  **Handelsregisternummer (BT-30)** wird immer mitgeschrieben und ist bei O Pflicht. Die Bibliothek
+  schreibt bei O den Satz 0,00; der Validator akzeptiert das.
 - **Achtung Validator:** Der Gesamtstatus von Mustang ist auch bei verletztem PDF/A „valid“. Automatische
   Tests müssen `isCompliant=true` aus dem veraPDF-Teil **und** 0 Fehler/Warnungen im XML-Teil prüfen.
 - **Abhängigkeit mit Sicherheitslücke:** ZUGFeRD.PDF-csharp zieht `System.Security.Cryptography.Pkcs`
