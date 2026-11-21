@@ -1,0 +1,105 @@
+﻿using System.Globalization;
+using System.Windows;
+using System.Windows.Data;
+using System.Windows.Markup;
+using ERechnung.App.Services;
+using ERechnung.App.ViewModels;
+using ERechnung.App.Views;
+using ERechnung.Application;
+
+namespace ERechnung.App;
+
+public partial class App : System.Windows.Application
+{
+    private SessionLock? _sessionLock;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+        // Deutsche Datums-/Zahlenformate in allen Bindungen
+        var de = CultureInfo.GetCultureInfo("de-DE");
+        CultureInfo.DefaultThreadCurrentCulture = de;
+        CultureInfo.DefaultThreadCurrentUICulture = de;
+        FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
+            new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(de.IetfLanguageTag)));
+
+        DispatcherUnhandledException += (_, args) =>
+        {
+            MessageBox.Show($"Unerwarteter Fehler:\n\n{args.Exception.Message}", "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Error);
+            args.Handled = true;
+        };
+
+        var store = new SettingsStore();
+        var settings = store.Load();
+        AppServices services;
+        while (true)
+        {
+            if (!settings.IsConfigured)
+            {
+                var dialog = new SettingsWindow(settings);
+                if (dialog.ShowDialog() != true) { Shutdown(); return; }
+                settings = dialog.Result;
+                store.Save(settings);
+            }
+
+            try
+            {
+                if (!SessionLock.TryAcquire(settings.DataDirectory, out _sessionLock, out var holder))
+                {
+                    var who = holder is null
+                        ? "von einer anderen Sitzung"
+                        : $"von {holder.User} auf {holder.Machine} (seit {holder.Since.ToLocalTime():dd.MM.yyyy HH:mm} Uhr)";
+                    var answer = MessageBox.Show(
+                        $"Der Datenbestand wird gerade {who} verwendet.\n\nEs kann immer nur eine Person gleichzeitig arbeiten.\n\nErneut versuchen?",
+                        "E-Rechnung", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                    if (answer != MessageBoxResult.Yes) { Shutdown(); return; }
+                    continue;
+                }
+                services = new AppServices(settings);
+                break;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                _sessionLock?.Dispose();
+                _sessionLock = null;
+                var answer = MessageBox.Show(
+                    $"Der Datenordner ist nicht erreichbar:\n{settings.DataDirectory}\n\n{ex.Message}\n\nSpeicherorte jetzt ändern?",
+                    "E-Rechnung", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (answer != MessageBoxResult.Yes) { Shutdown(); return; }
+                settings = settings with { DataDirectory = "" };
+            }
+        }
+
+        var ui = new UiService();
+        var window = new MainWindow { DataContext = new MainViewModel(services, ui) };
+        MainWindow = window;
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
+        window.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _sessionLock?.Dispose();
+        base.OnExit(e);
+    }
+}
+
+/// <summary>true → Collapsed, false → Visible.</summary>
+public sealed class InverseBoolToVisibilityConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is true ? Visibility.Collapsed : Visibility.Visible;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is Visibility.Collapsed;
+}
+
+/// <summary>Kehrt einen Wahrheitswert um (z. B. für Radiobuttons).</summary>
+public sealed class InverseBoolConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
+}

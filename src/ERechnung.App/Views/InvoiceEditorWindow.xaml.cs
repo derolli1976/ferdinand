@@ -1,0 +1,100 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Threading;
+using ERechnung.App.ViewModels;
+using Microsoft.Web.WebView2.Core;
+
+namespace ERechnung.App.Views;
+
+public partial class InvoiceEditorWindow : Window
+{
+    private readonly InvoiceEditorViewModel _vm;
+    private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(700) };
+    private bool _webViewReady;
+    private bool _rendering;
+    private bool _pending;
+    private string? _currentPreview;
+    private bool _closingConfirmed;
+
+    public InvoiceEditorWindow(InvoiceEditorViewModel vm)
+    {
+        InitializeComponent();
+        _vm = vm;
+        DataContext = vm;
+
+        vm.PreviewRequested += (_, _) => { _debounce.Stop(); _debounce.Start(); };
+        vm.CloseRequested += (_, saved) => { _closingConfirmed = true; DialogResult = saved; };
+        _debounce.Tick += async (_, _) => { _debounce.Stop(); await RefreshPreviewAsync(); };
+        Loaded += async (_, _) => { await InitWebViewAsync(); await RefreshPreviewAsync(); };
+        Closed += (_, _) => DeletePreviewFile(_currentPreview);
+    }
+
+    private async Task InitWebViewAsync()
+    {
+        try
+        {
+            // Benutzerdatenordner im lokalen Profil (auf Terminal Servern ist der Programmordner nicht beschreibbar)
+            var userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ERechnung", "WebView2");
+            var env = await CoreWebView2Environment.CreateAsync(null, userData);
+            await Preview.EnsureCoreWebView2Async(env);
+            _webViewReady = true;
+        }
+        catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            Preview.Visibility = Visibility.Collapsed;
+            PreviewFallback.Visibility = Visibility.Visible;
+        }
+    }
+
+    private async Task RefreshPreviewAsync()
+    {
+        if (!_webViewReady) return;
+        if (_rendering) { _pending = true; return; }
+
+        var snapshot = _vm.PreviewSnapshot();
+        if (snapshot is null) { PreviewState.Text = "Bitte eine Absendefirma wählen."; return; }
+
+        _rendering = true;
+        PreviewState.Text = "wird aktualisiert …";
+        try
+        {
+            var path = await Task.Run(() => _vm.WritePreviewFile(snapshot));
+            if (path is not null)
+            {
+                Preview.CoreWebView2.Navigate(new Uri(path).AbsoluteUri + "#toolbar=0&view=FitH");
+                DeletePreviewFile(_currentPreview);
+                _currentPreview = path;
+            }
+            PreviewState.Text = "";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            PreviewState.Text = "Vorschau nicht möglich: " + ex.Message;
+        }
+        finally
+        {
+            _rendering = false;
+        }
+
+        if (_pending) { _pending = false; await RefreshPreviewAsync(); }
+    }
+
+    private static void DeletePreviewFile(string? path)
+    {
+        if (path is null) return;
+        try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    private void CloseClick(object sender, RoutedEventArgs e) => Close();
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_closingConfirmed || !_vm.IsDirty) return;
+
+        var answer = MessageBox.Show(this, "Die Änderungen sind noch nicht gespeichert. Jetzt speichern?", "E-Rechnung",
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Cancel) { e.Cancel = true; return; }
+        if (answer == MessageBoxResult.Yes && !_vm.TrySave()) e.Cancel = true;
+    }
+}
