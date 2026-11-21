@@ -115,9 +115,9 @@ Bei 0 %-Kategorien gilt brutto = netto.
   Preisnachlass“, nicht „inkl. USt“.
 - Das Netto einer Gruppe wird auf deren Positionen verteilt; der Cent-Rest kommt auf die größte Position.
   So stimmt die Summe der Positionsnettos exakt mit BT-106 überein (BR-CO-10).
-- Einheit „1000 Stück“: Menge in Stück (z. B. 25 000, Einheit `C62`) mit Basismenge BT-149 = 1000.
+- Einheit „1000 Stück“: Menge in Stück (z. B. 25 000, Einheit `H87`) mit Basismenge BT-149 = 1000.
   Die Darstellung im PDF bleibt „25 × 1000 Stück à 12,50 €“.
-- Weitere Einheitencodes nach UN/ECE Rec. 20: `C62` Stück, `HUR` Stunde, `KGM` kg, `LS` Pauschal, …
+- Weitere Einheitencodes nach UN/ECE Rec. 20: `H87` Stück, `HUR` Stunde, `KGM` kg, `LS` Pauschal, …
 
 ### 4.4 Rundung vs. Prüfregel BR-CO-17 → **entschieden, siehe 9.1**
 
@@ -167,6 +167,15 @@ Pflichtfelder vor dem Finalisieren.
   Nettobetrag                      1.037,45 €
   ```
   Bei gemischten Sätzen steht eine Zeile je Satz da.
+- **Summenblock mit Rundungsdifferenz** (nur falls Variante (b) gilt und BT-114 ≠ 0): Die Rechnung baut sich
+  vom Netto auf, damit die Zahlen aufgehen:
+  ```
+  Nettobetrag                          1,03 €
+  zzgl. 19 % USt                       0,20 €
+  Summe                                1,23 €
+  Rundungsdifferenz                   −0,01 €
+  Zahlbetrag                           1,22 €
+  ```
 
 ---
 
@@ -211,7 +220,7 @@ Entwicklung und Test eingesetzt, nicht im Tool selbst.
 
 ## 9. Entscheidungen
 
-### 9.1 Rundung bei Brutto-Erfassung – entschieden: Variante (b)
+### 9.1 Rundung bei Brutto-Erfassung – Variante (b) gewählt, **erneute Bestätigung nötig** (siehe 10)
 
 Steuer je Gruppe wird aus dem Brutto herausgerechnet. Geht `round(Netto × Satz)` nicht exakt auf (BR-CO-17),
 gleicht der **Rundungsbetrag BT-114** die Differenz aus, sodass der Zahlbetrag (BT-115) exakt dem erfassten
@@ -223,6 +232,18 @@ BT-112 weicht um 1 Cent ab, Hinweis in der Eingabemaske.
 Kein Self-Billing (Typ 389). Umsetzung als Gutschrift/Credit Note (Typ 381) bzw. Korrekturrechnung (Typ 384)
 mit Verweis auf die Ursprungsrechnung (BT-25). Welcher Typ standardmäßig verwendet wird, klärt Phase 0
 anhand der Validator-Ergebnisse (Vorschlag: 381 mit positiven Beträgen).
+
+Auf dem PDF steht **nicht** „Gutschrift“, weil das im deutschen Umsatzsteuerrecht Self-Billing bedeutet.
+Stattdessen steht dort „Rechnungskorrektur zu Nr. …“ bzw. „Stornorechnung zu Nr. …“. Der XML-Typ bleibt 381.
+
+### 9.3 Bibliothek nach Support-Ende (offen)
+
+- **(a)** ZUGFeRD-csharp 18.0.1 einfrieren und hinter einer eigenen Schnittstelle (`IEInvoiceWriter`) kapseln.
+  Validator-Tests sichern das Verhalten ab; bei Normänderungen wird die Bibliothek ausgetauscht.
+  *(Empfehlung)*
+- **(b)** FactoorSharp lizenzieren (kommerziell, aktiv gepflegt).
+- **(c)** XML selbst erzeugen (CII-Teilmenge für max. 3 Positionen ist überschaubar) und nur die
+  PDF/A-3-Einbettung per Bibliothek.
 
 ---
 
@@ -242,29 +263,35 @@ Code: `spike/Spike` · Prüfwerkzeug: Mustang-CLI 2.26.0 (EN-16931-Schematron + 
 
 **Erkenntnisse**
 
-- **Rundung (9.1):** Die Variante (b) ist bestätigt. Die naive Variante (Steuer aus Brutto, ohne Ausgleich)
-  erzeugt Rechenwarnungen – auch bei alltäglichen Beträgen wie 312,50 €.
+- **Rundung (9.1):** Der Validator prüft BR-CO-17 **nicht** streng. Auch die naive Variante (Steuer aus
+  Brutto, ohne Ausgleich) ist gültig. Sie erzeugt nur eine Rechen-*Warnung* von Mustang (kein EN-16931-
+  Fehler), und das bei etwa jeder sechsten Rechnung, auch bei alltäglichen Beträgen wie 312,50 €.
+  Variante (b) ist warnungsfrei, druckt in diesen Fällen aber eine USt aus, die 1 Cent höher ist als die
+  im Brutto enthaltene (1,22 € enthalten 0,1948 € → gedruckt 0,20 €). Formal ist das eine überhöht
+  ausgewiesene Steuer (§ 14c UStG), betragsmäßig unbedeutend → kurz mit Steuerberater abklären.
+  Beide Varianten sind im Rechenkern umschaltbar. Die endgültige Wahl hängt am Summenblock-Layout,
+  blockiert aber nicht den Start von Phase 1.
+  Verfahren (b):
   Verfahren: Netto ermitteln, für das `Netto + round(Netto × Satz) = Brutto` gilt. Gibt es keins, wird
   `Steuer = round(Netto × Satz)` gesetzt und die Differenz über BT-114 ausgeglichen. Im PDF erscheint
   dann eine Zeile „Rundungsdifferenz“.
 - **Nettopreise** mit 4 Nachkommastellen (z. B. 10,5044 € je 1000 Stück) sind zulässig.
+- **Fehler bei Kleinstpreisen (Testfall für Phase 1):** Bei großen Mengen in einzelnen Stück reicht ein
+  Nettopreis mit 4 Nachkommastellen nicht. Beispiel: 12 500 Stk à 0,0279 € brutto → Netto-Positionsbetrag
+  293,07 €, aber 0,0234 € × 12 500 = 292,50 €. Das ist eine Abweichung von 0,57 €. Der Validator meldet
+  das nicht, empfangende Systeme mit Nachrechnung schon.
+  Lösung: Basismenge BT-149 je Position so wählen, dass Preis × Menge / Basis den Positionsbetrag
+  reproduziert (z. B. Basis 100/1000), oder mehr Nachkommastellen. Dazu kommt ein Test mit gebrochenen
+  kg-Mengen.
 - **Gutschrift (9.2):** Typ 381 mit positiven Beträgen und Verweis BT-25 ist gültig → wird Standard.
 - **Innergemeinschaftliche Lieferung:** Die Lieferanschrift inkl. Land ist Pflicht. Die Eingabemaske
   übernimmt sie standardmäßig aus der Empfängeradresse.
 - **Briefbogen-Overlay:** Das Überlagern mit PDFsharp funktioniert. Die Bibliothek wandelt das Ergebnis
   in PDF/A-3a um. Nur mit einem selbst erzeugten Briefbogen getestet → **mit einem echten Firmen-Briefbogen
-  nachtesten**.
+  nachtesten**. Ghostscript (AGPL-Lizenz!) kommt nur ins Spiel, falls ein echter Briefbogen die
+  Umwandlung nicht besteht.
 - **Abhängigkeit mit Sicherheitslücke:** ZUGFeRD.PDF-csharp zieht `System.Security.Cryptography.Pkcs`
   8.0.1 mit bekannten Sicherheitslücken nach → im Produktivprojekt auf eine aktuelle Version pinnen.
 - **Bibliotheksstatus:** ZUGFeRD-csharp beendet den Maintainer-Support am **30.11.2026** und wird danach
   als Legacy geführt. Version 18.0.1 bleibt unter Apache-2.0 nutzbar. Der kommerzielle Nachfolger heißt
   „FactoorSharp“. → Entscheidung 9.3.
-
-### 9.3 Bibliothek nach Support-Ende (offen)
-
-- **(a)** ZUGFeRD-csharp 18.0.1 einfrieren und hinter einer eigenen Schnittstelle (`IEInvoiceWriter`) kapseln.
-  Validator-Tests sichern das Verhalten ab; bei Normänderungen wird die Bibliothek ausgetauscht.
-  *(Empfehlung)*
-- **(b)** FactoorSharp lizenzieren (kommerziell, aktiv gepflegt).
-- **(c)** XML selbst erzeugen (CII-Teilmenge für max. 3 Positionen ist überschaubar) und nur die
-  PDF/A-3-Einbettung per Bibliothek.
