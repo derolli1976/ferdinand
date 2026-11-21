@@ -1,0 +1,34 @@
+namespace ERechnung.Core.Model;
+
+/// <summary>Umsatzsteuerkategorie nach EN 16931 (UNTDID 5305), Teilmenge für dieses Tool.</summary>
+public enum TaxCategory
+{
+    /// <summary>Regelsatz / ermäßigter Satz.</summary>
+    S,
+    /// <summary>Steuerbefreit.</summary>
+    E,
+    /// <summary>Reverse Charge – Steuerschuldnerschaft des Leistungsempfängers.</summary>
+    AE,
+    /// <summary>Innergemeinschaftliche Lieferung/Leistung.</summary>
+    K,
+    /// <summary>Ausfuhr in ein Drittland.</summary>
+    G,
+    /// <summary>Nicht steuerbar.</summary>
+    O,
+}
+
+/// <summary>Art des Belegs.</summary>
+public enum InvoiceKind
+{
+    /// <summary>Rechnung (Typ 380).</summary>
+    Invoice,
+    /// <summary>Rechnungskorrektur/Storno einer eigenen Rechnung (Typ 381, positive Beträge, Bezug auf Ursprungsrechnung).</summary>
+    Correction,
+}
+
+public enum InvoiceStatus
+{
+    Draft,
+    Finalized,
+    Sent,
+}

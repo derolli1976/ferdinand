@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ERechnung.Core/ERechnung.Core.csproj" />
+    <Project Path="src/ERechnung.Data/ERechnung.Data.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ERechnung.Core.Tests/ERechnung.Core.Tests.csproj" />
+    <Project Path="tests/ERechnung.Data.Tests/ERechnung.Data.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,138 @@
+using ERechnung.Core.Model;
+
+namespace ERechnung.Core.Calculation;
+
+/// <summary>Berechnete Werte einer Position.</summary>
+/// <param name="Gross">Positionswert brutto = round(Menge × Bruttopreis).</param>
+/// <param name="Net">Positionswert netto (BT-131), aus der Steuergruppe verteilt.</param>
+/// <param name="NetPrice">Nettopreis (BT-146), max. 4 Nachkommastellen, bezogen auf <paramref name="BasisQuantity"/>.</param>
+/// <param name="BasisQuantity">Basismenge (BT-149) in UN/ECE-Einheiten.</param>
+/// <param name="BilledQuantity">Abgerechnete Menge (BT-129) in UN/ECE-Einheiten.</param>
+public sealed record LineCalculation(
+    decimal Gross, decimal Net, decimal NetPrice, decimal BasisQuantity, decimal BilledQuantity,
+    string UneceCode, TaxCategory Category, decimal Rate);
+
+/// <summary>Eine Zeile der Umsatzsteueraufschlüsselung (BG-23).</summary>
+public sealed record TaxBreakdown(
+    TaxCategory Category, decimal Rate, decimal Gross, decimal Net, decimal Tax, string? ExemptionReason);
+
+/// <param name="GrossTotal">Summe der Bruttopositionen = Zahlbetrag.</param>
+/// <param name="NetTotal">Summe netto (BT-106 = BT-109).</param>
+/// <param name="TaxTotal">Summe USt (BT-110).</param>
+/// <param name="GrandTotal">Netto + USt (BT-112).</param>
+/// <param name="RoundingAmount">Rundungsbetrag (BT-114) = Zahlbetrag − BT-112.</param>
+/// <param name="DuePayable">Zahlbetrag (BT-115) = erfasster Bruttobetrag.</param>
+public sealed record InvoiceCalculation(
+    IReadOnlyList<LineCalculation> Lines,
+    IReadOnlyList<TaxBreakdown> TaxBreakdowns,
+    decimal GrossTotal, decimal NetTotal, decimal TaxTotal, decimal GrandTotal,
+    decimal RoundingAmount, decimal DuePayable);
+
+/// <summary>
+/// Rechnet Bruttoerfassung in die netto-basierte Darstellung von EN 16931 um.
+/// <para>
+/// Verfahren (Entscheidung 9.1 b): Je Steuergruppe wird ein Netto gesucht, für das
+/// <c>Netto + round(Netto × Satz) = Brutto</c> gilt. Existiert keins, wird die Steuer
+/// BR-CO-17-konform aus dem Netto berechnet und die Differenz über BT-114 ausgeglichen,
+/// sodass der Zahlbetrag exakt dem erfassten Brutto entspricht.
+/// </para>
+/// </summary>
+public static class InvoiceCalculator
+{
+    /// <summary>Maximale Nachkommastellen für Preise im XML.</summary>
+    public const int PriceDecimals = 4;
+
+    public static InvoiceCalculation Calculate(IReadOnlyList<InvoiceLine> lines)
+    {
+        var gross = lines.Select(l => Money.Round2(l.Quantity * l.GrossUnitPrice)).ToArray();
+        var net = new decimal[lines.Count];
+        var breakdowns = new List<TaxBreakdown>();
+
+        var groups = lines
+            .Select((line, index) => (line, index))
+            .GroupBy(x => (x.line.TaxCategory, Rate: x.line.TaxCategory == TaxCategory.S ? x.line.TaxRate : 0m))
+            .OrderBy(g => g.Key.TaxCategory)
+            .ThenByDescending(g => g.Key.Rate);
+
+        foreach (var group in groups)
+        {
+            var items = group.ToList();
+            var groupGross = items.Sum(x => gross[x.index]);
+            var (groupNet, groupTax) = SplitGross(groupGross, group.Key.Rate);
+            DistributeNet(items.Select(x => x.index).ToList(), gross, groupGross, groupNet, net);
+
+            var reason = items.Select(x => x.line.ExemptionReason).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r));
+            breakdowns.Add(new TaxBreakdown(group.Key.TaxCategory, group.Key.Rate, groupGross, groupNet, groupTax,
+                group.Key.TaxCategory == TaxCategory.S ? null : reason));
+        }
+
+        var lineResults = lines.Select((l, i) =>
+        {
+            var unit = Units.Find(l.UnitKey) ?? Units.Piece;
+            var billed = l.Quantity * unit.Factor;
+            var (price, basis) = PriceFor(net[i], billed, unit.Factor);
+            var rate = l.TaxCategory == TaxCategory.S ? l.TaxRate : 0m;
+            return new LineCalculation(gross[i], net[i], price, basis, billed, unit.UneceCode, l.TaxCategory, rate);
+        }).ToList();
+
+        var grossTotal = gross.Sum();
+        var netTotal = breakdowns.Sum(b => b.Net);
+        var taxTotal = breakdowns.Sum(b => b.Tax);
+        var grandTotal = netTotal + taxTotal;
+        return new InvoiceCalculation(lineResults, breakdowns, grossTotal, netTotal, taxTotal, grandTotal,
+            RoundingAmount: grossTotal - grandTotal, DuePayable: grossTotal);
+    }
+
+    /// <summary>
+    /// Zerlegt einen Bruttobetrag in Netto und Steuer, sodass <c>Steuer = round(Netto × Satz)</c> (BR-CO-17) gilt.
+    /// Netto + Steuer weicht dann höchstens um 0,01 vom Brutto ab.
+    /// </summary>
+    public static (decimal Net, decimal Tax) SplitGross(decimal gross, decimal ratePercent)
+    {
+        if (ratePercent == 0m) return (gross, 0m);
+
+        var tax0 = Money.Round2(gross * ratePercent / (100m + ratePercent));
+        var net0 = gross - tax0;
+        foreach (var candidate in new[] { net0, net0 - 0.01m, net0 + 0.01m })
+        {
+            if (candidate + TaxOf(candidate, ratePercent) == gross)
+                return (candidate, gross - candidate);
+        }
+        return (net0, TaxOf(net0, ratePercent));
+    }
+
+    public static decimal TaxOf(decimal net, decimal ratePercent) => Money.Round2(net * ratePercent / 100m);
+
+    /// <summary>Verteilt das Gruppennetto proportional zum Brutto; Cent-Rest auf die größte Position (BR-CO-10).</summary>
+    private static void DistributeNet(List<int> indexes, decimal[] gross, decimal groupGross, decimal groupNet, decimal[] net)
+    {
+        decimal assigned = 0m;
+        foreach (var i in indexes)
+        {
+            net[i] = groupGross == 0m ? 0m : Money.Round2(gross[i] * groupNet / groupGross);
+            assigned += net[i];
+        }
+        var largest = indexes.OrderByDescending(i => gross[i]).ThenBy(i => i).First();
+        net[largest] += groupNet - assigned;
+    }
+
+    /// <summary>
+    /// Bestimmt Nettopreis und Basismenge so, dass <c>round2(Preis × Menge / Basis) = Netto</c>
+    /// mit höchstens <see cref="PriceDecimals"/> Nachkommastellen gilt. Ausgehend von der natürlichen
+    /// Basis der Einheit wird die Basis in Zehnerpotenzen erhöht; als Rückfallebene dient
+    /// Basis = Menge und Preis = Netto (exakt per Konstruktion).
+    /// </summary>
+    public static (decimal NetPrice, decimal BasisQuantity) PriceFor(decimal net, decimal billedQuantity, decimal naturalBasis)
+    {
+        if (billedQuantity <= 0m) return (0m, naturalBasis);
+
+        var basis = naturalBasis;
+        for (int k = 0; k <= 6; k++, basis *= 10m)
+        {
+            var price = Money.Round(net * basis / billedQuantity, PriceDecimals);
+            if (Money.Round2(price * billedQuantity / basis) == net)
+                return (price, basis);
+        }
+        return (net, billedQuantity);
+    }
+}

@@ -1,0 +1,76 @@
+namespace ERechnung.Core.Model;
+
+/// <summary>Rechnungsposition. Alle Preise sind BRUTTO.</summary>
+public sealed record InvoiceLine
+{
+    /// <summary>Bezeichnung (BT-153).</summary>
+    public string Name { get; init; } = "";
+    /// <summary>Mehrzeilige Beschreibung (BT-154).</summary>
+    public string? Description { get; init; }
+    /// <summary>Menge in der erfassten Einheit (bei „1000 Stück“: Anzahl Tausender).</summary>
+    public decimal Quantity { get; init; }
+    public string UnitKey { get; init; } = Units.Piece.Key;
+    /// <summary>Bruttopreis je erfasster Einheit (bei „1000 Stück“: je 1000 Stück).</summary>
+    public decimal GrossUnitPrice { get; init; }
+    public TaxCategory TaxCategory { get; init; } = TaxCategory.S;
+    /// <summary>Steuersatz in Prozent (bei S z. B. 19 oder 7, sonst 0).</summary>
+    public decimal TaxRate { get; init; } = 19m;
+    /// <summary>Befreiungsgrund (BT-120), Pflicht bei allen Kategorien außer S.</summary>
+    public string? ExemptionReason { get; init; }
+
+    public UnitOfMeasure Unit => Units.Get(UnitKey);
+}
+
+public sealed record Invoice
+{
+    public const int MaxLines = 3;
+
+    public long Id { get; init; }
+    public InvoiceStatus Status { get; init; } = InvoiceStatus.Draft;
+    public InvoiceKind Kind { get; init; } = InvoiceKind.Invoice;
+
+    public long SenderId { get; init; }
+    /// <summary>Stand der Absendefirma beim Finalisieren (danach unveränderlich).</summary>
+    public SenderCompany? SenderSnapshot { get; init; }
+
+    /// <summary>Verweis auf den Stammdatensatz (nur zur Wiederverwendung).</summary>
+    public long? RecipientId { get; init; }
+    /// <summary>Empfängerdaten dieser Rechnung (in der Maske editierbar, unabhängig vom Stammsatz).</summary>
+    public Recipient Recipient { get; init; } = new();
+    /// <summary>Abweichende Lieferanschrift; bei innergemeinschaftlicher Lieferung ist das Lieferland Pflicht.</summary>
+    public Address? DeliveryAddress { get; init; }
+
+    /// <summary>Rechnungsnummer, manuell vergeben; im Entwurf optional, beim Finalisieren Pflicht.</summary>
+    public string? Number { get; init; }
+    public DateOnly InvoiceDate { get; init; }
+    public DateOnly? ServiceDate { get; init; }
+    public DateOnly? ServicePeriodStart { get; init; }
+    public DateOnly? ServicePeriodEnd { get; init; }
+
+    /// <summary>Bestellnummer des Kunden (BT-13).</summary>
+    public string? OrderNumber { get; init; }
+    /// <summary>Referenz des Käufers (BT-10).</summary>
+    public string? BuyerReference { get; init; }
+    /// <summary>Ansprechpartner beim Kunden (BT-56).</summary>
+    public string? ContactPerson { get; init; }
+
+    /// <summary>Bei Korrektur: Nummer der Ursprungsrechnung (BT-25).</summary>
+    public string? CorrectedInvoiceNumber { get; init; }
+    /// <summary>Bei Korrektur: Datum der Ursprungsrechnung (BT-26).</summary>
+    public DateOnly? CorrectedInvoiceDate { get; init; }
+
+    /// <summary>Zahlungsbedingungen als Freitext (BT-20).</summary>
+    public string? PaymentTerms { get; init; }
+    /// <summary>Fälligkeitsdatum (BT-9), optional.</summary>
+    public DateOnly? DueDate { get; init; }
+    /// <summary>Allgemeiner Freitext (BT-22).</summary>
+    public string? FreeText { get; init; }
+
+    public IReadOnlyList<InvoiceLine> Lines { get; init; } = [];
+
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? FinalizedAt { get; init; }
+    public DateTimeOffset? SentAt { get; init; }
+    public string? PdfPath { get; init; }
+    public string? PdfSha256 { get; init; }
+}
