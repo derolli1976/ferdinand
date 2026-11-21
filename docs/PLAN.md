@@ -220,7 +220,7 @@ Entwicklung und Test eingesetzt, nicht im Tool selbst.
 
 ## 9. Entscheidungen
 
-### 9.1 Rundung bei Brutto-Erfassung – Variante (b) gewählt, **erneute Bestätigung nötig** (siehe 10)
+### 9.1 Rundung bei Brutto-Erfassung – entschieden: Variante (b), nach Phase 0 bestätigt (2026-11-21)
 
 Steuer je Gruppe wird aus dem Brutto herausgerechnet. Geht `round(Netto × Satz)` nicht exakt auf (BR-CO-17),
 gleicht der **Rundungsbetrag BT-114** die Differenz aus, sodass der Zahlbetrag (BT-115) exakt dem erfassten
@@ -236,7 +236,7 @@ anhand der Validator-Ergebnisse (Vorschlag: 381 mit positiven Beträgen).
 Auf dem PDF steht **nicht** „Gutschrift“, weil das im deutschen Umsatzsteuerrecht Self-Billing bedeutet.
 Stattdessen steht dort „Rechnungskorrektur zu Nr. …“ bzw. „Stornorechnung zu Nr. …“. Der XML-Typ bleibt 381.
 
-### 9.3 Bibliothek nach Support-Ende (offen)
+### 9.3 Bibliothek nach Support-Ende – entschieden: (a), 2026-11-21
 
 - **(a)** ZUGFeRD-csharp 18.0.1 einfrieren und hinter einer eigenen Schnittstelle (`IEInvoiceWriter`) kapseln.
   Validator-Tests sichern das Verhalten ab; bei Normänderungen wird die Bibliothek ausgetauscht.
@@ -288,7 +288,8 @@ Code: `spike/Spike` · Prüfwerkzeug: Mustang-CLI 2.26.0 (EN-16931-Schematron + 
   übernimmt sie standardmäßig aus der Empfängeradresse.
 - **Briefbogen-Overlay:** Das Überlagern mit PDFsharp funktioniert. Die Bibliothek wandelt das Ergebnis
   in PDF/A-3a um. Nur mit einem selbst erzeugten Briefbogen getestet → **mit einem echten Firmen-Briefbogen
-  nachtesten**. Ghostscript (AGPL-Lizenz!) kommt nur ins Spiel, falls ein echter Briefbogen die
+  nachtesten**. Es liegt kein echter Briefbogen vor → Test mit Mock-up-Briefbögen unter
+  `assets/vorlagen/` (fiktive Firmen). Ghostscript (AGPL-Lizenz!) kommt nur ins Spiel, falls ein echter Briefbogen die
   Umwandlung nicht besteht.
 - **Abhängigkeit mit Sicherheitslücke:** ZUGFeRD.PDF-csharp zieht `System.Security.Cryptography.Pkcs`
   8.0.1 mit bekannten Sicherheitslücken nach → im Produktivprojekt auf eine aktuelle Version pinnen.
