@@ -136,7 +136,13 @@
                             <GroupBox Header="Briefbogen (Logo, Fußzeile)">
                                 <StackPanel>
                                     <TextBlock Text="{Binding TemplateInfo}" TextWrapping="Wrap" Margin="0,0,0,6" />
-                                    <Button Content="Briefbogen-PDF hochladen…" Command="{Binding UploadTemplateCommand}" HorizontalAlignment="Left" />
+                                    <WrapPanel>
+                                        <Button Content="Briefbogen-PDF hochladen…" Command="{Binding UploadTemplateCommand}"
+                                                ToolTip="Die Datei wird vor dem Speichern auf PDF/A-Tauglichkeit geprüft" />
+                                        <Button Content="Layout bearbeiten…" Command="{Binding EditLayoutCommand}"
+                                                ToolTip="Position von Anschrift, Infoblock und Rechnungsinhalt einstellen" />
+                                        <Button Content="Briefbogen entfernen" Command="{Binding RemoveTemplateCommand}" />
+                                    </WrapPanel>
                                 </StackPanel>
                             </GroupBox>
                             <Button Content="Speichern" Style="{StaticResource Primary}" Command="{Binding SaveCommand}" HorizontalAlignment="Left" />

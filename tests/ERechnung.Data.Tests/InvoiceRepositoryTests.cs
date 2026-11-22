@@ -401,11 +401,33 @@ public sealed class InvoiceRepositoryTests : IDisposable
     {
         Assert.Null(_senders.GetTemplate(_senderId));
         byte[] pdf = [0x25, 0x50, 0x44, 0x46];
-        _senders.SetTemplate(_senderId, "briefbogen.pdf", pdf, "{\"x\":1}");
+        _senders.SetTemplate(_senderId, "briefbogen.pdf", pdf);
 
         var t = _senders.GetTemplate(_senderId)!.Value;
         Assert.Equal("briefbogen.pdf", t.FileName);
         Assert.Equal(pdf, t.Pdf);
-        Assert.Equal("{\"x\":1}", t.LayoutJson);
     }
+
+    [Fact]
+    public void Senders_LayoutIsIndependentOfTemplate()
+    {
+        Assert.Null(_senders.GetLayout(_senderId));
+        _senders.SetLayout(_senderId, "{\"x\":1}");
+        Assert.Null(_senders.GetTemplate(_senderId));          // Layout ohne Briefbogen
+        Assert.Equal("{\"x\":1}", _senders.GetLayout(_senderId));
+
+        _senders.SetTemplate(_senderId, "neu.pdf", [0x25, 0x50, 0x44, 0x46]);
+        Assert.Equal("{\"x\":1}", _senders.GetLayout(_senderId)); // neuer Briefbogen behält das Layout
+
+        _senders.RemoveTemplate(_senderId);
+        Assert.Null(_senders.GetTemplate(_senderId));
+        Assert.Equal("{\"x\":1}", _senders.GetLayout(_senderId));
+
+        _senders.SetLayout(_senderId, null);
+        Assert.Null(_senders.GetLayout(_senderId));
+    }
+
+    [Fact]
+    public void Senders_SetLayout_UnknownSender_Throws() =>
+        Assert.Throws<KeyNotFoundException>(() => _senders.SetLayout(9999, "{}"));
 }

@@ -4,8 +4,6 @@ using CommunityToolkit.Mvvm.Input;
 using ERechnung.App.Services;
 using ERechnung.Core.Model;
 using ERechnung.Core.Validation;
-using ERechnung.Output.Layout;
-using ERechnung.Output.Pdf;
 
 namespace ERechnung.App.ViewModels;
 
@@ -123,20 +121,44 @@ public sealed partial class SendersViewModel : ObservableObject
         if (Selected is null) { _ui.Info("Bitte die Firma zuerst speichern."); return; }
         var file = _ui.PickPdfFile();
         if (file is null) return;
-        try
+
+        byte[] pdf;
+        try { pdf = File.ReadAllBytes(file); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            var pdf = File.ReadAllBytes(file);
-            PdfASanitizer.Sanitize(pdf, out _); // prüft, ob die Datei als PDF lesbar ist
-            var existing = _services.Senders.GetTemplate(Selected.Id);
-            var layout = existing?.LayoutJson ?? LayoutConfig.Default.ToJson();
-            _services.Senders.SetTemplate(Selected.Id, Path.GetFileName(file), pdf, layout);
-            TemplateInfo = $"Briefbogen: {Path.GetFileName(file)}";
-            _ui.Info("Briefbogen gespeichert. Tipp: Mit der Vorschau einer Rechnung prüfen, ob alles an der richtigen Stelle steht.");
+            _ui.Error($"Die Datei konnte nicht gelesen werden:\n{ex.Message}");
+            return;
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+
+        var name = Path.GetFileName(file);
+        var result = _services.Workflow.SaveTemplate(Selected.Id, name, pdf);
+        if (!result.Accepted)
         {
-            _ui.Error($"Die Datei konnte nicht als PDF gelesen werden:\n{ex.Message}");
+            _ui.Error($"Der Briefbogen „{name}“ wurde nicht übernommen:\n\n• " + string.Join("\n• ", result.Errors));
+            return;
         }
+
+        TemplateInfo = $"Briefbogen: {name}";
+        var notes = result.Notes.Count > 0 ? "\n\nHinweise:\n• " + string.Join("\n• ", result.Notes) : "";
+        _ui.Info("Briefbogen gespeichert – bei der Prüfung wurden keine Hindernisse für PDF/A-3 gefunden." + notes +
+                 "\n\nIm Layout-Editor lässt sich prüfen, ob alle Blöcke an der richtigen Stelle stehen.");
+    }
+
+    [RelayCommand]
+    private void RemoveTemplate()
+    {
+        if (Selected is null || _services.Senders.GetTemplate(Selected.Id) is null) return;
+        if (!_ui.Confirm($"Briefbogen von „{Selected.ShortName}“ entfernen?\n\nNeue Rechnungen werden dann auf weißem Papier erzeugt. " +
+                         "Bereits finalisierte Rechnungen bleiben unverändert.")) return;
+        _services.Senders.RemoveTemplate(Selected.Id);
+        Fill(Selected);
+    }
+
+    [RelayCommand]
+    private void EditLayout()
+    {
+        if (Selected is null) { _ui.Info("Bitte die Firma zuerst speichern."); return; }
+        _ui.ShowLayoutEditor(new LayoutEditorViewModel(_services, _ui, Selected));
     }
 }
 

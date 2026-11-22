@@ -73,6 +73,13 @@ public sealed class InvoiceWorkflow
         var sender = _senders.Get(invoice.SenderId)!;
         var (template, layout) = LoadTemplate(invoice.SenderId);
 
+        // Briefbögen aus älteren Versionen (oder direkt gespeicherte) wurden ggf. nie geprüft. Eine finalisierte
+        // Rechnung ist unveränderlich – lieber hier abbrechen als ein ungültiges PDF/A ablegen.
+        if (template is not null && TemplateInspector.Inspect(template) is { Accepted: false } templateCheck)
+            return FinalizeResult.Failed([new("Template",
+                "Der Briefbogen der Absendefirma ist für PDF/A-3 nicht geeignet (bitte unter „Absendefirmen“ einen " +
+                "geeigneten hochladen oder den Briefbogen entfernen): " + string.Join(" ", templateCheck.Errors))]);
+
         FinalDocument doc;
         try
         {
@@ -129,15 +136,61 @@ public sealed class InvoiceWorkflow
     }
 
     /// <summary>Vorschau mit bereits geladenen Stammdaten (spart Datenbankzugriffe, z. B. auf Netzlaufwerken).</summary>
-    public RenderResult Preview(Invoice invoice, SenderCompany sender, byte[]? template, LayoutConfig layout) =>
-        _generator.Preview(invoice, sender, template, layout);
+    public RenderResult Preview(Invoice invoice, SenderCompany sender, byte[]? template, LayoutConfig layout, bool watermark = true) =>
+        _generator.Preview(invoice, sender, template, layout, watermark);
 
-    /// <summary>Briefbogen und Layout einer Absendefirma (Standardlayout, falls keiner hinterlegt).</summary>
-    public (byte[]? Template, LayoutConfig Layout) LoadTemplate(long senderId)
+    /// <summary>
+    /// Prüft einen Briefbogen vor dem Speichern: bekannte PDF/A-Hindernisse (<see cref="TemplateInspector"/>) und
+    /// eine Probe-Erzeugung des fertigen PDF/A-3 mit der Beispielrechnung. Eine vollständige PDF/A-Validierung
+    /// (veraPDF) findet im Programm nicht statt.
+    /// </summary>
+    public TemplateCheckResult CheckTemplate(byte[] pdf, SenderCompany sender, LayoutConfig layout)
     {
-        var t = _senders.GetTemplate(senderId);
-        return t is null ? (null, LayoutConfig.Default) : (t.Value.Pdf, LayoutConfig.FromJson(t.Value.LayoutJson));
+        var result = TemplateInspector.Inspect(pdf);
+        if (!result.Accepted || Probe(pdf, sender, layout) is not { } error) return result;
+
+        // Liegt es am Briefbogen? Gegenprobe ohne Briefbogen – sonst sind z. B. die Stammdaten die Ursache.
+        return Probe(null, sender, layout) is null
+            ? result with { Errors = [$"Mit diesem Briefbogen kann keine Rechnung erzeugt werden ({error.Message})."] }
+            : result with { Notes = [.. result.Notes, $"Die Probe-Rechnung war nicht möglich – bitte die Stammdaten der Absendefirma prüfen ({error.Message})."] };
     }
+
+    /// <summary>Erzeugt die Beispielrechnung als PDF/A-3; liefert den Fehler oder <c>null</c>. Überlauf zählt nicht (Layout-Thema).</summary>
+    private Exception? Probe(byte[]? template, SenderCompany sender, LayoutConfig layout)
+    {
+        try
+        {
+            _generator.CreateFinal(LayoutSample.WorstCase(sender.Id, DateOnly.FromDateTime(_time.GetLocalNow().Date)), sender, template, layout);
+            return null;
+        }
+        catch (DocumentGenerationException) { return null; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return ex; }
+    }
+
+    /// <summary>Speichert den Briefbogen nur, wenn die Prüfung keine Fehler ergibt.</summary>
+    public TemplateCheckResult SaveTemplate(long senderId, string fileName, byte[] pdf)
+    {
+        var sender = _senders.Get(senderId) ?? throw new KeyNotFoundException("Absendefirma nicht gefunden.");
+        var result = CheckTemplate(pdf, sender, LayoutConfig.FromJson(_senders.GetLayout(senderId)));
+        if (result.Accepted) _senders.SetTemplate(senderId, fileName, pdf);
+        return result;
+    }
+
+    /// <summary>Speichert das Layout einer Absendefirma (vorher <see cref="LayoutConfig.Validate"/> prüfen).</summary>
+    public void SaveLayout(long senderId, LayoutConfig layout)
+    {
+        var problems = layout.Validate();
+        if (problems.Count > 0) throw new ArgumentException(string.Join(Environment.NewLine, problems), nameof(layout));
+        _senders.SetLayout(senderId, layout.ToJson());
+    }
+
+    /// <summary>Zuletzt erstellte Rechnung (beliebiger Status) einer Absendefirma – für die Layout-Vorschau.</summary>
+    public Invoice? LatestInvoice(long senderId) =>
+        _invoices.List(senderId: senderId, limit: 1) is [var latest] ? _invoices.Get(latest.Id) : null;
+
+    /// <summary>Briefbogen (falls hinterlegt) und Layout einer Absendefirma (Standardlayout, falls keins gespeichert).</summary>
+    public (byte[]? Template, LayoutConfig Layout) LoadTemplate(long senderId) =>
+        (_senders.GetTemplate(senderId)?.Pdf, LayoutConfig.FromJson(_senders.GetLayout(senderId)));
 
     private static void WriteArchiveFile(string path, byte[] pdf)
     {

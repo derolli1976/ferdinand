@@ -3,7 +3,7 @@
 Einfaches Werkzeug zur Erfassung von Rechnungen (max. 3 Positionen, einseitig) und Erzeugung von
 ZUGFeRD-Rechnungen (PDF/A-3 mit eingebettetem XML, Profil **EN 16931 / Comfort**) für eine Firmengruppe.
 
-Stand: 2026-11-21 · Status: freigegeben, Entscheidungen siehe Abschnitt 9
+Stand: 2026-11-22 · Status: freigegeben, Entscheidungen siehe Abschnitt 9 · Phasen 0–4 umgesetzt (Abschnitte 10–14)
 
 ---
 
@@ -434,3 +434,62 @@ Gesamt: **169 Tests**, alle grün. Oberfläche zusätzlich per Bildschirmfoto mi
   `dotnet run --project tools/DemoData -- <Ordner>`.
 - **Terminal Server:** Eine *getrennte* (nicht abgemeldete) RDP-Sitzung hält die Sperre weiter. Kolleginnen
   sehen dann „wird verwendet von …“, bis die Sitzung abgemeldet oder das Programm dort beendet wird.
+
+---
+
+## 14. Stand Phase 4 (Vorlagen und Layout-Editor, 2026-11-22)
+
+Entscheidungen (2026-11-22): **1a** eigene Prüfung in .NET (kein veraPDF/Java im Programm), **2a** untaugliche
+Briefbögen werden abgelehnt (kein Ghostscript), **3b** Vorschau wahlweise mit Beispielrechnung (ungünstigster
+Fall) oder letzter echter Rechnung der Firma, **4b** Drag & Drop gleich mit umgesetzt.
+
+| Bestandteil | Inhalt |
+|---|---|
+| `TemplateInspector` (Output) | Prüft Seite 1 des Briefbogens samt Ressourcen (rekursiv durch Grafiken/Muster): nicht eingebettete Schriften, CMYK-Gerätefarben (Operatoren `k`/`K`, `/DeviceCMYK` in Farbräumen, Bildern, Verläufen, Sonderfarben mit CMYK-Ersatz, Transparenzgruppen von Grafiken), LZW in Grafiken/Bildern, Kennwortschutz. Hinweise: mehrere Seiten, nicht A4, gedreht, Links, `/Interpolate`. Bewusst **nicht** geprüft (laut veraPDF unkritisch): Transparenzgruppe der Seite, weiche Masken, Ebenen, Kompression des Seiteninhalts |
+| `PdfASanitizer` | entfernt zusätzlich Annotationen (Links) und Seitenaktionen (`/AA`, z. B. JavaScript) |
+| `InvoiceWorkflow` | `CheckTemplate`/`SaveTemplate` (Prüfung + Probe-Erzeugung PDF/A-3 mit Beispielrechnung, speichert nur bei Erfolg; scheitert die Probe auch ohne Briefbogen, wird nicht der Briefbogen beschuldigt, sondern auf die Stammdaten verwiesen), `SaveLayout` (mit `LayoutConfig.Validate`), `LatestInvoice`. **Finalisieren** prüft den gespeicherten Briefbogen erneut und bricht bei Fehlern ab (Schutz für ungeprüfte Briefbögen aus Phase 3) |
+| Datenschicht | Layout unabhängig vom Briefbogen (`SetLayout`/`GetLayout`), `RemoveTemplate`; neuer Briefbogen behält das Layout |
+| Renderer | misst die tatsächlichen Unterkanten aller Blöcke (`BlockExtents`) und meldet Überlappungen (Absenderzeile/Anschrift/Infoblock/Inhalt) sowie Nicht-A4 |
+| `LayoutSample` | Beispielrechnung „ungünstigster Fall“: 7-zeilige Auslandsanschrift, alle Kopfangaben, 3 Positionen mit mehrzeiligen Beschreibungen, 19/7 % mit Rundungszeile, lange Zahlungsbedingungen und Freitext |
+| Layout-Editor (App) | eigenes Fenster aus „Absendefirmen“: Zahlenfelder (mm), Schrift/-größe, Schalter; Seitenbild mit farbigen Rahmen zum Ziehen (Verschieben, Breite, untere Grenze; Raster 0,5 mm, auf die Seite begrenzt), gestrichelte Linie am Inhaltsende, Prüfliste, „Standard wiederherstellen“; zeigt den Prüfbefund des gespeicherten Briefbogens (auch für Briefbögen aus Phase 3) |
+| `PdfRasterizer` (App) | rendert die Vorschau-PDF mit der Windows-eigenen PDF-Engine (`Windows.Data.Pdf`) als Bild – keine Zusatzbibliothek. Dafür Zielplattform `net10.0-windows10.0.19041.0`, mindestens Windows 10 1809 / Server 2019 |
+
+Gesamt: **232 Tests**, alle grün (App 38, Core 65, Data 33, Output 47, Integration 49).
+
+**Gegenprobe der Prüfregeln mit Mustang/veraPDF** (`TemplateCheckTests`, künstliche Briefbögen in
+`tests/…Output.Tests/TestTemplates.cs`): Jede Regel ist in beide Richtungen belegt – was die Prüfung ablehnt,
+ergibt ungeprüft tatsächlich kein gültiges PDF/A-3; was sie annimmt, ist gültig.
+
+| Briefbogen-Merkmal | Prüfung | veraPDF ohne Prüfung |
+|---|---|---|
+| CMYK-Fläche (`k`) | abgelehnt | ungültig |
+| CMYK-Bild | abgelehnt | ungültig |
+| Sonderfarbe (Separation) mit CMYK-Ersatz | abgelehnt | ungültig |
+| Schrift nicht eingebettet (Helvetica) | abgelehnt | ungültig |
+| LZW in einer Grafik (Formular-XObject) | abgelehnt | ungültig |
+| CMYK-Farbverlauf (Shading) | abgelehnt | ungültig |
+| CMYK-Transparenzgruppe einer Grafik | abgelehnt | ungültig |
+| CMYK-Transparenzgruppe der Seite (typisch PDF/X-4) | angenommen | gültig – wird beim Übernehmen nicht mitkopiert |
+| weiche Maske mit CMYK-Gruppe bzw. CMYK-Inhalt | angenommen | gültig – Masken werden nicht gedruckt |
+| Ebenen (Optional Content) | angenommen | gültig |
+| LZW im Seiteninhalt | angenommen | gültig – PDFsharp kodiert den Seiteninhalt beim Übernehmen neu |
+| JavaScript-Aktionen und Links | angenommen | gültig – werden bei der Bereinigung entfernt |
+| RGB, Schriften eingebettet; beide Mock-up-Briefbögen | angenommen | gültig |
+
+**Befunde**
+
+- Druckerei-Briefbögen sind häufig in CMYK angelegt. Die erzeugte PDF/A-3 trägt ein sRGB-Farbprofil, daher
+  dürfen keine CMYK-Gerätefarben vorkommen. Abhilfe für Nutzer: Briefbogen als PDF/A bzw. mit RGB-Farben und
+  eingebetteten Schriften exportieren lassen (steht so in der Fehlermeldung).
+- Die Prüfung im Programm ist keine vollständige PDF/A-Validierung. Die Meldung lautet deshalb „keine
+  Hindernisse gefunden“, nicht „PDF/A-geprüft“. Bei neuen echten Briefbögen bleibt der Abgleich mit Mustang
+  in der Entwicklung sinnvoll.
+- `Windows.Data.Pdf` rendert mit der Bildschirmskalierung (z. B. 150 %); für die Anzeige unerheblich.
+- Self-contained-Paket mit Layout-Editor: ≈ 165 MB (vorher ≈ 140 MB; Windows-SDK-Projektion).
+
+**Offen / für Phase 6 vormerken**
+
+- Terminal Server läuft mit **Windows Server 2022** (Angabe Nutzer, 2026-11-22) – erfüllt die Mindestversion.
+  In Phase 6 bestätigen, dass `Windows.Data.Pdf` dort verfügbar ist (Desktopdarstellung).
+  Fällt das Rendern aus, zeigt der Editor eine Meldung; die Zahlenfelder bleiben nutzbar.
+- Weiterhin offen aus Phase 3: Speicherorte im laufenden Programm ändern.

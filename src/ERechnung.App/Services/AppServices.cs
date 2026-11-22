@@ -34,6 +34,8 @@ public interface IUiService
     bool Confirm(string message);
     /// <summary>Öffnet die Rechnungsmaske; <c>true</c>, wenn gespeichert/finalisiert wurde.</summary>
     bool? ShowEditor(ViewModels.InvoiceEditorViewModel editor);
+    /// <summary>Öffnet den Layout-Editor; <c>true</c>, wenn gespeichert wurde.</summary>
+    bool? ShowLayoutEditor(ViewModels.LayoutEditorViewModel editor);
     string? PickPdfFile();
     void OpenFile(string path);
     void OpenFolder(string path);

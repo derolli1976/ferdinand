@@ -37,22 +37,47 @@ public sealed class SenderRepository(Database db)
             .ToList();
     }
 
-    /// <summary>Speichert die Briefbogen-Vorlage (PDF) und optional die Layout-Konfiguration (JSON).</summary>
-    public void SetTemplate(long senderId, string fileName, byte[] pdf, string? layoutJson)
+    /// <summary>Speichert die Briefbogen-Vorlage (PDF). Das Layout bleibt unverändert.</summary>
+    public void SetTemplate(long senderId, string fileName, byte[] pdf)
     {
         using var c = db.Open();
-        c.Execute("""
-            UPDATE senders SET template_pdf = @pdf, template_file_name = @fileName, layout_json = @layoutJson, updated_at = @now
+        var n = c.Execute("""
+            UPDATE senders SET template_pdf = @pdf, template_file_name = @fileName, updated_at = @now
             WHERE id = @senderId;
-            """, new { senderId, fileName, pdf, layoutJson, now = DbText.Time(DateTimeOffset.Now) });
+            """, new { senderId, fileName, pdf, now = DbText.Time(DateTimeOffset.Now) });
+        if (n == 0) throw new KeyNotFoundException($"Absendefirma {senderId} nicht gefunden.");
     }
 
-    public (string FileName, byte[] Pdf, string? LayoutJson)? GetTemplate(long senderId)
+    /// <summary>Entfernt den Briefbogen (Rechnungen werden dann auf weißem Papier erzeugt). Das Layout bleibt.</summary>
+    public void RemoveTemplate(long senderId)
     {
         using var c = db.Open();
-        var row = c.QuerySingleOrDefault<(string? FileName, byte[]? Pdf, string? LayoutJson)>(
-            "SELECT template_file_name, template_pdf, layout_json FROM senders WHERE id = @senderId;", new { senderId });
-        return row.Pdf is null ? null : (row.FileName ?? "vorlage.pdf", row.Pdf, row.LayoutJson);
+        c.Execute("UPDATE senders SET template_pdf = NULL, template_file_name = NULL, updated_at = @now WHERE id = @senderId;",
+            new { senderId, now = DbText.Time(DateTimeOffset.Now) });
+    }
+
+    public (string FileName, byte[] Pdf)? GetTemplate(long senderId)
+    {
+        using var c = db.Open();
+        var row = c.QuerySingleOrDefault<(string? FileName, byte[]? Pdf)>(
+            "SELECT template_file_name, template_pdf FROM senders WHERE id = @senderId;", new { senderId });
+        return row.Pdf is null ? null : (row.FileName ?? "vorlage.pdf", row.Pdf);
+    }
+
+    /// <summary>Speichert die Layout-Konfiguration (JSON); <c>null</c> setzt auf das Standardlayout zurück.</summary>
+    public void SetLayout(long senderId, string? layoutJson)
+    {
+        using var c = db.Open();
+        var n = c.Execute("UPDATE senders SET layout_json = @layoutJson, updated_at = @now WHERE id = @senderId;",
+            new { senderId, layoutJson, now = DbText.Time(DateTimeOffset.Now) });
+        if (n == 0) throw new KeyNotFoundException($"Absendefirma {senderId} nicht gefunden.");
+    }
+
+    /// <summary>Gespeichertes Layout (JSON) – unabhängig davon, ob ein Briefbogen hinterlegt ist.</summary>
+    public string? GetLayout(long senderId)
+    {
+        using var c = db.Open();
+        return c.ExecuteScalar<string?>("SELECT layout_json FROM senders WHERE id = @senderId;", new { senderId });
     }
 }
 

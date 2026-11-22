@@ -12,9 +12,16 @@ public sealed record RenderRequest(
     Invoice Invoice, SenderCompany Sender, InvoiceCalculation Calculation,
     byte[]? TemplatePdf, LayoutConfig Layout, bool Draft);
 
+/// <summary>Tatsächliche Unterkanten der gezeichneten Blöcke in mm (für den Layout-Editor und Überlappungsprüfung).</summary>
+public sealed record BlockExtents(double SenderLineBottom, double AddressBottom, double InfoBottom, double ContentBottom);
+
 /// <param name="Overflow">Inhalt überschreitet <see cref="LayoutConfig.BodyBottom"/> – darf nicht finalisiert werden.</param>
-/// <param name="ContentBottomMm">Unterkante des Inhalts in mm (für den Layout-Editor).</param>
-public sealed record RenderResult(byte[] Pdf, IReadOnlyList<string> Warnings, bool Overflow, double ContentBottomMm);
+/// <param name="Extents">Gemessene Unterkanten der Blöcke.</param>
+public sealed record RenderResult(byte[] Pdf, IReadOnlyList<string> Warnings, bool Overflow, BlockExtents Extents)
+{
+    /// <summary>Unterkante des Inhalts in mm.</summary>
+    public double ContentBottomMm => Extents.ContentBottom;
+}
 
 /// <summary>Zeichnet die Rechnung auf die erste Seite des Briefbogens (einseitig).</summary>
 public static class InvoicePdfRenderer
@@ -47,37 +54,61 @@ public static class InvoicePdfRenderer
             page.Size = PdfSharp.PageSize.A4;
         }
 
-        double bottom;
+        if (Math.Abs(page.Width.Millimeter - LayoutConfig.PageWidth) > 2 || Math.Abs(page.Height.Millimeter - LayoutConfig.PageHeight) > 2)
+            warnings.Add($"Der Briefbogen ist nicht im Format A4 ({page.Width.Millimeter:0} × {page.Height.Millimeter:0} mm).");
+
+        BlockExtents extents;
         using (var g = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append))
         {
             var w = new PageWriter(g, request.Layout);
-            var infoBottom = DrawHeader(w, request);
-            if (infoBottom > request.Layout.Body.Y)
-                warnings.Add($"Der Informationsblock reicht bis {infoBottom:0} mm und überlappt den Rechnungsinhalt (ab {request.Layout.Body.Y:0} mm).");
-            bottom = DrawBody(w, request);
+            var (senderBottom, addressBottom, infoBottom) = DrawHeader(w, request);
+            var bottom = DrawBody(w, request);
+            extents = new BlockExtents(senderBottom, addressBottom, infoBottom, bottom);
             if (request.Draft) DrawWatermark(g, page);
         }
+        warnings.AddRange(CheckOverlaps(request.Layout, extents));
 
-        var overflow = bottom > request.Layout.BodyBottom;
+        var bottomMm = extents.ContentBottom;
+        var overflow = bottomMm > request.Layout.BodyBottom;
         if (overflow)
-            warnings.Add($"Der Inhalt reicht bis {bottom:0} mm und überschreitet den unteren Rand ({request.Layout.BodyBottom:0} mm). " +
+            warnings.Add($"Der Inhalt reicht bis {bottomMm:0} mm und überschreitet den unteren Rand ({request.Layout.BodyBottom:0} mm). " +
                          "Bitte Texte kürzen oder das Layout anpassen.");
 
         using var output = new MemoryStream();
         doc.Save(output);
-        return new RenderResult(output.ToArray(), warnings, overflow, bottom);
+        return new RenderResult(output.ToArray(), warnings, overflow, extents);
+    }
+
+    /// <summary>Hinweise, wenn sich Blöcke mit ihrer tatsächlichen Höhe überlappen.</summary>
+    internal static IEnumerable<string> CheckOverlaps(LayoutConfig l, BlockExtents e)
+    {
+        static bool Overlap(Block a, double aBottom, Block b, double bBottom) =>
+            a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < bBottom && b.Y < aBottom;
+
+        var body = l.Body;
+        if (l.PrintSenderLine && Overlap(l.SenderLine, e.SenderLineBottom, l.Address, e.AddressBottom))
+            yield return "Die Absenderzeile überlappt das Anschriftfeld.";
+        if (l.PrintSenderLine && Overlap(l.SenderLine, e.SenderLineBottom, l.Info, e.InfoBottom))
+            yield return "Die Absenderzeile überlappt den Informationsblock.";
+        if (Overlap(l.Address, e.AddressBottom, l.Info, e.InfoBottom))
+            yield return "Anschriftfeld und Informationsblock überlappen sich.";
+        if (Overlap(l.Address, e.AddressBottom, body, e.ContentBottom))
+            yield return $"Das Anschriftfeld reicht bis {e.AddressBottom:0} mm und überlappt den Rechnungsinhalt (ab {body.Y:0} mm).";
+        if (Overlap(l.Info, e.InfoBottom, body, e.ContentBottom))
+            yield return $"Der Informationsblock reicht bis {e.InfoBottom:0} mm und überlappt den Rechnungsinhalt (ab {body.Y:0} mm).";
     }
 
     // ------------------------------------------------------------------ Kopf: Absenderzeile, Anschrift, Infoblock
 
-    private static double DrawHeader(PageWriter w, RenderRequest r)
+    private static (double SenderLineBottom, double AddressBottom, double InfoBottom) DrawHeader(PageWriter w, RenderRequest r)
     {
         var l = r.Layout;
         var inv = r.Invoice;
         var s = r.Sender.Address;
 
+        var senderBottom = l.SenderLine.Y;
         if (l.PrintSenderLine)
-            w.Text($"{s.Name} · {s.Street} · {s.Postcode} {s.City}", w.Small, l.SenderLine.X, l.SenderLine.Y, l.SenderLine.Width);
+            senderBottom += w.Text($"{s.Name} · {s.Street} · {s.Postcode} {s.City}", w.Small, l.SenderLine.X, l.SenderLine.Y, l.SenderLine.Width);
 
         // Anschriftfeld
         var a = inv.Recipient.Address;
@@ -90,6 +121,7 @@ public static class InvoicePdfRenderer
         if (a.CountryCode != s.CountryCode) lines.Add(Countries.GermanName(a.CountryCode).ToUpper(De));
         var y = l.Address.Y;
         foreach (var line in lines) y += w.Text(line, w.Regular, l.Address.X, y, l.Address.Width);
+        var addressBottom = y;
 
         // Informationsblock
         var rows = new List<(string Label, string Value)>
@@ -117,7 +149,7 @@ public static class InvoicePdfRenderer
             w.Text(label, w.Small, l.Info.X, y, labelWidth);
             y += Math.Max(w.LineHeight(w.Small), w.Text(value, w.SmallBold, l.Info.X + labelWidth, y, l.Info.Width - labelWidth));
         }
-        return y;
+        return (senderBottom, addressBottom, y);
     }
 
     // ------------------------------------------------------------------ Inhalt: Titel, Tabelle, Summen, Texte

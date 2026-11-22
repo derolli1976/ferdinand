@@ -30,9 +30,9 @@ var workflow = new InvoiceWorkflow(db, settings.EffectiveArchiveDirectory);
 var etiketten = senders.Insert(Samples.Sender() with { Id = 0 });
 var service = senders.Insert(Samples.ServiceSender() with { Id = 0 });
 senders.SetTemplate(etiketten, "briefbogen-muster-etiketten.pdf",
-    File.ReadAllBytes(Path.Combine(repoRoot, "assets", "vorlagen", "briefbogen-muster-etiketten.pdf")), LayoutConfig.Default.ToJson());
+    File.ReadAllBytes(Path.Combine(repoRoot, "assets", "vorlagen", "briefbogen-muster-etiketten.pdf")));
 senders.SetTemplate(service, "briefbogen-muster-service.pdf",
-    File.ReadAllBytes(Path.Combine(repoRoot, "assets", "vorlagen", "briefbogen-muster-service.pdf")), LayoutConfig.Default.ToJson());
+    File.ReadAllBytes(Path.Combine(repoRoot, "assets", "vorlagen", "briefbogen-muster-service.pdf")));
 
 recipients.Insert(new Recipient
 {

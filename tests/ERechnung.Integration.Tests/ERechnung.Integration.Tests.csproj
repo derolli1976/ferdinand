@@ -28,6 +28,7 @@
   <ItemGroup>
     <!-- gemeinsame Testrechnungen -->
     <Compile Include="..\ERechnung.Output.Tests\Samples.cs" Link="Samples.cs" />
+    <Compile Include="..\ERechnung.Output.Tests\TestTemplates.cs" Link="TestTemplates.cs" />
   </ItemGroup>
 
 </Project>

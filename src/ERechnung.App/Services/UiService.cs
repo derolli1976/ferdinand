@@ -24,6 +24,9 @@ public sealed class UiService : IUiService
     public bool? ShowEditor(InvoiceEditorViewModel editor) =>
         new InvoiceEditorWindow(editor) { Owner = Owner }.ShowDialog();
 
+    public bool? ShowLayoutEditor(LayoutEditorViewModel editor) =>
+        new LayoutEditorWindow(editor) { Owner = Owner }.ShowDialog();
+
     public string? PickPdfFile()
     {
         var dialog = new OpenFileDialog { Filter = "PDF-Dateien (*.pdf)|*.pdf", Title = "Briefbogen (PDF) auswählen" };

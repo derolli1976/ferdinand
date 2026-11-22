@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <Compile Include="..\ERechnung.Output.Tests\Samples.cs" Link="Samples.cs" />
+    <Compile Include="..\ERechnung.Output.Tests\TestTemplates.cs" Link="TestTemplates.cs" />
   </ItemGroup>
 
 </Project>

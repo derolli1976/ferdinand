@@ -17,9 +17,9 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
 {
     public InvoiceDocumentGenerator() : this(new ZugferdCsharpWriter()) { }
 
-    /// <summary>Vorschau mit Wasserzeichen „ENTWURF“ (kein PDF/A, kein XML).</summary>
-    public RenderResult Preview(Invoice invoice, SenderCompany sender, byte[]? templatePdf, LayoutConfig layout) =>
-        InvoicePdfRenderer.Render(new RenderRequest(invoice, sender, InvoiceCalculator.Calculate(invoice.Lines), templatePdf, layout, Draft: true));
+    /// <summary>Vorschau, standardmäßig mit Wasserzeichen „ENTWURF“ (kein PDF/A, kein XML).</summary>
+    public RenderResult Preview(Invoice invoice, SenderCompany sender, byte[]? templatePdf, LayoutConfig layout, bool watermark = true) =>
+        InvoicePdfRenderer.Render(new RenderRequest(invoice, sender, InvoiceCalculator.Calculate(invoice.Lines), templatePdf, layout, Draft: watermark));
 
     /// <summary>
     /// Erzeugt das endgültige Dokument. Vorher muss die Rechnung mit dem <c>InvoiceValidator</c> geprüft sein.

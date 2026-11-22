@@ -27,7 +27,7 @@ public sealed class WorkflowTests : IDisposable
 
         _senderId = _senders.Insert(Samples.Sender() with { Id = 0 });
         var template = File.ReadAllBytes(Path.Combine(Mustang.RepoRoot, "assets", "vorlagen", "briefbogen-muster-etiketten.pdf"));
-        _senders.SetTemplate(_senderId, "briefbogen-muster-etiketten.pdf", template, LayoutConfig.Default.ToJson());
+        _senders.SetTemplate(_senderId, "briefbogen-muster-etiketten.pdf", template);
     }
 
     public void Dispose()
@@ -179,6 +179,85 @@ public sealed class WorkflowTests : IDisposable
         var result = _workflow.Finalize(id);
         Assert.False(result.Success);
         Assert.Contains(result.Issues, i => i.Field == "Recipient.Address.CountryCode");
+    }
+
+    [Fact]
+    public void SaveTemplate_RejectedTemplate_IsNotStored()
+    {
+        var before = _senders.GetTemplate(_senderId)!.Value;
+        var result = _workflow.SaveTemplate(_senderId, "cmyk.pdf", TestTemplates.Create("cmyk_fuellung"));
+
+        Assert.False(result.Accepted);
+        Assert.Equal(before.FileName, _senders.GetTemplate(_senderId)!.Value.FileName);
+    }
+
+    [Fact]
+    public void SaveTemplate_GoodTemplate_IsStored_LayoutKept()
+    {
+        var layout = LayoutConfig.Default with { FontSize = 10 };
+        _workflow.SaveLayout(_senderId, layout);
+
+        var result = _workflow.SaveTemplate(_senderId, "rgb.pdf", TestTemplates.Create("rgb_sauber"));
+
+        Assert.True(result.Accepted, string.Join(" | ", result.Errors));
+        Assert.Equal("rgb.pdf", _senders.GetTemplate(_senderId)!.Value.FileName);
+        Assert.Equal(layout, _workflow.LoadTemplate(_senderId).Layout);
+    }
+
+    [Fact]
+    public void SaveLayout_WithoutTemplate_IsUsed()
+    {
+        _senders.RemoveTemplate(_senderId);
+        var layout = LayoutConfig.Default with { Info = new Block(120, 45, 70) };
+        _workflow.SaveLayout(_senderId, layout);
+
+        var (template, loaded) = _workflow.LoadTemplate(_senderId);
+        Assert.Null(template);
+        Assert.Equal(layout, loaded);
+    }
+
+    [Fact]
+    public void SaveLayout_InvalidLayout_Throws() =>
+        Assert.Throws<ArgumentException>(() => _workflow.SaveLayout(_senderId, LayoutConfig.Default with { FontSize = 30 }));
+
+    [Fact]
+    public void LatestInvoice_ReturnsNewestOfSender()
+    {
+        Assert.Null(_workflow.LatestInvoice(_senderId));
+        Draft("A-1");
+        var id = Draft("A-2");
+        Assert.Equal(id, _workflow.LatestInvoice(_senderId)!.Id);
+    }
+
+    [Fact]
+    public void Finalize_UncheckedUnsuitableTemplate_IsBlocked()
+    {
+        // z. B. ein Briefbogen aus Phase 3, der beim Hochladen noch nicht geprüft wurde
+        _senders.SetTemplate(_senderId, "alt.pdf", TestTemplates.Create("cmyk_fuellung"));
+        var id = Draft();
+
+        var result = _workflow.Finalize(id);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, i => i.Field == "Template" && i.Message.Contains("CMYK"));
+        Assert.Equal(InvoiceStatus.Draft, _invoices.Get(id)!.Status);
+        Assert.False(Directory.Exists(_workflow.ArchiveRoot) && Directory.EnumerateFiles(_workflow.ArchiveRoot, "*.pdf", SearchOption.AllDirectories).Any());
+    }
+
+    private sealed class FailingWriter : ERechnung.Output.Xml.IEInvoiceWriter
+    {
+        public byte[] CreateXml(Invoice i, SenderCompany s, ERechnung.Core.Calculation.InvoiceCalculation c) => throw new InvalidOperationException("Stammdaten kaputt");
+        public byte[] CreatePdfA3(byte[] v, Invoice i, SenderCompany s, ERechnung.Core.Calculation.InvoiceCalculation c) => throw new InvalidOperationException("Stammdaten kaputt");
+    }
+
+    [Fact]
+    public void CheckTemplate_ProbeFailsAlsoWithoutTemplate_DoesNotBlameTemplate()
+    {
+        var workflow = new InvoiceWorkflow(_db, Path.Combine(_dir, "Ablage"), new ERechnung.Output.InvoiceDocumentGenerator(new FailingWriter()));
+        var result = workflow.CheckTemplate(TestTemplates.Create("rgb_sauber"), Samples.Sender(), LayoutConfig.Default);
+
+        Assert.True(result.Accepted);
+        Assert.Contains(result.Notes, n => n.Contains("Stammdaten") && n.Contains("kaputt"));
     }
 
     [Fact]

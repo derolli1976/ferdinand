@@ -19,7 +19,11 @@ internal sealed class FakeUi : IUiService
     public void Error(string message) => Messages.Add("ERROR: " + message);
     public bool Confirm(string message) { Messages.Add("CONFIRM: " + message); return ConfirmAnswer; }
     public bool? ShowEditor(InvoiceEditorViewModel editor) { OpenedEditors.Add(editor); return false; }
-    public string? PickPdfFile() => null;
+    public List<LayoutEditorViewModel> OpenedLayoutEditors { get; } = [];
+    public string? PickFile { get; set; }
+
+    public bool? ShowLayoutEditor(LayoutEditorViewModel editor) { OpenedLayoutEditors.Add(editor); return false; }
+    public string? PickPdfFile() => PickFile;
     public void OpenFile(string path) => OpenedFiles.Add(path);
     public void OpenFolder(string path) { }
 }
