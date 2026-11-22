@@ -635,3 +635,33 @@ das Netzlaufwerk. Für GoBD festhalten:
 - Server 2022 und WebView2-Runtime aktuell halten (PDF-Engine `Windows.Data.Pdf`).
 - Vor jeder Auslieferung `dotnet list package --vulnerable --include-transitive` ausführen.
 - Eine Hash-Kette mit externem Kettenkopf wird vorerst nicht gebaut (Entscheidung 4).
+
+### 17.5 Stand Phase 5b – Muss (2026-11-22)
+
+A1–A5 und B1–B5 sind umgesetzt, außerdem aus C1 die Regel für die Rechnungsnummer und aus C2 die immer
+ausgeführte Prüfung `PdfPathInUse`. Gesamt **354 Tests**, alle grün (App 67, Core 119, Data 45, Output 49,
+Integration 74 mit Mustang).
+
+| # | Umsetzung |
+|---|---|
+| A1 | `De.TryDecimal` nimmt einen Punkt nur im Tausendermuster an, sonst „Bitte Komma als Dezimaltrenner verwenden (z. B. 9,99).“ Der Layout-Editor bindet die mm-Felder als Text: Fehleingaben bleiben im Feld stehen, erscheinen unter „Prüfung“ und verhindern das Speichern |
+| A2 | Die Ablage überschreibt nie: Temp-Datei mit `CreateNew`, `Move` ohne Überschreiben. Eine vorhandene Datei wird nur bei gleichem SHA-256 übernommen, sonst Abbruch mit Hinweis „in der Datenbank nicht bekannt – bitte manuell prüfen“ |
+| A3 | `RenderResult.Blocking` (Überlauf, Überlappung) → `CreateFinal` bricht ab. Die Maske zeigt die Layoutprobleme der Vorschau live („… noch nicht finalisierbar“); die Vorschau wird auch ohne WebView2 berechnet. Die Briefbogen-Probe rechnet bei einem blockierten Layout mit dem Standardlayout weiter |
+| A4 | `TextCleaner` (Core) bereinigt Texte in Maske und Stammdaten still. Validator: USt-IdNr.-Format (`VatIdFormat`, auch in den Stammdaten und normalisiert im XML), gültige XML-Zeichen in allen Textfeldern, Brutto je Position ≤ 999.999.999,99, Steuersatz ≤ 2 Nachkommastellen, kein `OverflowException` aus `Validate`/`Recalculate`. Jede Ausnahme der Erzeugung wird zur Meldung, bevor eine Datei geschrieben ist |
+| A5 | Beim Kundenwechsel wird der Ansprechpartner ersetzt (wenn leer oder gleich dem Standard des alten Stamms) und die Lieferanschrift zurückgesetzt |
+| B1 | `CorrectionRules`: BT-25/26 müssen dem Original entsprechen, das Korrekturdatum darf nicht davor liegen, ein Storno geht an denselben Empfänger. `Finalize` übernimmt BT-25/26 aus dem Original. `UpdateDraft` ändert Art und Bezug nicht mehr |
+| B2 | `MarkFinalized` läuft mit sofortiger Schreibsperre (`BeginTransaction(deferred: false)`), vergleicht eine Prüfsumme des gerenderten Entwurfs (`InvoiceRepository.Fingerprint`) und prüft die Korrekturgrenze in derselben Transaktion erneut (`FinalizeConflictException`) |
+| B3 | Ablage mit `Flush(true)` und Rücklesen des Hashes. Nach einem unklaren Fehler wird die Datei nur gelöscht, wenn die Rechnung sicher noch Entwurf ist |
+| B4 | `SessionLock`: nur Sharing Violation (32/33) gilt als „belegt“; andere Fehler (Netzlaufwerk weg) landen in der Meldung „Datenordner nicht erreichbar“. Fehler der Info-Datei heben die Sperre nicht auf |
+| B5 | `ResolveArchivePath` liefert nur Pfade unter der Ablage mit Endung `.pdf`, sonst `null` (eigene Meldung in der Liste) |
+
+**Befunde**
+
+- Die ZUGFeRD-Erzeugung ist nicht deterministisch (Zeitstempel/IDs im PDF). Die Übernahme einer vorhandenen Datei
+  bei gleichem Hash greift deshalb praktisch nie. Bricht das Programm zwischen Ablegen und Sperren ab, muss die
+  Restdatei vor dem nächsten Versuch von Hand entfernt werden (mit den NTFS-Rechten aus 17.4 durch einen Admin).
+  Gehört in die Betriebsdoku (Phase 6).
+- Hält eine andere Sitzung die Schreibsperre, kann `MarkFinalized` bis zu 30 s warten (Wiederholung von
+  Microsoft.Data.Sqlite bis zum Command-Timeout).
+- Nicht umgesetzt, weil es in der Maske keine nicht blockierenden Hinweise gibt: Warnung bei Steuersatz außerhalb
+  0–30 % und bei Teilkorrektur an einen anderen Empfängernamen. Wird mit 17.2 entschieden.

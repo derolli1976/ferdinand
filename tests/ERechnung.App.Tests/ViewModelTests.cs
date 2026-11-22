@@ -513,6 +513,31 @@ public sealed class ViewModelTests : IDisposable
         Assert.Equal("Frau X", stored.DefaultContact);
     }
 
+    [Fact]
+    public void MasterData_Save_ValidatesAndNormalizesVatId()
+    {
+        var vm = new RecipientsViewModel(_services, _ui);
+        vm.NewCommand.Execute(null);
+        vm.Name = "Kunde AG"; vm.Street = "Weg 1"; vm.Postcode = "12345"; vm.City = "Ort"; vm.CountryCode = "AT";
+        vm.VatId = "123456789";
+        vm.SaveCommand.Execute(null);
+        Assert.Contains(_ui.Messages, m => m.Contains("USt-IdNr. ist ungültig"));
+        Assert.Empty(_services.Recipients.Search(null));
+
+        vm.VatId = "at u12 345 678";
+        vm.SaveCommand.Execute(null);
+        Assert.Equal("ATU12345678", _services.Recipients.Search(null).Single().VatId);
+
+        var page = new SendersViewModel(_services, _ui);
+        page.NewCommand.Execute(null);
+        page.ShortName = "Service"; page.Name = "Muster Service GmbH";
+        page.Iban = "DE89 3704 0044 0532 0130 00";
+        page.VatId = "888888888";
+        var before = _services.Senders.List().Count;
+        page.SaveCommand.Execute(null);
+        Assert.Equal(before, _services.Senders.List().Count);
+    }
+
     // ------------------------------------------------------------------ Hauptliste
 
     [Fact]

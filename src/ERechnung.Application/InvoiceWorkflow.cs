@@ -207,12 +207,24 @@ public sealed class InvoiceWorkflow
             : result with { Notes = [.. result.Notes, $"Die Probe-Rechnung war nicht möglich – bitte die Stammdaten der Absendefirma prüfen ({error.Message})."] };
     }
 
-    /// <summary>Erzeugt die Beispielrechnung als PDF/A-3; liefert den Fehler oder <c>null</c>. Überlauf zählt nicht (Layout-Thema).</summary>
+    /// <summary>
+    /// Erzeugt die Beispielrechnung als PDF/A-3; liefert den Fehler oder <c>null</c>. Überlauf und Überlappung zählen
+    /// nicht (Layout-Thema): Dann wird mit dem Standardlayout erneut geprobt, damit die PDF/A-Erzeugung mit diesem
+    /// Briefbogen trotzdem geprüft ist.
+    /// </summary>
     private Exception? Probe(byte[]? template, SenderCompany sender, LayoutConfig layout)
     {
+        var sample = LayoutSample.WorstCase(sender.Id, DateOnly.FromDateTime(_time.GetLocalNow().Date));
         try
         {
-            _generator.CreateFinal(LayoutSample.WorstCase(sender.Id, DateOnly.FromDateTime(_time.GetLocalNow().Date)), sender, template, layout);
+            try
+            {
+                _generator.CreateFinal(sample, sender, template, layout);
+            }
+            catch (DocumentGenerationException)
+            {
+                _generator.CreateFinal(sample, sender, template, LayoutConfig.Default);
+            }
             return null;
         }
         catch (DocumentGenerationException) { return null; }

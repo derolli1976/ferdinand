@@ -210,7 +210,8 @@ public sealed partial class MainViewModel : ObservableObject
         if (Selected is null) return;
         var invoice = _services.Invoices.Get(Selected.Summary.Id)!;
         var path = _services.Workflow.ResolveArchivePath(invoice);
-        if (path is null || !File.Exists(path)) { _ui.Error($"Die abgelegte Datei wurde nicht gefunden:\n{path}"); return; }
+        if (path is null) { _ui.Error("Der gespeicherte Ablagepfad ist ungültig (liegt nicht in der Ablage oder ist keine PDF-Datei)."); return; }
+        if (!File.Exists(path)) { _ui.Error($"Die abgelegte Datei wurde nicht gefunden:\n{path}"); return; }
         _ui.OpenFile(path);
     }
 

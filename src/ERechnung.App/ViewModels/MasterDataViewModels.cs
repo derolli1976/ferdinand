@@ -79,7 +79,7 @@ public sealed partial class SendersViewModel : ObservableObject
         Id = _isNew ? 0 : Selected?.Id ?? 0,
         ShortName = Text(ShortName),
         Address = new Address { Name = Text(Name), Street = Text(Street), Postcode = Text(Postcode), City = Text(City), CountryCode = Text(CountryCode).ToUpperInvariant() },
-        VatId = Blank(VatId), TaxNumber = Blank(TaxNumber), CommercialRegister = Blank(CommercialRegister),
+        VatId = VatIdOrNull(VatId), TaxNumber = Blank(TaxNumber), CommercialRegister = Blank(CommercialRegister),
         Iban = Text(Iban), Bic = Blank(Bic), BankName = Blank(BankName), ContactName = Blank(ContactName),
         ContactPhone = Blank(ContactPhone), ContactEmail = Blank(ContactEmail), ElectronicAddress = Blank(ElectronicAddress),
     };
@@ -87,6 +87,11 @@ public sealed partial class SendersViewModel : ObservableObject
     // Steuerzeichen (z. B. aus Word kopiert) still bereinigen – im XML nicht zulässig
     private static string Text(string? s) => (TextCleaner.Clean(s) ?? "").Trim();
     private static string? Blank(string? s) => Text(s) is { Length: > 0 } t ? t : null;
+
+    internal const string VatIdHint = "USt-IdNr. ist ungültig: Länderkürzel und 2–12 Buchstaben/Ziffern (z. B. DE123456789).";
+
+    /// <summary>USt-IdNr. in Normalform („de 123 456 789“ → „DE123456789“), leer → <c>null</c>.</summary>
+    internal static string? VatIdOrNull(string? s) => Blank(s) is { } v ? VatIdFormat.Normalize(v) : null;
 
     [RelayCommand]
     private void New()
@@ -108,6 +113,7 @@ public sealed partial class SendersViewModel : ObservableObject
         if (!InvoiceValidator.IsValidIban(model.Iban)) problems.Add("IBAN fehlt oder ist ungültig.");
         if (!IsoCountries.IsValid(model.Address.CountryCode)) problems.Add("Ländercode ist ungültig (z. B. DE).");
         if (model.VatId is null && model.TaxNumber is null) problems.Add("USt-IdNr. oder Steuernummer angeben.");
+        if (model.VatId is not null && !VatIdFormat.IsValid(model.VatId)) problems.Add(VatIdHint);
         if (problems.Count > 0) { _ui.Error("Nicht gespeichert:\n• " + string.Join("\n• ", problems)); return; }
 
         long id;
@@ -224,6 +230,7 @@ public sealed partial class RecipientsViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(Name)) { _ui.Error("Name fehlt."); return; }
         if (!IsoCountries.IsValid(CountryCode.Trim().ToUpperInvariant())) { _ui.Error("Ländercode ist ungültig (z. B. DE)."); return; }
+        if (!string.IsNullOrWhiteSpace(VatId) && !VatIdFormat.IsValid(VatId)) { _ui.Error(SendersViewModel.VatIdHint); return; }
         var model = new Recipient
         {
             Id = _isNew ? 0 : Selected?.Id ?? 0,
@@ -232,7 +239,7 @@ public sealed partial class RecipientsViewModel : ObservableObject
                 Name = Text(Name), Line2 = Blank(Line2), Street = Text(Street), Postcode = Text(Postcode), City = Text(City),
                 CountryCode = Text(CountryCode).ToUpperInvariant(),
             },
-            VatId = Blank(VatId), DefaultContact = Blank(DefaultContact), ElectronicAddress = Blank(Email),
+            VatId = SendersViewModel.VatIdOrNull(VatId), DefaultContact = Blank(DefaultContact), ElectronicAddress = Blank(Email),
         };
         long id;
         if (model.Id == 0) id = _services.Recipients.Insert(model);

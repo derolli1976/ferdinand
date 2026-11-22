@@ -367,6 +367,18 @@ public sealed class WorkflowTests : IDisposable
         Assert.Contains(result.Notes, n => n.Contains("Stammdaten") && n.Contains("kaputt"));
     }
 
+    [Fact]
+    public void CheckTemplate_OverlappingLayout_StillProbesPdfA()
+    {
+        // Überlappung blockiert die Erzeugung (Phase 5b, A3) – die Probe muss dann mit dem Standardlayout weiterlaufen,
+        // sonst bliebe die PDF/A-Erzeugung mit dem Briefbogen ungeprüft.
+        var overlapping = LayoutConfig.Default with { Body = LayoutConfig.Default.Body with { Y = 55 } };
+        var workflow = new InvoiceWorkflow(_db, Path.Combine(_dir, "Ablage"), new ERechnung.Output.InvoiceDocumentGenerator(new FailingWriter()));
+        var result = workflow.CheckTemplate(TestTemplates.Create("rgb_sauber"), Samples.Sender(), overlapping);
+
+        Assert.Contains(result.Notes, n => n.Contains("kaputt"));
+    }
+
     private long FinalizedOriginal()
     {
         var id = Draft("RE-ORIG");
