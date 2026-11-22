@@ -180,11 +180,18 @@ public sealed class InvoiceRepository(Database db)
                 && Get(c, tx, originalId) is { } original
                 && CorrectionRules.ValidateBalance(current, original, FinalCorrectionsOf(c, tx, originalId)) is { Count: > 0 } conflicts)
                 throw new FinalizeConflictException(string.Join(" ", conflicts.Select(i => i.Message)));
-            c.Execute("""
-                UPDATE invoices SET status = 'Finalized', sender_snapshot = @snapshot, pdf_path = @pdfPath,
-                                    pdf_sha256 = @pdfSha256, finalized_at = @finalizedAt
-                WHERE id = @id;
-                """, new { id, snapshot = DbText.ToJson(senderSnapshot), pdfPath, pdfSha256, finalizedAt = DbText.Time(finalizedAt) }, tx);
+            try
+            {
+                c.Execute("""
+                    UPDATE invoices SET status = 'Finalized', sender_snapshot = @snapshot, pdf_path = @pdfPath,
+                                        pdf_sha256 = @pdfSha256, finalized_at = @finalizedAt
+                    WHERE id = @id;
+                    """, new { id, snapshot = DbText.ToJson(senderSnapshot), pdfPath, pdfSha256, finalizedAt = DbText.Time(finalizedAt) }, tx);
+            }
+            catch (SqliteException ex) when (SqliteErrors.IsDuplicatePdfPath(ex))
+            {
+                throw new DuplicatePdfPathException(pdfPath, ex);
+            }
             tx.Commit();
         }, () => number);
     }

@@ -178,7 +178,7 @@ public sealed class CorrectionTests : IDisposable
 
         using (var c = db.Open())
         {
-            Assert.Equal(2, c.ExecuteScalar<long>("PRAGMA user_version;"));
+            Assert.Equal(Schema.Version, c.ExecuteScalar<long>("PRAGMA user_version;"));
             Assert.Contains("invoice_locked", Assert.Throws<SqliteException>(() =>
                 c.Execute("UPDATE invoices SET corrected_invoice_id = 2 WHERE id = 1;")).Message);
         }

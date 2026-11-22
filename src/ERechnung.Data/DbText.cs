@@ -42,6 +42,13 @@ public sealed class DuplicateInvoiceNumberException(string number, Exception? in
     public string Number { get; } = number;
 }
 
+/// <summary>Der Ablagepfad ist bereits einer anderen finalisierten Rechnung zugeordnet (UNIQUE-Index, Schema v3).</summary>
+public sealed class DuplicatePdfPathException(string pdfPath, Exception? inner = null)
+    : InvalidOperationException($"In der Ablage ist bereits eine finalisierte Rechnung unter „{pdfPath}“ eingetragen.", inner)
+{
+    public string PdfPath { get; } = pdfPath;
+}
+
 internal static class SqliteErrors
 {
     private const int Constraint = 19;
@@ -50,4 +57,7 @@ internal static class SqliteErrors
 
     public static bool IsDuplicateNumber(SqliteException ex) =>
         ex.SqliteErrorCode == Constraint && ex.Message.Contains("invoices.sender_id, invoices.number");
+
+    public static bool IsDuplicatePdfPath(SqliteException ex) =>
+        ex.SqliteErrorCode == Constraint && ex.Message.Contains("invoices.pdf_path");
 }

@@ -125,8 +125,9 @@ public class CorrectionRulesTests
 
     [Fact]
     public void PartialCorrection_OtherRecipientName_IsAllowed() =>
-        Assert.Empty(CorrectionRules.Validate(Correction(Line(1, 1m)) with
-            { Recipient = Original.Recipient with { Address = Original.Recipient.Address with { Name = "Neu firmiert AG" } } }, Original, []));
+        Assert.All(CorrectionRules.Validate(Correction(Line(1, 1m)) with
+            { Recipient = Original.Recipient with { Address = Original.Recipient.Address with { Name = "Neu firmiert AG" } } }, Original, []),
+            i => Assert.True(i.IsWarning)); // nur Hinweis, siehe Partial_ToOtherRecipientName_IsWarningOnly
 
     [Fact]
     public void Partial_HugeAmount_ReturnsIssue_InsteadOfOverflow() =>
@@ -154,5 +155,23 @@ public class CorrectionRulesTests
         Assert.Equal("Korrekturbetrag", CorrectionTexts.TotalLabel(Correction(), true));
         Assert.Equal("Zahlbetrag", CorrectionTexts.TotalLabel(Original, true));
         Assert.DoesNotContain("Gutschrift", CorrectionTexts.RefundNote);
+    }
+
+    [Fact]
+    public void Partial_ToOtherRecipientName_IsWarningOnly()
+    {
+        var original = Original with { Recipient = new Recipient { Address = new Address { Name = "Kunde AG", City = "A" } } };
+        var correction = Correction(Line(1, 11.90m, name: "A")) with { Recipient = new Recipient { Address = new Address { Name = "Kunde Neu GmbH", City = "A" } } };
+
+        var warning = Assert.Single(CorrectionRules.Validate(correction, original, []));
+        Assert.True(warning.IsWarning);
+        Assert.Contains("Kunde AG", warning.Message);
+
+        // gleicher Name (Groß-/Kleinschreibung, Leerzeichen egal), andere Anschrift → kein Hinweis
+        Assert.Empty(CorrectionRules.Validate(correction with { Recipient = new Recipient { Address = new Address { Name = " kunde ag", City = "B" } } }, original, []));
+        // Storno an anderen Empfänger bleibt Fehler
+        var storno = Storno() with { Recipient = correction.Recipient };
+        Assert.Contains(CorrectionRules.Validate(storno, original, []), i => i.IsError && i.Field == "Recipient");
+        Assert.DoesNotContain(CorrectionRules.Validate(storno, original, []), i => i.IsWarning);
     }
 }

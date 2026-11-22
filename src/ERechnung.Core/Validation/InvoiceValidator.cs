@@ -40,6 +40,10 @@ public static partial class InvoiceValidator
     public const decimal MaxLineGross = 999_999_999.99m;
     /// <summary>Höchstlänge der Rechnungsnummer (Entscheidung C1).</summary>
     public const int MaxNumberLength = 40;
+    /// <summary>Steuersätze darüber sind zulässig, aber ungewöhnlich (Hinweis, z. B. Tippfehler 70 statt 7).</summary>
+    public const decimal UsualMaxTaxRate = 30m;
+    /// <summary>Rechnungsdatum mehr als so viele Tage in der Zukunft → Hinweis.</summary>
+    public const int MaxDaysInFuture = 30;
 
     /// <summary>Erlaubte Zeichen der Rechnungsnummer (Entscheidung C1): A–Z, a–z, 0–9, <c>- _ . /</c> und Leerzeichen.</summary>
     [GeneratedRegex(@"^[A-Za-z0-9\-_./ ]+\z")]
@@ -53,7 +57,12 @@ public static partial class InvoiceValidator
         "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
     ];
 
-    public static IReadOnlyList<ValidationIssue> Validate(Invoice invoice, SenderCompany sender)
+    /// <param name="today">
+    /// Bezugsdatum für die Plausibilität des Rechnungsdatums (Hinweis, wenn mehr als ein Jahr zurück oder mehr als
+    /// <see cref="MaxDaysInFuture"/> Tage voraus); <c>null</c> überspringt diese Prüfung.
+    /// </param>
+    /// <returns>Fehler (blockieren) und Hinweise (<see cref="IssueSeverity.Warning"/>, blockieren nicht).</returns>
+    public static IReadOnlyList<ValidationIssue> Validate(Invoice invoice, SenderCompany sender, DateOnly? today = null)
     {
         var issues = new List<ValidationIssue>();
         void Error(string field, string message) => issues.Add(new(field, message));
@@ -99,8 +108,8 @@ public static partial class InvoiceValidator
         ValidateAddress(invoice.Recipient.Address, "Recipient.Address", "Empfänger", Error);
         if (!string.IsNullOrWhiteSpace(invoice.Recipient.VatId) && !VatIdFormat.IsValid(invoice.Recipient.VatId))
             Error("Recipient.VatId", $"Empfänger: Die USt-IdNr. „{invoice.Recipient.VatId.Trim()}“ ist ungültig (Länderkennung und 2–12 Buchstaben/Ziffern, z. B. ATU12345678; BR-CO-09).");
-        if (invoice.DeliveryAddress is { } delivery && !IsoCountries.IsValid(delivery.CountryCode))
-            Error("DeliveryAddress.CountryCode", $"Lieferanschrift: Ländercode „{delivery.CountryCode}“ ist ungültig.");
+        if (invoice.DeliveryAddress is { } delivery)
+            ValidateAddress(delivery, "DeliveryAddress", "Lieferanschrift", Error);
 
         // --- Positionen ---
         if (invoice.Lines.Count == 0)
@@ -164,7 +173,36 @@ public static partial class InvoiceValidator
             }
         }
 
+        // Hinweise erst nach den Fehlern: die Betragsprüfung oben setzt „keine Fehler“ voraus
+        issues.AddRange(Warnings(invoice, today));
         return issues;
+    }
+
+    /// <summary>Nicht blockierende Plausibilitätshinweise (Steuersatz, Fälligkeit, Rechnungsdatum).</summary>
+    private static List<ValidationIssue> Warnings(Invoice invoice, DateOnly? today)
+    {
+        var warnings = new List<ValidationIssue>();
+        void Warning(string field, string message) => warnings.Add(new(field, message, IssueSeverity.Warning));
+
+        for (int i = 0; i < invoice.Lines.Count; i++)
+        {
+            var line = invoice.Lines[i];
+            if (line.TaxCategory == TaxCategory.S && line.TaxRate > UsualMaxTaxRate && line.TaxRate < 100m)
+                Warning($"Lines[{i}].TaxRate",
+                    $"Position {i + 1}: Der Steuersatz von {line.TaxRate.ToString("0.##", De)} % ist ungewöhnlich hoch – bitte prüfen.");
+        }
+
+        if (invoice.InvoiceDate == default) return warnings;
+        if (invoice.DueDate is { } due && due < invoice.InvoiceDate)
+            Warning(nameof(invoice.DueDate), "Das Fälligkeitsdatum liegt vor dem Rechnungsdatum – bitte prüfen.");
+        if (today is { } t)
+        {
+            if (invoice.InvoiceDate < t.AddYears(-1))
+                Warning(nameof(invoice.InvoiceDate), "Das Rechnungsdatum liegt mehr als ein Jahr zurück – bitte prüfen.");
+            else if (invoice.InvoiceDate > t.AddDays(MaxDaysInFuture))
+                Warning(nameof(invoice.InvoiceDate), $"Das Rechnungsdatum liegt mehr als {MaxDaysInFuture} Tage in der Zukunft – bitte prüfen.");
+        }
+        return warnings;
     }
 
     /// <summary>

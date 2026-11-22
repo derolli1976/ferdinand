@@ -43,7 +43,7 @@ public sealed class InvoiceWorkflow
         var sender = _senders.Get(invoice.SenderId);
         if (sender is null) return [new("SenderId", "Bitte eine Absendefirma wählen.")];
 
-        var issues = InvoiceValidator.Validate(invoice, sender).ToList();
+        var issues = InvoiceValidator.Validate(invoice, sender, DateOnly.FromDateTime(_time.GetLocalNow().DateTime)).ToList();
         if (!string.IsNullOrWhiteSpace(invoice.Number) && _invoices.NumberExists(invoice.SenderId, invoice.Number))
             issues.Add(new("Number", $"Die Rechnungsnummer „{invoice.Number.Trim()}“ ist für diese Absendefirma bereits vergeben."));
         if (invoice.CorrectedInvoiceId is long originalId)
@@ -125,11 +125,11 @@ public sealed class InvoiceWorkflow
             // relativ speichern: die Ablage darf später umziehen (anderes Laufwerk/Server)
             _invoices.MarkFinalized(invoiceId, sender, relative, doc.Sha256, _time.GetLocalNow(), InvoiceRepository.Fingerprint(invoice));
         }
-        catch (Exception ex) when (ex is DuplicateInvoiceNumberException or FinalizeConflictException)
+        catch (Exception ex) when (ex is DuplicateInvoiceNumberException or DuplicatePdfPathException or FinalizeConflictException)
         {
             // Transaktion wurde nicht festgeschrieben
             if (written) TryDelete(path);
-            return FinalizeResult.Failed([new(ex is DuplicateInvoiceNumberException ? "Number" : "Status", ex.Message)]);
+            return FinalizeResult.Failed([new(ex is FinalizeConflictException ? "Status" : "Number", ex.Message)]);
         }
         catch (Exception)
         {
@@ -184,7 +184,7 @@ public sealed class InvoiceWorkflow
     /// <summary>Pfad relativ zur Ablage: Firma\Jahr\Rechnungsnr.pdf</summary>
     public static string RelativeArchivePath(SenderCompany sender, Invoice invoice)
     {
-        var company = SafeName(string.IsNullOrWhiteSpace(sender.ShortName) ? sender.Address.Name : sender.ShortName);
+        var company = ArchiveNames.SenderFolder(sender);
         var number = SafeName(invoice.Number ?? throw new InvalidOperationException("Rechnungsnummer fehlt."));
         return Path.Combine(company, invoice.InvoiceDate.Year.ToString(), number + ".pdf");
     }
@@ -334,10 +334,5 @@ public sealed class InvoiceWorkflow
         catch (UnauthorizedAccessException) { }
     }
 
-    internal static string SafeName(string name)
-    {
-        var invalid = Path.GetInvalidFileNameChars();
-        var cleaned = new string(name.Trim().Select(c => invalid.Contains(c) ? '_' : c).ToArray()).TrimEnd('.', ' ');
-        return cleaned.Length == 0 ? "_" : cleaned;
-    }
+    internal static string SafeName(string name) => ArchiveNames.SafeName(name);
 }
