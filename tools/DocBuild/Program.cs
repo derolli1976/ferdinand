@@ -1,4 +1,6 @@
-// Anleitungen bauen: docs/anleitung/*.md → artifacts/anleitung/*.html → *.pdf (Druck über Microsoft Edge, headless).
+// Anleitungen bauen: docs/anleitung/*.md → artifacts/anleitung/Ferdinand-*.html → Ferdinand-*.pdf
+// (Druck über Microsoft Edge, headless; läuft auch auf dem GitHub-Runner windows-latest).
+// Der Installer übernimmt die PDFs nach <Programmordner>\Hilfe (installer/Ferdinand.iss).
 // Zusätzlich: erste Seite einer PDF als PNG rendern (Beispielrechnungen für die Anleitung).
 using System.Diagnostics;
 using System.Text;
@@ -20,10 +22,30 @@ switch (command)
         Console.WriteLine(args[2]);
         return 0;
     case "build":
-        return Build(repo);
+        try
+        {
+            return Build(repo);
+        }
+        catch (DocBuildException ex)
+        {
+            Console.Error.WriteLine($"Fehler: {ex.Message}");
+            return 2;
+        }
     default:
         Console.Error.WriteLine("Aufruf: DocBuild [build | render <pdf> <png> [breitePx] [seite]]");
         return 1;
+}
+
+/// <summary>Dateiname (ohne Endung) und Dokumenttitel der PDF je Markdown-Datei.</summary>
+static (string Name, string Title) Target(string mdPath, string? heading)
+{
+    var stem = Path.GetFileNameWithoutExtension(mdPath).ToLowerInvariant();
+    return stem switch
+    {
+        "bedienung" => ("Ferdinand-Bedienung", "Ferdinand – Bedienungsanleitung"),
+        "einrichtung" => ("Ferdinand-Einrichtung", "Ferdinand – Einrichtung"),
+        _ => ("Ferdinand-" + char.ToUpperInvariant(stem[0]) + stem[1..], heading ?? "Ferdinand"),
+    };
 }
 
 static int Build(string repo)
@@ -32,6 +54,7 @@ static int Build(string repo)
     var output = Path.Combine(repo, "artifacts", "anleitung");
     Directory.CreateDirectory(output);
     var edge = FindEdge();
+    Console.WriteLine($"Edge: {edge}");
     var pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().Build();
     var css = File.ReadAllText(Path.Combine(source, "druck.css"));
 
@@ -39,23 +62,35 @@ static int Build(string repo)
     {
         var text = File.ReadAllText(md);
         var doc = Markdown.Parse(text, pipeline);
-        var title = doc.Descendants<HeadingBlock>().FirstOrDefault(h => h.Level == 1)?.Inline?.FirstChild?.ToString() ?? "E-Rechnung";
+        var heading = doc.Descendants<HeadingBlock>().FirstOrDefault(h => h.Level == 1)?.Inline?.FirstChild?.ToString();
+        var (name, title) = Target(md, heading);
         var body = Markdown.ToHtml(doc, pipeline).Replace("<p>[[INHALT]]</p>", Toc(doc));
 
         var baseUri = new Uri(source + Path.DirectorySeparatorChar).AbsoluteUri;
         var html = $"""
             <!DOCTYPE html>
-            <html lang="de"><head><meta charset="utf-8"><base href="{baseUri}"><title>{title}</title>
+            <html lang="de"><head><meta charset="utf-8"><base href="{baseUri}"><title>{System.Net.WebUtility.HtmlEncode(title)}</title>
             <style>{css}</style></head>
             <body>{body}</body></html>
             """;
-        var name = "E-Rechnung-" + char.ToUpperInvariant(Path.GetFileNameWithoutExtension(md)[0]) + Path.GetFileNameWithoutExtension(md)[1..];
         var htmlPath = Path.Combine(output, name + ".html");
         var pdfPath = Path.Combine(output, name + ".pdf");
-        File.WriteAllText(htmlPath, html, Encoding.UTF8);
+        try
+        {
+            File.WriteAllText(htmlPath, html, Encoding.UTF8);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new DocBuildException($"{htmlPath} kann nicht geschrieben werden ({ex.Message}).");
+        }
         PrintToPdf(edge, htmlPath, pdfPath);
         Console.WriteLine(pdfPath);
     }
+
+    // Der Installer erwartet genau diese beiden Dateien.
+    var missing = new[] { "Ferdinand-Bedienung.pdf", "Ferdinand-Einrichtung.pdf" }
+        .Where(f => !File.Exists(Path.Combine(output, f))).ToList();
+    if (missing.Count > 0) throw new DocBuildException("Fehlende Anleitung(en): " + string.Join(", ", missing));
     return 0;
 }
 
@@ -74,30 +109,81 @@ static string Toc(MarkdownDocument doc)
 
 static void PrintToPdf(string edge, string htmlPath, string pdfPath)
 {
-    if (File.Exists(pdfPath)) File.Delete(pdfPath);
-    var profile = Path.Combine(Path.GetTempPath(), "erechnung-docbuild-edge");
+    try
+    {
+        if (File.Exists(pdfPath)) File.Delete(pdfPath);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        throw new DocBuildException(
+            $"{pdfPath} ist gesperrt (in einem PDF-Betrachter geöffnet?). Bitte schließen und erneut starten. ({ex.Message})");
+    }
+
+    // Eigenes, frisches Profil je Lauf: kein Konflikt mit einem offenen Edge-Fenster und kein Erststart-Dialog.
+    var profile = Path.Combine(Path.GetTempPath(), "ferdinand-docbuild-edge-" + Guid.NewGuid().ToString("N"));
     var psi = new ProcessStartInfo(edge)
     {
         UseShellExecute = false,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
         ArgumentList =
         {
-            "--headless=new", "--disable-gpu", "--no-first-run", $"--user-data-dir={profile}",
-            "--no-pdf-header-footer", $"--print-to-pdf={pdfPath}", new Uri(htmlPath).AbsoluteUri,
+            "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+            "--disable-sync", "--disable-features=msEdgeSidebarV2,msHubApps,msImplicitSignin",
+            "--run-all-compositor-stages-before-draw", "--virtual-time-budget=10000",
+            $"--user-data-dir={profile}", "--no-pdf-header-footer", $"--print-to-pdf={pdfPath}", new Uri(htmlPath).AbsoluteUri,
         },
     };
-    using var p = Process.Start(psi)!;
-    if (!p.WaitForExit(TimeSpan.FromMinutes(2))) { p.Kill(true); throw new TimeoutException("Edge hat die PDF nicht rechtzeitig erzeugt."); }
-    if (!File.Exists(pdfPath)) throw new InvalidOperationException($"Edge hat keine PDF erzeugt: {pdfPath}");
+    try
+    {
+        using var p = Process.Start(psi) ?? throw new DocBuildException($"Edge konnte nicht gestartet werden: {edge}");
+        var stdout = p.StandardOutput.ReadToEndAsync();
+        var stderr = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(TimeSpan.FromMinutes(2)))
+        {
+            p.Kill(true);
+            throw new DocBuildException($"Edge hat {Path.GetFileName(pdfPath)} nicht innerhalb von 2 Minuten erzeugt.");
+        }
+        p.WaitForExit();
+        if (!File.Exists(pdfPath) || new FileInfo(pdfPath).Length == 0)
+        {
+            throw new DocBuildException(
+                $"Edge hat keine PDF erzeugt: {pdfPath} (Exitcode {p.ExitCode}).{Environment.NewLine}{stdout.Result}{stderr.Result}".TrimEnd());
+        }
+    }
+    finally
+    {
+        try { Directory.Delete(profile, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
 }
 
+/// <summary>
+/// msedge.exe suchen: Umgebungsvariable EDGE_PATH, dann die üblichen Installationsorte (GitHub-Runner: Program Files (x86)),
+/// dann App Paths in der Registry.
+/// </summary>
 static string FindEdge()
 {
-    foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) })
+    var candidates = new List<string>();
+    if (Environment.GetEnvironmentVariable("EDGE_PATH") is { Length: > 0 } fromEnv) candidates.Add(fromEnv);
+    foreach (var root in new[]
+             {
+                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                 Environment.GetEnvironmentVariable("ProgramW6432") ?? "",
+                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+             })
     {
-        var path = Path.Combine(root, "Microsoft", "Edge", "Application", "msedge.exe");
-        if (File.Exists(path)) return path;
+        if (root.Length > 0) candidates.Add(Path.Combine(root, "Microsoft", "Edge", "Application", "msedge.exe"));
     }
-    throw new FileNotFoundException("Microsoft Edge (msedge.exe) wurde nicht gefunden.");
+    foreach (var hive in new[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
+    {
+        using var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe");
+        if (key?.GetValue(null) is string fromRegistry && fromRegistry.Length > 0) candidates.Add(fromRegistry.Trim('"'));
+    }
+
+    return candidates.FirstOrDefault(File.Exists)
+        ?? throw new DocBuildException("Microsoft Edge (msedge.exe) wurde nicht gefunden. Gesucht: "
+            + string.Join(", ", candidates.Distinct()) + ". Pfad notfalls über die Umgebungsvariable EDGE_PATH angeben.");
 }
 
 static async Task RenderPng(string pdfPath, string pngPath, uint width, uint pageIndex)
@@ -124,3 +210,6 @@ static string FindRepoRoot()
     while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ERechnung.slnx"))) dir = dir.Parent;
     return dir?.FullName ?? throw new InvalidOperationException("Repository nicht gefunden.");
 }
+
+/// <summary>Erwarteter Fehler mit verständlicher Meldung (ohne Stacktrace).</summary>
+sealed class DocBuildException(string message) : Exception(message);

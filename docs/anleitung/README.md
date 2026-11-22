@@ -13,8 +13,14 @@
 dotnet run --project tools/DocBuild
 ```
 
-Erzeugt `artifacts/anleitung/E-Rechnung-Bedienung.pdf` und `E-Rechnung-Einrichtung.pdf` (Markdown → HTML →
-PDF über Microsoft Edge). `[[INHALT]]` im Text wird durch ein Inhaltsverzeichnis der Kapitel ersetzt.
+Erzeugt `artifacts/anleitung/Ferdinand-Bedienung.pdf` und `Ferdinand-Einrichtung.pdf` (Markdown → HTML →
+PDF über Microsoft Edge, headless; Dokumenttitel „Ferdinand – Bedienungsanleitung“ bzw. „Ferdinand – Einrichtung“).
+`[[INHALT]]` im Text wird durch ein Inhaltsverzeichnis der Kapitel ersetzt. Die Release-Action ruft DocBuild auf; der
+Installer legt die beiden PDFs als `Hilfe\Ferdinand-*.pdf` in den Programmordner (Menü „Hilfe“ im Programm).
+
+Edge wird unter `Program Files (x86)` bzw. `Program Files\Microsoft\Edge\Application` gesucht (so auch auf dem
+GitHub-Runner), sonst über die Registry; notfalls den Pfad in der Umgebungsvariable `EDGE_PATH` angeben. Ist eine
+Ziel-PDF gesperrt (z. B. im PDF-Betrachter geöffnet), bricht DocBuild mit einer Meldung und Exitcode 2 ab.
 
 ## Bildschirmfotos erneuern
 
