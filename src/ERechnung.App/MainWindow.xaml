@@ -1,202 +1,281 @@
 ﻿<Window x:Class="ERechnung.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="E-Rechnung" Width="1200" Height="760" MinWidth="900" MinHeight="500"
+        Style="{StaticResource FerdinandWindow}"
+        Title="Ferdinand" Width="1240" Height="780" MinWidth="900" MinHeight="500"
         WindowStartupLocation="CenterScreen">
+    <Window.InputBindings>
+        <KeyBinding Key="N" Modifiers="Control" Command="{Binding NewCommand}" />
+        <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
+        <KeyBinding Key="F1" Command="{Binding OpenManualCommand}" />
+    </Window.InputBindings>
+    <Window.Resources>
+        <!-- Symbole (Segoe MDL2 Assets, ab Windows 10 / Server 2019 vorhanden) -->
+        <Style x:Key="Glyph" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,1,7,0" />
+        </Style>
+        <Style x:Key="Pill" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="9,2,9,3" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="PillText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+    </Window.Resources>
+
     <DockPanel>
+        <!-- ============================================================ Menü -->
+        <Menu DockPanel.Dock="Top" BorderBrush="{StaticResource BorderLight}" BorderThickness="0,0,0,1">
+            <MenuItem Header="_Datei">
+                <MenuItem Header="_Neue Rechnung" InputGestureText="Strg+N" Command="{Binding NewCommand}" />
+                <MenuItem Header="_Ablage öffnen" Command="{Binding OpenArchiveCommand}" />
+                <MenuItem Header="_Speicherorte…" Command="{Binding EditSettingsCommand}" />
+                <Separator />
+                <MenuItem Header="_Beenden" Click="ExitClick" />
+            </MenuItem>
+            <MenuItem Header="_Rechnung">
+                <MenuItem Header="Ö_ffnen" InputGestureText="Eingabe" Command="{Binding OpenCommand}" />
+                <MenuItem Header="_Duplizieren" Command="{Binding DuplicateCommand}" />
+                <Separator />
+                <MenuItem Header="_Stornieren" Command="{Binding CancelCommand}" />
+                <MenuItem Header="_Rechnungskorrektur" Command="{Binding CorrectionCommand}" />
+                <MenuItem Header="_Korrektur Altrechnung…" Command="{Binding ExternalCorrectionCommand}" />
+                <Separator />
+                <MenuItem Header="Als _versendet markieren" Command="{Binding MarkSentCommand}" />
+                <MenuItem Header="_PDF öffnen" Command="{Binding OpenPdfCommand}" />
+                <MenuItem Header="_Unverändert prüfen" Command="{Binding VerifyCommand}" />
+                <Separator />
+                <MenuItem Header="Entwurf _löschen" InputGestureText="Entf" Command="{Binding DeleteDraftCommand}" />
+                <MenuItem Header="_Aktualisieren" InputGestureText="F5" Command="{Binding RefreshCommand}" />
+            </MenuItem>
+            <MenuItem Header="_Stammdaten">
+                <MenuItem Header="_Absendefirmen…" Command="{Binding ShowSendersCommand}" />
+                <MenuItem Header="_Empfänger…" Command="{Binding ShowRecipientsCommand}" />
+            </MenuItem>
+            <MenuItem Header="_Hilfe">
+                <MenuItem Header="_Bedienungsanleitung" InputGestureText="F1" Command="{Binding OpenManualCommand}" />
+                <MenuItem Header="_Einrichtung" Command="{Binding OpenSetupGuideCommand}" />
+                <Separator />
+                <MenuItem Header="_Über Ferdinand…" Command="{Binding AboutCommand}" />
+            </MenuItem>
+        </Menu>
+
+        <!-- ============================================================ Werkzeugleiste -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource CardBackground}" BorderBrush="{StaticResource BorderLight}"
+                BorderThickness="0,0,0,1" Padding="16,8">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource Primary}" Command="{Binding NewCommand}" Margin="0,0,16,0"
+                        AutomationProperties.Name="Neue Rechnung" ToolTip="Neue Rechnung anlegen (Strg+N)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE710;" />
+                        <TextBlock Text="Neue Rechnung" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding OpenCommand}" AutomationProperties.Name="Öffnen"
+                        ToolTip="Entwurf bearbeiten bzw. PDF anzeigen (Eingabe, Doppelklick)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE8E5;" />
+                        <TextBlock Text="Öffnen" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding DuplicateCommand}" AutomationProperties.Name="Duplizieren"
+                        ToolTip="Als neuen Entwurf mit heutigem Datum kopieren">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE8C8;" />
+                        <TextBlock Text="Duplizieren" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding OpenPdfCommand}" AutomationProperties.Name="PDF öffnen"
+                        ToolTip="Abgelegte PDF-Datei öffnen">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE8A5;" />
+                        <TextBlock Text="PDF öffnen" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding MarkSentCommand}" AutomationProperties.Name="Als versendet markieren"
+                        ToolTip="Finalisierte Rechnung als versendet markieren">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE724;" />
+                        <TextBlock Text="Als versendet markieren" />
+                    </StackPanel>
+                </Button>
+                <Border Width="1" Background="{StaticResource BorderLight}" Margin="8,4,12,4" />
+                <Button Style="{StaticResource ToolButton}" Command="{Binding CancelCommand}" AutomationProperties.Name="Stornieren"
+                        ToolTip="Vollständiger Storno einer finalisierten Rechnung">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE711;" />
+                        <TextBlock Text="Stornieren" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding CorrectionCommand}" AutomationProperties.Name="Rechnungskorrektur"
+                        ToolTip="Teilweise Erstattung (z. B. Menge oder Preis)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE7A7;" />
+                        <TextBlock Text="Rechnungskorrektur" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!-- ============================================================ Statusleiste -->
         <StatusBar DockPanel.Dock="Bottom">
-            <TextBlock Text="{Binding Location}" Foreground="{StaticResource Muted}" />
+            <StatusBarItem>
+                <TextBlock Text="{Binding CountText}" />
+            </StatusBarItem>
+            <Separator />
+            <StatusBarItem>
+                <TextBlock Text="{Binding OpenSumText}" />
+            </StatusBarItem>
+            <Separator />
+            <StatusBarItem DockPanel.Dock="Right" Margin="8,0,0,0">
+                <TextBlock Text="{Binding VersionText}" />
+            </StatusBarItem>
+            <StatusBarItem>
+                <TextBlock Text="{Binding Location}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Location}" />
+            </StatusBarItem>
         </StatusBar>
 
-        <TabControl Margin="8">
-            <!-- ============================================================ Rechnungen -->
-            <TabItem Header="Rechnungen">
-                <DockPanel Margin="8">
-                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <Button Content="Neue Rechnung" Style="{StaticResource Primary}" Command="{Binding NewCommand}" />
-                        <Button Content="Öffnen" Command="{Binding OpenCommand}" ToolTip="Entwurf bearbeiten bzw. PDF anzeigen" />
-                        <Button Content="Duplizieren" Command="{Binding DuplicateCommand}" />
-                        <Button Content="Stornieren" Command="{Binding CancelCommand}" ToolTip="Vollständiger Storno einer finalisierten Rechnung" />
-                        <Button Content="Rechnungskorrektur" Command="{Binding CorrectionCommand}" ToolTip="Teilweise Erstattung (z. B. Menge oder Preis)" />
-                        <Button Content="Korrektur Altrechnung…" Command="{Binding ExternalCorrectionCommand}" ToolTip="Korrektur zu einer Rechnung, die nicht mit diesem Programm erstellt wurde" />
-                        <Button Content="Als versendet markieren" Command="{Binding MarkSentCommand}" />
-                        <Button Content="Entwurf löschen" Command="{Binding DeleteDraftCommand}" />
-                        <Button Content="PDF öffnen" Command="{Binding OpenPdfCommand}" />
-                        <Button Content="Unverändert?" Command="{Binding VerifyCommand}" ToolTip="Prüft die abgelegte Datei per SHA-256" />
-                        <Button Content="Ablage öffnen" Command="{Binding OpenArchiveCommand}" />
-                    </WrapPanel>
+        <!-- ============================================================ Filter und Liste -->
+        <Grid Margin="16,12,16,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="220" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="180" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Status" Style="{StaticResource FieldLabel}" />
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding StatusOptions}" DisplayMemberPath="Label" SelectedItem="{Binding StatusFilter}" />
-                        <TextBlock Grid.Column="2" Text="Firma" Style="{StaticResource FieldLabel}" Margin="8,0,8,0" />
-                        <ComboBox Grid.Column="3" ItemsSource="{Binding SenderOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SenderFilter}" />
-                        <TextBlock Grid.Column="4" Text="Suche" Style="{StaticResource FieldLabel}" Margin="8,0,8,0" />
-                        <TextBox Grid.Column="5" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=300}" ToolTip="Rechnungsnummer oder Empfänger" />
-                        <Button Grid.Column="6" Content="Aktualisieren" Command="{Binding RefreshCommand}" />
-                    </Grid>
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="230" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="190" />
+                    <ColumnDefinition Width="*" MaxWidth="420" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Status" Style="{StaticResource FieldLabel}" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding StatusOptions}" DisplayMemberPath="Label" SelectedItem="{Binding StatusFilter}"
+                          AutomationProperties.Name="Status" />
+                <TextBlock Grid.Column="2" Text="Firma" Style="{StaticResource FieldLabel}" Margin="8,0,8,0" />
+                <ComboBox Grid.Column="3" ItemsSource="{Binding SenderOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SenderFilter}"
+                          AutomationProperties.Name="Firma" />
+                <Grid Grid.Column="4" Margin="8,0,0,0">
+                    <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=300}" Margin="0,2,0,2" Padding="28,4,28,4"
+                             AutomationProperties.Name="Suche" ToolTip="Rechnungsnummer oder Empfänger" />
+                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE721;" FontSize="12" Foreground="{StaticResource Muted}"
+                               HorizontalAlignment="Left" Margin="10,1,0,0" IsHitTestVisible="False" />
+                    <TextBlock Text="Nummer oder Empfänger suchen…" Foreground="{StaticResource DisabledText}" VerticalAlignment="Center"
+                               Margin="31,0,0,0" IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Button Content="✕" Style="{StaticResource ClearButton}" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11"
+                            Command="{Binding ClearSearchCommand}" AutomationProperties.Name="Suche löschen" ToolTip="Suche löschen"
+                            Visibility="{Binding HasSearch, Converter={StaticResource BoolToVis}}" />
+                </Grid>
+            </Grid>
 
-                    <DataGrid ItemsSource="{Binding Invoices}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False"
-                              IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                              MouseDoubleClick="InvoiceDoubleClick">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Nummer" Binding="{Binding Number}" Width="130" />
-                            <DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="150" />
-                            <DataGridTextColumn Header="Datum" Binding="{Binding Date}" Width="90" />
-                            <DataGridTextColumn Header="Firma" Binding="{Binding SenderName}" Width="120" />
-                            <DataGridTextColumn Header="Empfänger" Binding="{Binding Recipient}" Width="*" />
-                            <DataGridTextColumn Header="Betrag" Binding="{Binding Amount}" Width="110">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right" /></Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="190" />
-                            <DataGridTextColumn Header="Versendet am" Binding="{Binding SentAt}" Width="100" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </DockPanel>
-            </TabItem>
-
-            <!-- ============================================================ Absendefirmen -->
-            <TabItem Header="Absendefirmen" DataContext="{Binding SendersPage}">
-                <DockPanel Margin="8">
-                    <StackPanel DockPanel.Dock="Left" Width="220" Margin="0,0,12,0">
-                        <Button Content="Neue Firma" Command="{Binding NewCommand}" HorizontalAlignment="Left" Margin="0,0,0,6" />
-                        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" DisplayMemberPath="ShortName" Height="560" />
-                    </StackPanel>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel MaxWidth="720" HorizontalAlignment="Left">
-                            <GroupBox Header="Firma">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="160" /><ColumnDefinition Width="*" /><ColumnDefinition Width="80" /><ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Text="Kurzname (Liste, Ablage)" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding ShortName}" />
-                                    <TextBlock Grid.Row="1" Text="Firmenname" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Name}" />
-                                    <TextBlock Grid.Row="2" Text="Straße" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Street}" />
-                                    <TextBlock Grid.Row="3" Text="PLZ / Land / Ort" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Postcode}" />
-                                    <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding CountryCode}" ToolTip="Land (ISO, z. B. DE)" />
-                                    <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding City}" />
-                                </Grid>
-                            </GroupBox>
-                            <GroupBox Header="Steuer, Register, Bank">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="160" /><ColumnDefinition Width="*" /><ColumnDefinition Width="110" /><ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Text="USt-IdNr." Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Column="1" Text="{Binding VatId}" />
-                                    <TextBlock Grid.Column="2" Text="Steuernummer" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Column="3" Text="{Binding TaxNumber}" />
-                                    <TextBlock Grid.Row="1" Text="Handelsregister" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding CommercialRegister}" ToolTip="z. B. HRB 12345 AG Musterstadt" />
-                                    <TextBlock Grid.Row="2" Text="IBAN" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Iban}" />
-                                    <TextBlock Grid.Row="2" Grid.Column="2" Text="BIC" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding Bic}" />
-                                    <TextBlock Grid.Row="3" Text="Bank" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding BankName}" />
-                                </Grid>
-                            </GroupBox>
-                            <GroupBox Header="Kontakt">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="160" /><ColumnDefinition Width="*" /><ColumnDefinition Width="110" /><ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition /><RowDefinition />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Text="Ansprechpartner" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Column="1" Text="{Binding ContactName}" />
-                                    <TextBlock Grid.Column="2" Text="Telefon" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Column="3" Text="{Binding ContactPhone}" />
-                                    <TextBlock Grid.Row="1" Text="E-Mail" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ContactEmail}" />
-                                    <TextBlock Grid.Row="1" Grid.Column="2" Text="Rechnungs-E-Mail" Style="{StaticResource FieldLabel}" />
-                                    <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding ElectronicAddress}" ToolTip="Elektronische Adresse (BT-34)" />
-                                </Grid>
-                            </GroupBox>
-                            <GroupBox Header="Briefbogen (Logo, Fußzeile)">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding TemplateInfo}" TextWrapping="Wrap" Margin="0,0,0,6" />
-                                    <WrapPanel>
-                                        <Button Content="Briefbogen-PDF hochladen…" Command="{Binding UploadTemplateCommand}"
-                                                ToolTip="Die Datei wird vor dem Speichern auf PDF/A-Tauglichkeit geprüft" />
-                                        <Button Content="Layout bearbeiten…" Command="{Binding EditLayoutCommand}"
-                                                ToolTip="Position von Anschrift, Infoblock und Rechnungsinhalt einstellen" />
-                                        <Button Content="Briefbogen entfernen" Command="{Binding RemoveTemplateCommand}" />
-                                    </WrapPanel>
+            <DataGrid x:Name="InvoiceGrid" Grid.Row="1" ItemsSource="{Binding Invoices}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False"
+                      IsReadOnly="True" SelectionMode="Single" CanUserSortColumns="True" PreviewKeyDown="GridPreviewKeyDown"
+                      AutomationProperties.Name="Rechnungen">
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                        <EventSetter Event="MouseDoubleClick" Handler="RowDoubleClick" />
+                        <EventSetter Event="PreviewMouseRightButtonDown" Handler="RowRightClick" />
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Ö_ffnen" InputGestureText="Eingabe" Command="{Binding OpenCommand}" FontWeight="SemiBold" />
+                        <MenuItem Header="_Duplizieren" Command="{Binding DuplicateCommand}" />
+                        <MenuItem Header="_PDF öffnen" Command="{Binding OpenPdfCommand}" />
+                        <MenuItem Header="Als _versendet markieren" Command="{Binding MarkSentCommand}" />
+                        <Separator />
+                        <MenuItem Header="_Stornieren" Command="{Binding CancelCommand}" />
+                        <MenuItem Header="_Rechnungskorrektur" Command="{Binding CorrectionCommand}" />
+                        <Separator />
+                        <MenuItem Header="_Unverändert prüfen" Command="{Binding VerifyCommand}" />
+                        <MenuItem Header="Entwurf _löschen" InputGestureText="Entf" Command="{Binding DeleteDraftCommand}" />
+                    </ContextMenu>
+                </DataGrid.ContextMenu>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Nummer" Binding="{Binding Number}" Width="Auto" MinWidth="130">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold" /></Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="0.8*" MinWidth="150">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                <Setter Property="ToolTip" Value="{Binding Kind}" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Datum" Binding="{Binding Date}" SortMemberPath="Summary.InvoiceDate" Width="Auto" MinWidth="104" />
+                    <DataGridTextColumn Header="Firma" Binding="{Binding SenderName}" Width="Auto" MinWidth="100" />
+                    <DataGridTextColumn Header="Empfänger" Binding="{Binding Recipient}" Width="*" MinWidth="160">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Betrag" Binding="{Binding Amount}" SortMemberPath="Summary.GrossTotal" Width="Auto" MinWidth="112"
+                                        HeaderStyle="{StaticResource RightHeader}">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="250" MinWidth="250" CanUserSort="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border x:Name="StatusPill" Style="{StaticResource Pill}" Background="{StaticResource PillDraftBackground}">
+                                        <TextBlock x:Name="StatusLabel" Style="{StaticResource PillText}" Text="{Binding StatusText}"
+                                                   Foreground="{StaticResource PillDraftText}" />
+                                    </Border>
+                                    <Border Style="{StaticResource Pill}" Background="{StaticResource PillCorrectionBackground}" Margin="6,0,0,0"
+                                            Visibility="{Binding HasCorrection, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Style="{StaticResource PillText}" Text="{Binding CorrectionText}"
+                                                   Foreground="{StaticResource PillCorrectionText}" />
+                                    </Border>
                                 </StackPanel>
-                            </GroupBox>
-                            <Button Content="Speichern" Style="{StaticResource Primary}" Command="{Binding SaveCommand}" HorizontalAlignment="Left" />
-                        </StackPanel>
-                    </ScrollViewer>
-                </DockPanel>
-            </TabItem>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding StatusKind}" Value="Finalized">
+                                        <Setter TargetName="StatusPill" Property="Background" Value="{StaticResource PillFinalBackground}" />
+                                        <Setter TargetName="StatusLabel" Property="Foreground" Value="{StaticResource PillFinalText}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StatusKind}" Value="Sent">
+                                        <Setter TargetName="StatusPill" Property="Background" Value="{StaticResource PillSentBackground}" />
+                                        <Setter TargetName="StatusLabel" Property="Foreground" Value="{StaticResource PillSentText}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Versendet am" Binding="{Binding SentAt}" SortMemberPath="Summary.SentAt" Width="Auto" MinWidth="120" />
+                </DataGrid.Columns>
+            </DataGrid>
 
-            <!-- ============================================================ Empfänger -->
-            <TabItem Header="Empfänger" DataContext="{Binding RecipientsPage}">
-                <DockPanel Margin="8">
-                    <DockPanel DockPanel.Dock="Left" Width="280" Margin="0,0,12,0">
-                        <StackPanel DockPanel.Dock="Top">
-                            <Button Content="Neuer Empfänger" Command="{Binding NewCommand}" HorizontalAlignment="Left" Margin="0,0,0,6" />
-                            <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=300}" ToolTip="Suche nach Name" />
-                        </StackPanel>
-                        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" DisplayMemberPath="Address.Name" />
-                    </DockPanel>
-                    <StackPanel MaxWidth="640" HorizontalAlignment="Left">
-                        <GroupBox Header="Empfänger">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="140" /><ColumnDefinition Width="*" /><ColumnDefinition Width="80" /><ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
-                                </Grid.RowDefinitions>
-                                <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Name}" />
-                                <TextBlock Grid.Row="1" Text="Zusatz" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Line2}" />
-                                <TextBlock Grid.Row="2" Text="Straße" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Street}" />
-                                <TextBlock Grid.Row="3" Text="PLZ / Land / Ort" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Postcode}" />
-                                <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding CountryCode}" ToolTip="Land (ISO, z. B. DE)" />
-                                <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding City}" />
-                                <TextBlock Grid.Row="4" Text="USt-IdNr." Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding VatId}" />
-                                <TextBlock Grid.Row="5" Text="Ansprechpartner" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding DefaultContact}" />
-                                <TextBlock Grid.Row="6" Text="E-Mail (Rechnung)" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Email}" />
-                            </Grid>
-                        </GroupBox>
-                        <StackPanel Orientation="Horizontal">
-                            <Button Content="Speichern" Style="{StaticResource Primary}" Command="{Binding SaveCommand}" />
-                            <Button Content="Löschen" Command="{Binding DeleteCommand}" />
-                        </StackPanel>
-                    </StackPanel>
-                </DockPanel>
-            </TabItem>
-        </TabControl>
+            <!-- Leere Liste -->
+            <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Margin="0,36,0,0"
+                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xE8A5;" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,12"
+                           Foreground="{StaticResource BorderBrush}" />
+                <TextBlock Text="{Binding EmptyText}" Foreground="{StaticResource Muted}" FontSize="14" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Grid>
     </DockPanel>
 </Window>

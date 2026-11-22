@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ERechnung.App.Services;
+using ERechnung.Application;
 using ERechnung.Core.Model;
 using ERechnung.Data;
 
@@ -16,12 +17,19 @@ public sealed record InvoiceRow(InvoiceSummary Summary, string SenderName)
     public string Amount => De.Euro(Summary.GrossTotal);
     public string Kind => CorrectionTexts.Short(Summary.Kind, Summary.IsCancellation)
                           + (Summary.CorrectedInvoiceNumber is { Length: > 0 } n ? $" zu {n}" : "");
-    public string Status => Summary.Status switch
+    /// <summary>Status für das farbige Etikett (Entwurf grau, Finalisiert blau, Versendet grün).</summary>
+    public InvoiceStatus StatusKind => Summary.Status;
+    public string StatusText => Summary.Status switch
     {
         InvoiceStatus.Draft => "Entwurf",
         InvoiceStatus.Finalized => "Finalisiert",
         _ => "Versendet",
-    } + (Summary.CorrectionState == CorrectionState.None ? "" : " · " + CorrectionTexts.State(Summary.CorrectionState));
+    };
+    /// <summary>Korrekturstand als zweites (orangefarbenes) Etikett, z. B. „storniert“; leer ohne Korrektur.</summary>
+    public string CorrectionText => HasCorrection ? CorrectionTexts.State(Summary.CorrectionState) : "";
+    public bool HasCorrection => Summary.CorrectionState != CorrectionState.None;
+    /// <summary>Status als Text (Sortierung, Tests), z. B. „Finalisiert · storniert“.</summary>
+    public string Status => StatusText + (HasCorrection ? " · " + CorrectionText : "");
     public bool IsCorrection => Summary.Kind == InvoiceKind.Correction;
     /// <summary>Finalisierte Rechnung (keine Korrektur), die noch storniert werden kann.</summary>
     public bool CanCancel => !IsDraft && !IsCorrection && Summary.CorrectionState == CorrectionState.None;
@@ -38,20 +46,25 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly AppServices _services;
     private readonly IUiService _ui;
 
-    public MainViewModel(AppServices services, IUiService ui)
+    public MainViewModel(AppServices services, IUiService ui, SettingsStore? settingsStore = null)
     {
         _services = services;
         _ui = ui;
-        SendersPage = new SendersViewModel(services, ui);
-        RecipientsPage = new RecipientsViewModel(services, ui);
-        SendersPage.Changed += (_, _) => Refresh();
+        _settingsStore = settingsStore ?? new SettingsStore();
         Refresh();
     }
 
-    public SendersViewModel SendersPage { get; }
-    public RecipientsViewModel RecipientsPage { get; }
+    private readonly SettingsStore _settingsStore;
+
+    /// <summary>Ordner der PDF-Anleitungen (für Tests änderbar).</summary>
+    internal string HelpDirectory { get; set; } = AppInfo.HelpDirectory;
+
+    /// <summary>Einstellungsdatei, die Vorrang vor den Benutzereinstellungen hat (für Tests änderbar).</summary>
+    internal Func<string?> FindSettingsOverride { get; set; } = SettingsLocations.FindOverride;
 
     public string Location => $"Daten: {_services.Settings.DataDirectory}   ·   Ablage: {_services.Settings.EffectiveArchiveDirectory}";
+
+    public string VersionText => AppInfo.Title;
 
     public IReadOnlyList<Option<InvoiceStatus?>> StatusOptions { get; } =
     [
@@ -64,7 +77,22 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] public partial Option<InvoiceStatus?>? StatusFilter { get; set; }
     [ObservableProperty] public partial Option<long?>? SenderFilter { get; set; }
-    [ObservableProperty] public partial string Search { get; set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSearch))]
+    public partial string Search { get; set; } = "";
+
+    public bool HasSearch => Search.Length > 0;
+
+    /// <summary>Anzahl der angezeigten Rechnungen.</summary>
+    [ObservableProperty] public partial string CountText { get; private set; } = "";
+
+    /// <summary>Summe der finalisierten, noch nicht versendeten Belege der Liste (Korrekturen abgezogen).</summary>
+    [ObservableProperty] public partial string OpenSumText { get; private set; } = "";
+
+    /// <summary>Die Liste ist leer (Hinweis statt leerer Tabelle).</summary>
+    [ObservableProperty] public partial bool IsEmpty { get; private set; }
+
+    [ObservableProperty] public partial string EmptyText { get; private set; } = "";
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(DuplicateCommand), nameof(CorrectionCommand), nameof(CancelCommand),
@@ -97,14 +125,34 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var s in _services.Invoices.List(StatusFilter.Value, SenderFilter.Value, Search))
             Invoices.Add(new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")));
         Selected = Invoices.FirstOrDefault(r => r.Summary.Id == selectedId);
+        UpdateSummary();
     }
+
+    private void UpdateSummary()
+    {
+        CountText = Invoices.Count == 1 ? "1 Rechnung" : $"{Invoices.Count} Rechnungen";
+        OpenSumText = "offen (nicht versendet): " + De.Euro(OpenSum(Invoices));
+        IsEmpty = Invoices.Count == 0;
+        var filtered = StatusFilter?.Value is not null || SenderFilter?.Value is not null || !string.IsNullOrWhiteSpace(Search);
+        EmptyText = filtered ? "Keine Rechnungen gefunden." : "Noch keine Rechnungen – mit „Neue Rechnung“ beginnen.";
+    }
+
+    /// <summary>
+    /// Summe der finalisierten, nicht versendeten Belege. Korrekturen und Stornos (positiv gespeichert) mindern die
+    /// Summe, weil sie dem Kunden gutgeschrieben werden.
+    /// </summary>
+    internal static decimal OpenSum(IEnumerable<InvoiceRow> rows) =>
+        rows.Where(r => r.IsFinalized).Sum(r => r.IsCorrection ? -r.Summary.GrossTotal : r.Summary.GrossTotal);
+
+    [RelayCommand]
+    private void ClearSearch() => Search = "";
 
     [RelayCommand]
     private void New()
     {
         if (_services.Senders.List().Count == 0)
         {
-            _ui.Info("Bitte zuerst unter „Absendefirmen“ mindestens eine Firma anlegen.");
+            _ui.Info(NoSenderHint);
             return;
         }
         _ui.ShowEditor(new InvoiceEditorViewModel(_services, _ui));
@@ -173,7 +221,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void ExternalCorrection()
     {
         var senders = _services.Senders.List();
-        if (senders.Count == 0) { _ui.Info("Bitte zuerst unter „Absendefirmen“ mindestens eine Firma anlegen."); return; }
+        if (senders.Count == 0) { _ui.Info(NoSenderHint); return; }
         if (!_ui.Confirm("Korrektur zu einer Rechnung aus dem Altsystem anlegen?\n\n" +
                          "Nummer und Datum der Ursprungsrechnung sowie die Positionen werden von Hand eingetragen. " +
                          "Für Rechnungen aus diesem Programm bitte „Stornieren“ bzw. „Rechnungskorrektur“ verwenden – " +
@@ -231,4 +279,73 @@ public sealed partial class MainViewModel : ObservableObject
         Directory.CreateDirectory(_services.Settings.EffectiveArchiveDirectory);
         _ui.OpenFolder(_services.Settings.EffectiveArchiveDirectory);
     }
+    internal const string NoSenderHint = "Bitte zuerst unter „Stammdaten → Absendefirmen…“ mindestens eine Firma anlegen.";
+
+    // ------------------------------------------------------------------ Stammdaten
+
+    /// <summary>Absendefirmen in einem eigenen Fenster; danach Liste und Firmenfilter neu laden.</summary>
+    [RelayCommand]
+    private void ShowSenders()
+    {
+        _ui.ShowSenders(new SendersViewModel(_services, _ui));
+        Refresh();
+    }
+
+    [RelayCommand]
+    private void ShowRecipients()
+    {
+        _ui.ShowRecipients(new RecipientsViewModel(_services, _ui));
+        Refresh();
+    }
+
+    // ------------------------------------------------------------------ Speicherorte
+
+    /// <summary>Speicherorte ändern; gespeichert wird pro Benutzer, wirksam nach einem Neustart.</summary>
+    [RelayCommand]
+    private void EditSettings()
+    {
+        var result = _ui.EditSettings(_services.Settings);
+        if (result is null) return;
+        if (result == _services.Settings) { _ui.Info("Die Speicherorte wurden nicht geändert."); return; }
+        try
+        {
+            _settingsStore.Save(result);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _ui.Error($"Die Speicherorte konnten nicht gespeichert werden:\n{_settingsStore.UserFile}\n\n{ex.Message}");
+            return;
+        }
+        var message = $"Die Speicherorte wurden gespeichert. Sie gelten nach einem Neustart von {AppInfo.Name}.";
+        if (FindSettingsOverride() is { } file)
+            message += $"\n\nAchtung: Die Vorgabe in\n{file}\nhat Vorrang vor den eigenen Einstellungen. Solange diese Datei " +
+                       "vorhanden ist, bleiben die bisherigen Speicherorte wirksam – bitte die Datei ändern lassen (Administrator).";
+        _ui.Info(message);
+    }
+
+    // ------------------------------------------------------------------ Hilfe
+
+    [RelayCommand]
+    private void OpenManual() => OpenHelp(AppInfo.ManualFile);
+
+    [RelayCommand]
+    private void OpenSetupGuide() => OpenHelp(AppInfo.SetupGuideFile);
+
+    private void OpenHelp(string file)
+    {
+        var path = Path.Combine(HelpDirectory, file);
+        if (!File.Exists(path))
+        {
+            _ui.Info($"Die Anleitung wurde nicht gefunden:\n{path}\n\nSie wird mit dem Installationsprogramm installiert.");
+            return;
+        }
+        try { _ui.OpenFile(path); }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            _ui.Error($"Die Anleitung konnte nicht geöffnet werden ({ex.Message}).\n{path}");
+        }
+    }
+
+    [RelayCommand]
+    private void About() => _ui.ShowAbout(new AboutViewModel(_services.Settings));
 }

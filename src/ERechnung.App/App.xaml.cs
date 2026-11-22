@@ -36,7 +36,7 @@ public partial class App : System.Windows.Application
 
         DispatcherUnhandledException += (_, args) =>
         {
-            MessageBox.Show($"Unerwarteter Fehler:\n\n{args.Exception.Message}", "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"Unerwarteter Fehler:\n\n{args.Exception.Message}", AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
         };
 
@@ -45,7 +45,7 @@ public partial class App : System.Windows.Application
         if (settingsError is not null)
         {
             splash.CloseNow();
-            MessageBox.Show(settingsError + "\n\nBitte die Speicherorte prüfen.", "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(settingsError + "\n\nBitte die Speicherorte prüfen.", AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         AppServices services;
         while (true)
@@ -69,7 +69,7 @@ public partial class App : System.Windows.Application
                     splash.CloseNow();
                     var answer = MessageBox.Show(
                         $"Der Datenbestand wird gerade {who} verwendet.\n\nEs kann immer nur eine Person gleichzeitig arbeiten.\n\nErneut versuchen?",
-                        "E-Rechnung", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                        AppInfo.Name, MessageBoxButton.YesNo, MessageBoxImage.Information);
                     if (answer != MessageBoxResult.Yes) { Shutdown(); return; }
                     continue;
                 }
@@ -82,7 +82,7 @@ public partial class App : System.Windows.Application
                 _sessionLock?.Dispose();
                 _sessionLock = null;
                 splash.CloseNow();
-                MessageBox.Show(ex.Message, "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(ex.Message, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown();
                 return;
             }
@@ -93,7 +93,7 @@ public partial class App : System.Windows.Application
                 splash.CloseNow();
                 var answer = MessageBox.Show(
                     $"Der Datenordner ist nicht erreichbar:\n{settings.DataDirectory}\n\n{ex.Message}\n\nSpeicherorte jetzt ändern?",
-                    "E-Rechnung", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    AppInfo.Name, MessageBoxButton.YesNo, MessageBoxImage.Warning);
                 if (answer != MessageBoxResult.Yes) { Shutdown(); return; }
                 settings = settings with { DataDirectory = "" };
             }
@@ -105,11 +105,11 @@ public partial class App : System.Windows.Application
             MessageBox.Show(
                 "Die Datenbank war im WAL-Modus. Auf einem Netzlaufwerk kann das die Datenbank beschädigen; " +
                 "sie wurde deshalb auf den Standardmodus (DELETE) zurückgestellt.",
-                "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         var ui = new UiService();
-        var window = new MainWindow { DataContext = new MainViewModel(services, ui), Title = $"{AppInfo.Name} {AppInfo.Version}" };
+        var window = new MainWindow { DataContext = new MainViewModel(services, ui, store), Title = AppInfo.Title };
         splash.CloseAfter(window);
         MainWindow = window;
         ShutdownMode = ShutdownMode.OnMainWindowClose;

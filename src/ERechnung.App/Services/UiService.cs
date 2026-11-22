@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using ERechnung.App.ViewModels;
+using ERechnung.Application;
 using ERechnung.App.Views;
 using Microsoft.Win32;
 
@@ -9,7 +10,7 @@ namespace ERechnung.App.Services;
 /// <summary>WPF-Implementierung der Dialoge.</summary>
 public sealed class UiService : IUiService
 {
-    private const string Caption = "E-Rechnung";
+    private static string Caption => AppInfo.Name;
 
     private static Window? Owner =>
         System.Windows.Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
@@ -41,6 +42,21 @@ public sealed class UiService : IUiService
     }
 
     public void OpenFile(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+
+    public void ShowSenders(SendersViewModel senders) =>
+        new SendersWindow(senders) { Owner = Owner }.ShowDialog();
+
+    public void ShowRecipients(RecipientsViewModel recipients) =>
+        new RecipientsWindow(recipients) { Owner = Owner }.ShowDialog();
+
+    public AppSettings? EditSettings(AppSettings current)
+    {
+        var dialog = new SettingsWindow(current) { Owner = Owner, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        return dialog.ShowDialog() == true ? dialog.Result : null;
+    }
+
+    public void ShowAbout(AboutViewModel about) =>
+        new AboutWindow(about) { Owner = Owner }.ShowDialog();
 
     public void OpenFolder(string path) => Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
 

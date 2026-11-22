@@ -3,9 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         x:Name="Root"
+        Style="{StaticResource FerdinandWindow}"
         Title="{Binding Title}" Width="1400" Height="900" MinWidth="1000" MinHeight="600"
         WindowStartupLocation="CenterOwner">
-    <Grid Margin="10">
+    <Grid Margin="12">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="700" MinWidth="560" />
             <ColumnDefinition Width="6" />
@@ -22,7 +23,7 @@
                 <GroupBox Header="Rechnung">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="120" /><ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="120" /><ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition Height="Auto" />
@@ -55,7 +56,7 @@
                 <GroupBox Header="Empfänger">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="60" /><ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="60" /><ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
@@ -88,7 +89,7 @@
                 <GroupBox Header="Lieferanschrift" Visibility="{Binding HasDeliveryAddress, Converter={StaticResource BoolToVis}}">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="60" /><ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="60" /><ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition /><RowDefinition /><RowDefinition />
@@ -107,7 +108,7 @@
                 <GroupBox Header="Leistung und Referenzen">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="40" /><ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="40" /><ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition /><RowDefinition /><RowDefinition />
@@ -133,7 +134,7 @@
                             <GroupBox Header="{Binding Header}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
@@ -185,7 +186,7 @@
                 <GroupBox Header="Zahlungsbedingungen und Freitext">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="160" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition /><RowDefinition />
@@ -214,7 +215,7 @@
                     <ColumnDefinition Width="*" /><ColumnDefinition Width="280" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" Margin="0,0,0,4">
+                    <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" Margin="0,0,0,4" TextWrapping="Wrap">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{StaticResource OkBrush}" />
@@ -257,7 +258,7 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-                <Border Grid.Column="1" BorderBrush="#DDD" BorderThickness="1" Padding="8" Margin="8,0,0,0">
+                <Border Grid.Column="1" BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="6" Background="{StaticResource CardBackground}" Padding="12,8" Margin="8,0,0,0">
                     <ItemsControl ItemsSource="{Binding Totals}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -284,7 +285,7 @@
                 <TextBlock Text="Vorschau (Entwurf)" FontWeight="SemiBold" VerticalAlignment="Center" />
                 <TextBlock x:Name="PreviewState" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
             </DockPanel>
-            <Border BorderBrush="#DDD" BorderThickness="1">
+            <Border BorderBrush="{StaticResource BorderLight}" BorderThickness="1" Background="{StaticResource CardBackground}">
                 <Grid>
                     <wv2:WebView2 x:Name="Preview" />
                     <TextBlock x:Name="PreviewFallback" Visibility="Collapsed" TextWrapping="Wrap" Margin="16" Foreground="{StaticResource Muted}"
