@@ -580,6 +580,12 @@ U+000B/U+000C → Zeilenumbruch, übrige entfernen); der Validator prüft zusät
 a–z, 0–9, `- _ . /` und Leerzeichen, max. 40 Zeichen (gilt nur für Entwürfe). **Umfang:** zwei Commits, erst Muss
 (17.1), dann Soll (17.2).
 
+Entscheidungen zum Soll-Teil (2026-11-22): **Hinweise** als eigene, nicht blockierende Liste (`IssueSeverity.Warning`
+an `ValidationIssue`), gelb in der Maske und in der Bestätigung vor dem Finalisieren. **B6** abweichende
+Lieferanschrift als Zeile unter dem Positionsblock. **Layout-Editor** Überlappung mit der Beispielrechnung gilt als
+Fehler, Speichern ist dann nicht möglich. **C3** WAL-Modus wird beim Start automatisch auf DELETE zurückgestellt
+(`synchronous=FULL`), mit einmaligem Hinweis.
+
 ### 17.1 Muss (Phase 5b)
 
 | # | Befund | Stelle | Maßnahme |

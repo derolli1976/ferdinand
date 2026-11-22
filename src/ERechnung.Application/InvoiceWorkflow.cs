@@ -69,8 +69,10 @@ public sealed class InvoiceWorkflow
         if (invoice.Status != InvoiceStatus.Draft)
             return FinalizeResult.Failed([new("Status", "Die Rechnung ist bereits finalisiert.")]);
 
+        // Hinweise (IssueSeverity.Warning) blockieren nicht – sie stehen im Ergebnis bei den Warnungen
         var issues = Check(invoice);
-        if (issues.Count > 0) return FinalizeResult.Failed(issues);
+        if (issues.Any(i => i.IsError)) return FinalizeResult.Failed(issues.Where(i => i.IsError).ToList());
+        var checkWarnings = issues.Where(i => i.IsWarning).Select(i => i.Message).ToList();
 
         var sender = _senders.Get(invoice.SenderId)!;
         var (template, layout) = LoadTemplate(invoice.SenderId);
@@ -135,7 +137,7 @@ public sealed class InvoiceWorkflow
             if (written && StillDraft(invoiceId)) TryDelete(path);
             throw;
         }
-        return new FinalizeResult(true, [], path, doc.Warnings);
+        return new FinalizeResult(true, [], path, [.. checkWarnings, .. doc.Warnings]);
     }
 
     private bool StillDraft(long invoiceId)

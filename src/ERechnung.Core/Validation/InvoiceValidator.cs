@@ -7,9 +7,23 @@ using ERechnung.Core.Model;
 
 namespace ERechnung.Core.Validation;
 
+/// <summary>Schweregrad einer Prüfmeldung.</summary>
+public enum IssueSeverity
+{
+    /// <summary>Blockiert das Finalisieren.</summary>
+    Error,
+    /// <summary>Hinweis zur Kontrolle (z. B. ungewöhnlicher Steuersatz); blockiert nicht.</summary>
+    Warning,
+}
+
 /// <param name="Field">Betroffenes Feld, z. B. "Number" oder "Lines[1].Quantity".</param>
 /// <param name="Message">Meldung für die Anwenderin / den Anwender.</param>
-public sealed record ValidationIssue(string Field, string Message);
+/// <param name="Severity">Fehler (blockiert) oder Hinweis (blockiert nicht).</param>
+public sealed record ValidationIssue(string Field, string Message, IssueSeverity Severity = IssueSeverity.Error)
+{
+    public bool IsError => Severity == IssueSeverity.Error;
+    public bool IsWarning => Severity == IssueSeverity.Warning;
+}
 
 /// <summary>
 /// Prüft eine Rechnung vor dem Finalisieren. Die Regeln bilden Pflichtangaben nach § 14 UStG
