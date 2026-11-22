@@ -82,6 +82,22 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
 
     public long? InvoiceId { get; private set; }
 
+    /// <summary>Fester Bezug auf eine Rechnung dieses Programms (Korrektur/Storno aus der Rechnungsliste).</summary>
+    public long? CorrectedInvoiceId { get; private set; }
+    /// <summary>Storno: Positionen sind unveränderlich (alle Positionen der Ursprungsrechnung).</summary>
+    public bool IsCancellation { get; private set; }
+    public bool IsLinkedCorrection => IsCorrection && CorrectedInvoiceId is not null;
+    /// <summary>Korrektur zu einer Altrechnung: Nummer und Datum der Ursprungsrechnung frei eingebbar.</summary>
+    public bool IsExternalCorrection => IsCorrection && CorrectedInvoiceId is null;
+    public bool CanEditLines => !IsCancellation;
+    public bool CanChangeSender => !IsLinkedCorrection;
+    /// <summary>Erläuterung zur Korrektur (Restbetrag bzw. Storno-Hinweis) für die Maske.</summary>
+    public string CorrectionHint { get; private set; } = "";
+
+    // Ursprungsrechnung und bisherige Korrekturen – einmal geladen, für die Live-Prüfung
+    private Invoice? _original;
+    private IReadOnlyList<Invoice> _priorCorrections = [];
+
     [ObservableProperty] public partial SenderCompany? SelectedSender { get; set; }
     [ObservableProperty] public partial bool IsCorrection { get; set; }
     [ObservableProperty] public partial string CorrectedInvoiceNumber { get; set; } = "";
@@ -144,9 +160,9 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
 
     [ObservableProperty] public partial bool IsDirty { get; set; }
 
-    public string Title => InvoiceId is null ? "Neue Rechnung" : $"Rechnung {Number} (Entwurf)";
+    public string Title => InvoiceId is null ? "Neue Rechnung" : $"{IsCorrectionText} {Number}".TrimEnd() + " (Entwurf)";
     public bool HasIssues => Issues.Count > 0;
-    public string IsCorrectionText => IsCorrection ? "Rechnungskorrektur" : "Rechnung";
+    public string IsCorrectionText => CorrectionTexts.Title(IsCorrection ? InvoiceKind.Correction : InvoiceKind.Invoice, IsCancellation);
     public string StatusText => HasIssues ? $"{Issues.Count} Hinweis(e) – noch nicht finalisierbar" : "Bereit zum Finalisieren";
 
     /// <summary>Die Vorschau sollte neu erzeugt werden (Fenster entprellt).</summary>
@@ -210,11 +226,10 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             line.LineTotal = line.IsEmpty || index >= calc.Lines.Count ? "" : De.Euro(calc.Lines[index++].Gross);
 
         Totals.Clear();
-        var correction = invoice.Kind == InvoiceKind.Correction;
         var sGroups = calc.TaxBreakdowns.Where(t => t.Category == TaxCategory.S).ToList();
         if (calc.RoundingAmount == 0m)
         {
-            Totals.Add(new(correction ? "Korrekturbetrag" : "Gesamtbetrag", De.Euro(calc.DuePayable), true));
+            Totals.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: false), De.Euro(calc.DuePayable), true));
             foreach (var t in sGroups) Totals.Add(new($"darin {De.Number(t.Rate)} % USt", De.Euro(t.Tax)));
             if (sGroups.Count > 0) Totals.Add(new("Nettobetrag", De.Euro(calc.NetTotal)));
         }
@@ -223,7 +238,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             Totals.Add(new("Nettobetrag", De.Euro(calc.NetTotal)));
             foreach (var t in sGroups) Totals.Add(new($"zzgl. {De.Number(t.Rate)} % USt", De.Euro(t.Tax)));
             Totals.Add(new("Rundungsdifferenz", De.Euro(calc.RoundingAmount)));
-            Totals.Add(new(correction ? "Korrekturbetrag" : "Zahlbetrag", De.Euro(calc.DuePayable), true));
+            Totals.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: true), De.Euro(calc.DuePayable), true));
         }
 
         Issues.Clear();
@@ -233,6 +248,8 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             if (SelectedSender is null) Issues.Add("Bitte eine Absendefirma wählen.");
             else foreach (var issue in InvoiceValidator.Validate(invoice, SelectedSender)) Issues.Add(issue.Message);
             if (_numberTaken) Issues.Add($"Die Rechnungsnummer „{Number.Trim()}“ ist für diese Absendefirma bereits vergeben.");
+            if (IsLinkedCorrection)
+                foreach (var issue in CorrectionRules.Validate(invoice, _original, _priorCorrections)) Issues.Add(issue.Message);
         }
         OnPropertyChanged(nameof(HasIssues));
         OnPropertyChanged(nameof(StatusText));
@@ -272,6 +289,8 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             OrderNumber = Blank(OrderNumber),
             BuyerReference = Blank(BuyerReference),
             ContactPerson = Blank(ContactPerson),
+            CorrectedInvoiceId = IsCorrection ? CorrectedInvoiceId : null,
+            IsCancellation = IsCorrection && IsCancellation,
             CorrectedInvoiceNumber = IsCorrection ? Blank(CorrectedInvoiceNumber) : null,
             CorrectedInvoiceDate = IsCorrection ? De.ToDateOnly(CorrectedInvoiceDate) : null,
             PaymentTerms = Blank(PaymentTerms),
@@ -392,6 +411,20 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         InvoiceId = inv.Id;
         SelectedSender = Senders.FirstOrDefault(s => s.Id == inv.SenderId);
         IsCorrection = inv.Kind == InvoiceKind.Correction;
+        CorrectedInvoiceId = inv.CorrectedInvoiceId;
+        IsCancellation = inv.IsCancellation;
+        // Korrekturen tragen die (ggf. veraltete) Anschrift der Ursprungsrechnung – den Stamm nicht damit überschreiben
+        if (IsCorrection) SaveRecipient = false;
+        if (inv.CorrectedInvoiceId is long originalId)
+        {
+            _original = _services.Invoices.Get(originalId);
+            _priorCorrections = _services.Invoices.FinalCorrectionsOf(originalId);
+            if (_original is not null)
+                CorrectionHint = IsCancellation
+                    ? $"Storno der Rechnung {_original.Number}: Alle Positionen werden unverändert storniert und können nicht geändert werden."
+                    : $"Noch nicht korrigierter Betrag von Rechnung {_original.Number}: {De.Euro(CorrectionRules.Remaining(_original, _priorCorrections))}. " +
+                      "Positionen auf die zu erstattenden Mengen bzw. Beträge anpassen.";
+        }
         CorrectedInvoiceNumber = inv.CorrectedInvoiceNumber ?? "";
         CorrectedInvoiceDate = De.ToDateTime(inv.CorrectedInvoiceDate);
         Number = inv.Number ?? "";

@@ -126,7 +126,7 @@ public static class InvoicePdfRenderer
         // Informationsblock
         var rows = new List<(string Label, string Value)>
         {
-            (inv.Kind == InvoiceKind.Correction ? "Korrektur-Nr." : "Rechnungsnr.", inv.Number ?? "(Entwurf)"),
+            (CorrectionTexts.NumberLabel(inv), inv.Number ?? "(Entwurf)"),
             ("Rechnungsdatum", Date(inv.InvoiceDate)),
         };
         if (inv.ServiceDate is { } sd) rows.Add(("Leistungsdatum", Date(sd)));
@@ -216,7 +216,6 @@ public static class InvoicePdfRenderer
         y += 2;
         double totalsWidth = Math.Min(90, width);
         double tx = x + width - totalsWidth, labelW = totalsWidth - cTotal;
-        bool correction = inv.Kind == InvoiceKind.Correction;
         var sGroups = calc.TaxBreakdowns.Where(t => t.Category == TaxCategory.S).ToList();
 
         void Row(string label, decimal amount, bool bold = false, bool lineAbove = false)
@@ -229,7 +228,7 @@ public static class InvoicePdfRenderer
 
         if (calc.RoundingAmount == 0m)
         {
-            Row(correction ? "Korrekturbetrag" : "Gesamtbetrag", calc.DuePayable, bold: true);
+            Row(CorrectionTexts.TotalLabel(inv, withRounding: false), calc.DuePayable, bold: true);
             foreach (var t in sGroups) Row($"darin enthalten {t.Rate.ToString("0.##", De)} % USt", t.Tax);
             if (sGroups.Count > 0) Row("Nettobetrag", calc.NetTotal);
         }
@@ -240,7 +239,7 @@ public static class InvoicePdfRenderer
             foreach (var t in sGroups) Row($"zzgl. {t.Rate.ToString("0.##", De)} % USt", t.Tax);
             Row("Summe", calc.GrandTotal, lineAbove: true);
             Row("Rundungsdifferenz", calc.RoundingAmount);
-            Row(correction ? "Korrekturbetrag" : "Zahlbetrag", calc.DuePayable, bold: true, lineAbove: true);
+            Row(CorrectionTexts.TotalLabel(inv, withRounding: true), calc.DuePayable, bold: true, lineAbove: true);
         }
 
         // Hinweise zu Steuerbefreiungen (Pflichtangabe, BT-120)
@@ -274,7 +273,7 @@ public static class InvoicePdfRenderer
 
     // ------------------------------------------------------------------ Formatierung
 
-    internal static string Title(Invoice inv) => inv.Kind == InvoiceKind.Correction ? "Rechnungskorrektur" : "Rechnung";
+    internal static string Title(Invoice inv) => CorrectionTexts.Title(inv);
     private static string Date(DateOnly d) => d.ToString("dd.MM.yyyy", De);
     private static string Euro(decimal v) => v.ToString("N2", De) + " €";
     private static string Price(decimal v) => v.ToString("#,##0.00##", De) + " €";

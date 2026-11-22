@@ -493,3 +493,48 @@ ergibt ungeprüft tatsächlich kein gültiges PDF/A-3; was sie annimmt, ist gül
   In Phase 6 bestätigen, dass `Windows.Data.Pdf` dort verfügbar ist (Desktopdarstellung).
   Fällt das Rendern aus, zeigt der Editor eine Meldung; die Zahlenfelder bleiben nutzbar.
 - Weiterhin offen aus Phase 3: Speicherorte im laufenden Programm ändern.
+
+---
+
+## 15. Stand Phase 5 (Storno und Rechnungskorrektur, 2026-11-23)
+
+Entscheidungen (2026-11-23): **1a** Storno und Teilkorrektur getrennt, **2b** fester Bezug auf die Ursprungsrechnung,
+zusätzlich Korrektur zu Altrechnungen mit freier Nummer, **3a** Betragsgrenze je Steuersatz und Korrekturstand in der
+Liste, **4a** vorbelegter Erstattungshinweis.
+
+| Bestandteil | Inhalt |
+|---|---|
+| Rechnungsliste | Aktionen **Stornieren** (nur finalisierte Rechnung ohne bisherige Korrektur), **Rechnungskorrektur** (solange ein Restbetrag offen ist), **Korrektur Altrechnung…**. Spalte „Art“: „Storno zu RE-…“ / „Korrektur zu RE-…“; Status ergänzt um „storniert“, „teilweise korrigiert“, „vollständig korrigiert“. Korrekturen sind nicht duplizier- und nicht korrigierbar |
+| Rechnungsmaske | Häkchen „Rechnungskorrektur / Storno“ entfällt. Bei Korrekturen aus der Liste sind Absendefirma, Nummer und Datum der Ursprungsrechnung gesperrt; beim Storno zusätzlich alle Positionen. Hinweis mit Restbetrag; Betragsgrenze wird live geprüft. Bei Altrechnungs-Korrekturen sind Nummer/Datum frei und Pflicht |
+| `CorrectionRules` (Core) | Ein Storno nur ohne vorherige Korrektur und mit unveränderten Positionen. Für Teilkorrekturen gilt je Steuergruppe (Kategorie + Satz): Summe der finalisierten Korrekturen ≤ Brutto der Ursprungsrechnung. Steuersätze, die in der Ursprungsrechnung nicht vorkommen, sind unzulässig. Nach einem Storno ist keine weitere Korrektur möglich. Gleiche Absendefirma. Entwürfe zählen nicht. Die Regeln gelten in der Maske (live) und beim Finalisieren (verbindlich) |
+| `CorrectionTexts` (Core) | Bezeichnungen an einer Stelle: „Stornorechnung“/„Storno-Nr.“/„Stornobetrag“, „Rechnungskorrektur“/„Korrektur-Nr.“/„Korrekturbetrag“; Erstattungshinweis „Den Betrag erstatten wir Ihnen auf Ihr Konto bzw. verrechnen ihn mit offenen Rechnungen.“ (nie „Gutschrift“, siehe 9.2) |
+| Datenbank, Schema v2 | Spalten `corrected_invoice_id` (Verweis) und `is_cancellation`; Sperr-Trigger um beide erweitert. Migration fügt nur Spalten hinzu, kein Neuaufbau der Tabelle. Korrekturen aus älteren Datenbanken gelten als Altrechnungs-Korrekturen |
+| XML | unverändert Typ 381 mit BT-25/26, keine Zahlungsanweisung; Erstattungshinweis als Zahlungsbedingung (BT-20) |
+| DemoData | enthält jetzt einen Storno und eine Teilkorrektur |
+
+Gesamt: **262 Tests**, alle grün (App 43, Core 77, Data 41, Output 47, Integration 54). Storno (gemischte Sätze
+mit Rundungszeile) und Teilkorrektur sind mit Mustang geprüft: PDF/A-3 und EN 16931 gültig, 0 Meldungen.
+Ende-zu-Ende getestet: zweiter Storno-Entwurf scheitert nach dem ersten, manipulierte Storno-Positionen,
+Überschreiten des Restbetrags. Die Migration einer v1-Datenbank ist getestet; das Schema ist danach identisch
+mit einer neu angelegten Datenbank.
+
+**Festlegungen / Befunde**
+
+- Ein Storno erhält eine **eigene Nummer**. Diese stammt aus demselben Nummernkreis der Absendefirma wie
+  Rechnungen (Eindeutigkeit wie bisher).
+- Korrekturen übernehmen weder Zahlungsziel noch Freitext der Ursprungsrechnung (z. B. „Vielen Dank für Ihren
+  Auftrag“). Der Erstattungshinweis ist änderbar.
+- Nachberechnungen (höherer Betrag) werden nicht als Korrektur erfasst, sondern als neue Rechnung mit Bezug im
+  Freitext.
+- Korrekturen zu Altrechnungen werden nicht gegen Beträge geprüft. Das Programm kennt diese Rechnungen nicht.
+- Korrekturen aktualisieren den **Empfänger-Stamm nicht** (Häkchen standardmäßig aus). Sonst würde z. B. ein Storno
+  einer alten Rechnung die frühere Anschrift über die aktuelle schreiben (Test vorhanden).
+- Negative Mengen oder Preise lehnt der allgemeine Validator ab. Die Betragsgrenze lässt sich daher nicht durch
+  negative Korrekturzeilen umgehen.
+- Die Datenbank wird beim ersten Start der neuen Version automatisch auf Schema v2 umgestellt.
+
+**Offen**
+
+- „Stornieren“, „Rechnungskorrektur“ und „Korrektur Altrechnung…“ legen den Entwurf sofort an (wie „Duplizieren“).
+  Bricht man die Maske ab, bleibt ein Entwurf in der Liste. Er zählt nirgends mit und lässt sich löschen.
+- Ein eigener Nummernkreis für Stornos/Korrekturen (z. B. „ST-…“) wird nicht erzwungen.

@@ -16,7 +16,9 @@
                         <Button Content="Neue Rechnung" Style="{StaticResource Primary}" Command="{Binding NewCommand}" />
                         <Button Content="Öffnen" Command="{Binding OpenCommand}" ToolTip="Entwurf bearbeiten bzw. PDF anzeigen" />
                         <Button Content="Duplizieren" Command="{Binding DuplicateCommand}" />
-                        <Button Content="Rechnungskorrektur" Command="{Binding CorrectionCommand}" />
+                        <Button Content="Stornieren" Command="{Binding CancelCommand}" ToolTip="Vollständiger Storno einer finalisierten Rechnung" />
+                        <Button Content="Rechnungskorrektur" Command="{Binding CorrectionCommand}" ToolTip="Teilweise Erstattung (z. B. Menge oder Preis)" />
+                        <Button Content="Korrektur Altrechnung…" Command="{Binding ExternalCorrectionCommand}" ToolTip="Korrektur zu einer Rechnung, die nicht mit diesem Programm erstellt wurde" />
                         <Button Content="Als versendet markieren" Command="{Binding MarkSentCommand}" />
                         <Button Content="Entwurf löschen" Command="{Binding DeleteDraftCommand}" />
                         <Button Content="PDF öffnen" Command="{Binding OpenPdfCommand}" />
@@ -48,7 +50,7 @@
                               MouseDoubleClick="InvoiceDoubleClick">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Nummer" Binding="{Binding Number}" Width="130" />
-                            <DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="90" />
+                            <DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="150" />
                             <DataGridTextColumn Header="Datum" Binding="{Binding Date}" Width="90" />
                             <DataGridTextColumn Header="Firma" Binding="{Binding SenderName}" Width="120" />
                             <DataGridTextColumn Header="Empfänger" Binding="{Binding Recipient}" Width="*" />
@@ -57,7 +59,7 @@
                                     <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right" /></Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="100" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="190" />
                             <DataGridTextColumn Header="Versendet am" Binding="{Binding SentAt}" Width="100" />
                         </DataGrid.Columns>
                     </DataGrid>

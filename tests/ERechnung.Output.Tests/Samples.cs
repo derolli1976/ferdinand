@@ -87,6 +87,21 @@ public static class Samples
             Kind = InvoiceKind.Correction, CorrectedInvoiceNumber = "RE-2026-0001", CorrectedInvoiceDate = new DateOnly(2026, 11, 1),
             PaymentTerms = "Der Betrag wird Ihrem Konto gutgeschrieben.", DueDate = null,
         });
+        // Phase 5: Storno (alle Positionen, gemischte Sätze, Rundungszeile) und Teilkorrektur mit Erstattungshinweis
+        yield return ("storno", Invoice("ST-01",
+            Line("Etiketten", 25, "TSD", 12.50m, description: "Format 50x30 mm"),
+            Line("Fachbuch", 3, "STK", 24.99m, 7)) with
+        {
+            Kind = InvoiceKind.Correction, IsCancellation = true, CorrectedInvoiceId = 99,
+            CorrectedInvoiceNumber = "RE-2026-0003", CorrectedInvoiceDate = new DateOnly(2026, 11, 2),
+            PaymentTerms = CorrectionTexts.RefundNote, DueDate = null,
+        });
+        yield return ("teilkorrektur", Invoice("KO-01", Line("Etiketten", 2, "TSD", 12.50m, description: "Reklamation: 2 Tsd. fehlerhaft gedruckt")) with
+        {
+            Kind = InvoiceKind.Correction, CorrectedInvoiceId = 99,
+            CorrectedInvoiceNumber = "RE-2026-0003", CorrectedInvoiceDate = new DateOnly(2026, 11, 2),
+            PaymentTerms = CorrectionTexts.RefundNote, DueDate = null,
+        });
         yield return ("steuerfrei_E", Invoice("T-07", Line("Schulung", 1, "PAU", 800m, cat: TaxCategory.E, description: "Berufliche Fortbildung")));
         yield return ("export_G", Abroad(Invoice("T-08", Line("Etiketten", 5, "TSD", 11m, cat: TaxCategory.G)), "CH", "CHE123456789"));
         yield return ("nicht_steuerbar_O", Invoice("T-09", Line("Entschädigung", 1, "PAU", 250m, cat: TaxCategory.O)));

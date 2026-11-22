@@ -14,13 +14,20 @@ public sealed record InvoiceRow(InvoiceSummary Summary, string SenderName)
     public string Date => De.Date(Summary.InvoiceDate);
     public string Recipient => Summary.RecipientName;
     public string Amount => De.Euro(Summary.GrossTotal);
-    public string Kind => Summary.Kind == InvoiceKind.Correction ? "Korrektur" : "Rechnung";
+    public string Kind => CorrectionTexts.Short(Summary.Kind, Summary.IsCancellation)
+                          + (Summary.CorrectedInvoiceNumber is { Length: > 0 } n ? $" zu {n}" : "");
     public string Status => Summary.Status switch
     {
         InvoiceStatus.Draft => "Entwurf",
         InvoiceStatus.Finalized => "Finalisiert",
         _ => "Versendet",
-    };
+    } + (Summary.CorrectionState == CorrectionState.None ? "" : " · " + CorrectionTexts.State(Summary.CorrectionState));
+    public bool IsCorrection => Summary.Kind == InvoiceKind.Correction;
+    /// <summary>Finalisierte Rechnung (keine Korrektur), die noch storniert werden kann.</summary>
+    public bool CanCancel => !IsDraft && !IsCorrection && Summary.CorrectionState == CorrectionState.None;
+    /// <summary>Finalisierte Rechnung (keine Korrektur) mit noch nicht korrigiertem Restbetrag.</summary>
+    public bool CanCorrect => !IsDraft && !IsCorrection
+                              && Summary.CorrectionState is CorrectionState.None or CorrectionState.Partial;
     public string SentAt => Summary.SentAt is { } s ? s.ToLocalTime().ToString("dd.MM.yyyy", De.Culture) : "";
     public bool IsDraft => Summary.Status == InvoiceStatus.Draft;
     public bool IsFinalized => Summary.Status == InvoiceStatus.Finalized;
@@ -60,7 +67,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] public partial string Search { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(DuplicateCommand), nameof(CorrectionCommand),
+    [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(DuplicateCommand), nameof(CorrectionCommand), nameof(CancelCommand),
         nameof(MarkSentCommand), nameof(DeleteDraftCommand), nameof(OpenPdfCommand), nameof(VerifyCommand))]
     public partial InvoiceRow? Selected { get; set; }
 
@@ -119,7 +126,11 @@ public sealed partial class MainViewModel : ObservableObject
         Refresh();
     }
 
-    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private bool CanDuplicate => Selected is { IsCorrection: false };
+    private bool CanCancelSelected => Selected?.CanCancel == true;
+    private bool CanCorrectSelected => Selected?.CanCorrect == true;
+
+    [RelayCommand(CanExecute = nameof(CanDuplicate))]
     private void Duplicate()
     {
         if (Selected is null) return;
@@ -128,13 +139,47 @@ public sealed partial class MainViewModel : ObservableObject
         Refresh();
     }
 
-    [RelayCommand(CanExecute = nameof(SelectedIsFinal))]
+    [RelayCommand(CanExecute = nameof(CanCancelSelected))]
+    private void Cancel()
+    {
+        if (Selected is null) return;
+        if (!_ui.Confirm($"Rechnung {Selected.Number} vollständig stornieren?\n\n" +
+                         "Es wird ein Entwurf einer Stornorechnung mit allen Positionen angelegt. Die Positionen können nicht geändert werden; " +
+                         "die Stornorechnung erhält eine eigene Nummer und wird wie eine Rechnung finalisiert.")) return;
+        OpenNewCorrection(cancellation: true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCorrectSelected))]
     private void Correction()
     {
         if (Selected is null) return;
         if (!_ui.Confirm($"Rechnungskorrektur zu Rechnung {Selected.Number} anlegen?\n\n" +
-                         "Die Positionen werden übernommen und können angepasst werden (z. B. für eine Teilkorrektur).")) return;
-        var id = _services.Invoices.CreateCorrection(Selected.Summary.Id, DateOnly.FromDateTime(DateTime.Today));
+                         "Die Positionen werden übernommen und auf die zu erstattenden Mengen bzw. Beträge angepasst. " +
+                         "Höchstens der noch nicht korrigierte Betrag kann erstattet werden.")) return;
+        OpenNewCorrection(cancellation: false);
+    }
+
+    private void OpenNewCorrection(bool cancellation)
+    {
+        long id;
+        try { id = _services.Invoices.CreateCorrection(Selected!.Summary.Id, DateOnly.FromDateTime(DateTime.Today), cancellation); }
+        catch (InvalidOperationException ex) { _ui.Error(ex.Message); Refresh(); return; }
+        _ui.ShowEditor(new InvoiceEditorViewModel(_services, _ui, _services.Invoices.Get(id)!));
+        Refresh();
+    }
+
+    /// <summary>Korrektur zu einer Rechnung, die nicht mit diesem Programm erstellt wurde (Altsystem).</summary>
+    [RelayCommand]
+    private void ExternalCorrection()
+    {
+        var senders = _services.Senders.List();
+        if (senders.Count == 0) { _ui.Info("Bitte zuerst unter „Absendefirmen“ mindestens eine Firma anlegen."); return; }
+        if (!_ui.Confirm("Korrektur zu einer Rechnung aus dem Altsystem anlegen?\n\n" +
+                         "Nummer und Datum der Ursprungsrechnung sowie die Positionen werden von Hand eingetragen. " +
+                         "Für Rechnungen aus diesem Programm bitte „Stornieren“ bzw. „Rechnungskorrektur“ verwenden – " +
+                         "nur dann wird der Betrag gegen die Ursprungsrechnung geprüft.")) return;
+        var senderId = SenderFilter?.Value ?? senders[0].Id;
+        var id = _services.Invoices.CreateExternalCorrection(senderId, DateOnly.FromDateTime(DateTime.Today));
         _ui.ShowEditor(new InvoiceEditorViewModel(_services, _ui, _services.Invoices.Get(id)!));
         Refresh();
     }

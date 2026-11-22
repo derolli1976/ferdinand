@@ -60,6 +60,20 @@ invoices.MarkSent(a, DateTimeOffset.Now);
 // Finalisiert, noch nicht versendet
 Check(workflow.Finalize(invoices.CreateDraft(Pick("igl", "RE-2026-0102", etiketten))));
 Check(workflow.Finalize(invoices.CreateDraft(Pick("zeitraum", "SV-2026-0040", service))));
+// Storno einer Rechnung und Teilkorrektur einer anderen (Phase 5)
+var storniert = invoices.CreateDraft(Pick("kleinstpreis", "RE-2026-0104", etiketten));
+Check(workflow.Finalize(storniert));
+var storno = invoices.CreateCorrection(storniert, DateOnly.FromDateTime(DateTime.Today), cancellation: true);
+invoices.UpdateDraft(invoices.Get(storno)! with { Number = "ST-2026-0001" });
+Check(workflow.Finalize(storno));
+var teil = invoices.CreateCorrection(a, DateOnly.FromDateTime(DateTime.Today));
+var teilInvoice = invoices.Get(teil)!;
+invoices.UpdateDraft(teilInvoice with
+{
+    Number = "KO-2026-0001",
+    Lines = [teilInvoice.Lines[0] with { Quantity = 2, Description = "Reklamation: 2 Tsd. fehlerhaft gedruckt" }],
+});
+Check(workflow.Finalize(teil));
 // Entwürfe
 invoices.CreateDraft(Pick("rundung_122", "RE-2026-0103", etiketten));
 invoices.CreateDraft(Pick("reverse_charge", null, service));

@@ -10,7 +10,7 @@ namespace ERechnung.Data;
 /// </summary>
 internal static class Schema
 {
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>Spalten, die sich nach dem Finalisieren nicht mehr ändern dürfen (alle außer status und sent_at).</summary>
     private static readonly string[] LockedInvoiceColumns =
@@ -21,9 +21,35 @@ internal static class Schema
         "payment_terms", "due_date", "free_text", "gross_total", "created_at", "finalized_at", "pdf_path", "pdf_sha256",
     ];
 
+    /// <summary>In Version 2 hinzugekommene, ebenfalls gesperrte Spalten.</summary>
+    private static readonly string[] LockedInvoiceColumnsV2 = ["corrected_invoice_id", "is_cancellation"];
+
+    private static string LockTrigger(IEnumerable<string> columns)
+    {
+        var unchanged = string.Join(" AND ", columns.Select(c => $"NEW.{c} IS OLD.{c}"));
+        return $"""
+        CREATE TRIGGER trg_invoices_locked BEFORE UPDATE ON invoices
+        WHEN OLD.status <> 'Draft'
+         AND NOT (OLD.status = 'Finalized' AND NEW.status = 'Sent' AND NEW.sent_at IS NOT NULL AND {unchanged})
+        BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END;
+        """;
+    }
+
+    /// <summary>
+    /// Version 2 (Phase 5): fester Bezug einer Korrektur auf ihre Ursprungsrechnung und Kennzeichen „Storno“.
+    /// Nur Spalten ergänzen – kein Neuaufbau der Tabelle (Fremdschlüssel/Sperr-Trigger würden Daten gefährden).
+    /// Der Sperr-Trigger wird mit den neuen Spalten neu angelegt.
+    /// </summary>
+    public static string MigrateV2() => $"""
+        ALTER TABLE invoices ADD COLUMN corrected_invoice_id INTEGER REFERENCES invoices(id);
+        ALTER TABLE invoices ADD COLUMN is_cancellation INTEGER NOT NULL DEFAULT 0 CHECK (is_cancellation IN (0, 1));
+        CREATE INDEX ix_invoices_corrected ON invoices(corrected_invoice_id) WHERE corrected_invoice_id IS NOT NULL;
+        DROP TRIGGER trg_invoices_locked;
+        {LockTrigger([.. LockedInvoiceColumns, .. LockedInvoiceColumnsV2])}
+        """;
+
     public static string CreateV1()
     {
-        var unchanged = string.Join(" AND ", LockedInvoiceColumns.Select(c => $"NEW.{c} IS OLD.{c}"));
         return $"""
         CREATE TABLE senders (
             id                  INTEGER PRIMARY KEY,
@@ -97,10 +123,7 @@ internal static class Schema
         WHEN OLD.status <> 'Draft'
         BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END;
 
-        CREATE TRIGGER trg_invoices_locked BEFORE UPDATE ON invoices
-        WHEN OLD.status <> 'Draft'
-         AND NOT (OLD.status = 'Finalized' AND NEW.status = 'Sent' AND NEW.sent_at IS NOT NULL AND {unchanged})
-        BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END;
+        {LockTrigger(LockedInvoiceColumns)}
 
         CREATE TRIGGER trg_lines_insert_locked BEFORE INSERT ON invoice_lines
         WHEN (SELECT status FROM invoices WHERE id = NEW.invoice_id) <> 'Draft'

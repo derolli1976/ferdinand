@@ -46,6 +46,8 @@ public sealed class InvoiceWorkflow
         var issues = InvoiceValidator.Validate(invoice, sender).ToList();
         if (!string.IsNullOrWhiteSpace(invoice.Number) && _invoices.NumberExists(invoice.SenderId, invoice.Number))
             issues.Add(new("Number", $"Die Rechnungsnummer „{invoice.Number.Trim()}“ ist für diese Absendefirma bereits vergeben."));
+        if (invoice.CorrectedInvoiceId is long originalId)
+            issues.AddRange(CorrectionRules.Validate(invoice, _invoices.Get(originalId), _invoices.FinalCorrectionsOf(originalId)));
         return issues;
     }
 

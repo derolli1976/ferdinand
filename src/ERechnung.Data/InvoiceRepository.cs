@@ -9,7 +9,8 @@ namespace ERechnung.Data;
 /// <summary>Kurzinfo für die Rechnungsliste.</summary>
 public sealed record InvoiceSummary(
     long Id, InvoiceStatus Status, InvoiceKind Kind, long SenderId, string? Number,
-    string RecipientName, DateOnly InvoiceDate, decimal GrossTotal, DateTimeOffset? SentAt);
+    string RecipientName, DateOnly InvoiceDate, decimal GrossTotal, DateTimeOffset? SentAt,
+    bool IsCancellation = false, string? CorrectedInvoiceNumber = null, CorrectionState CorrectionState = CorrectionState.None);
 
 /// <summary>Zuletzt verwendete Position (Vorschlagsliste, kein Artikelstamm).</summary>
 public sealed record LineSuggestion(string Name, string? Description, string UnitKey, decimal GrossUnitPrice,
@@ -62,10 +63,12 @@ public sealed class InvoiceRepository(Database db)
         });
     }
 
-    /// <summary>Neuer Entwurf als Kopie (ohne Nummer, mit neuem Rechnungsdatum).</summary>
+    /// <summary>Neuer Entwurf als Kopie (ohne Nummer, mit neuem Rechnungsdatum). Korrekturen werden nicht dupliziert.</summary>
     public long Duplicate(long id, DateOnly invoiceDate)
     {
         var src = Get(id) ?? throw new KeyNotFoundException($"Rechnung {id} nicht gefunden.");
+        if (src.Kind == InvoiceKind.Correction)
+            throw new InvalidOperationException("Korrekturen und Stornos können nicht dupliziert werden.");
         return CreateDraft(src with
         {
             Id = 0, Number = null, InvoiceDate = invoiceDate, SenderSnapshot = null,
@@ -73,19 +76,62 @@ public sealed class InvoiceRepository(Database db)
         });
     }
 
-    /// <summary>Neuer Entwurf einer Rechnungskorrektur/Stornorechnung mit Bezug auf eine finalisierte Rechnung.</summary>
-    public long CreateCorrection(long originalId, DateOnly invoiceDate)
+    /// <summary>
+    /// Neuer Entwurf einer Teilkorrektur bzw. eines Stornos (<paramref name="cancellation"/>) mit festem Bezug auf eine
+    /// finalisierte Rechnung. Positionen werden übernommen; Zahlungsbedingungen werden durch den Erstattungshinweis ersetzt.
+    /// </summary>
+    public long CreateCorrection(long originalId, DateOnly invoiceDate, bool cancellation = false)
     {
         var src = Get(originalId) ?? throw new KeyNotFoundException($"Rechnung {originalId} nicht gefunden.");
         if (src.Status == InvoiceStatus.Draft)
             throw new InvalidOperationException("Ein Entwurf kann nicht korrigiert werden – bitte direkt bearbeiten.");
+        if (src.Kind == InvoiceKind.Correction)
+            throw new InvalidOperationException("Eine Korrektur bzw. ein Storno kann nicht erneut korrigiert werden.");
+        var state = CorrectionStateOf(originalId);
+        if (state is CorrectionState.Cancelled or CorrectionState.FullyCorrected)
+            throw new InvalidOperationException($"Rechnung {src.Number} ist bereits vollständig storniert bzw. korrigiert.");
+        if (cancellation && state != CorrectionState.None)
+            throw new InvalidOperationException($"Rechnung {src.Number} wurde bereits teilweise korrigiert – ein Storno ist nicht mehr möglich. " +
+                                                "Bitte den Restbetrag per Rechnungskorrektur ausgleichen.");
         return CreateDraft(src with
         {
             Id = 0, Kind = InvoiceKind.Correction, Number = null, InvoiceDate = invoiceDate,
+            CorrectedInvoiceId = originalId, IsCancellation = cancellation,
             CorrectedInvoiceNumber = src.Number, CorrectedInvoiceDate = src.InvoiceDate,
-            PaymentTerms = null, DueDate = null, // gelten nicht für die Korrektur
+            PaymentTerms = CorrectionTexts.RefundNote, DueDate = null, // Zahlungsziel gilt nicht für die Korrektur
+            FreeText = null, // z. B. „Vielen Dank für Ihren Auftrag“ passt nicht zu einer Korrektur
             SenderSnapshot = null, FinalizedAt = null, SentAt = null, PdfPath = null, PdfSha256 = null,
         });
+    }
+
+    /// <summary>Leerer Entwurf einer Korrektur zu einer Rechnung aus dem Altsystem (Nummer/Datum frei, ohne Betragsprüfung).</summary>
+    public long CreateExternalCorrection(long senderId, DateOnly invoiceDate) => CreateDraft(new Invoice
+    {
+        Kind = InvoiceKind.Correction, SenderId = senderId, InvoiceDate = invoiceDate, ServiceDate = invoiceDate,
+        PaymentTerms = CorrectionTexts.RefundNote,
+    });
+
+    /// <summary>Finalisierte/versendete Korrekturen und Stornos einer Rechnung (Entwürfe zählen nicht).</summary>
+    public IReadOnlyList<Invoice> FinalCorrectionsOf(long originalId)
+    {
+        using var c = db.Open();
+        var ids = c.Query<long>("SELECT id FROM invoices WHERE corrected_invoice_id = @originalId AND status <> 'Draft' ORDER BY id;",
+            new { originalId });
+        return ids.Select(id => Get(id)!).ToList();
+    }
+
+    /// <summary>Korrekturstand einer Rechnung.</summary>
+    public CorrectionState CorrectionStateOf(long originalId)
+    {
+        using var c = db.Open();
+        var row = c.QuerySingle<(long Count, long Cancelled, string? Total)>("""
+            SELECT COUNT(*), COALESCE(MAX(x.is_cancellation), 0), (SELECT gross_total FROM invoices WHERE id = @originalId)
+            FROM invoices x WHERE x.corrected_invoice_id = @originalId AND x.status <> 'Draft';
+            """, new { originalId });
+        if (row.Count == 0) return CorrectionState.None;
+        if (row.Cancelled == 1) return CorrectionState.Cancelled;
+        var corrected = FinalCorrectionsOf(originalId).Sum(i => InvoiceCalculator.Calculate(i.Lines).GrossTotal);
+        return corrected >= DbText.Dec(row.Total ?? "0") ? CorrectionState.FullyCorrected : CorrectionState.Partial;
     }
 
     // ------------------------------------------------------------------ Statuswechsel
@@ -141,8 +187,12 @@ public sealed class InvoiceRepository(Database db)
     {
         using var c = db.Open();
         var pattern = string.IsNullOrWhiteSpace(search) ? null : "%" + search.Trim() + "%";
-        return c.Query<InvoiceRow>("""
-                SELECT * FROM invoices
+        return c.Query<SummaryRow>("""
+                SELECT i.*,
+                       (SELECT COUNT(*) FROM invoices x WHERE x.corrected_invoice_id = i.id AND x.status <> 'Draft') AS correction_count,
+                       (SELECT COALESCE(MAX(x.is_cancellation), 0) FROM invoices x WHERE x.corrected_invoice_id = i.id AND x.status <> 'Draft') AS cancelled,
+                       (SELECT group_concat(x.gross_total, ';') FROM invoices x WHERE x.corrected_invoice_id = i.id AND x.status <> 'Draft') AS corrected_totals
+                FROM invoices i
                 WHERE (@status IS NULL OR status = @status)
                   AND (@senderId IS NULL OR sender_id = @senderId)
                   AND (@pattern IS NULL OR number LIKE @pattern OR json_extract(recipient, '$.Address.Name') LIKE @pattern)
@@ -151,7 +201,7 @@ public sealed class InvoiceRepository(Database db)
                 """, new { status = status?.ToString(), senderId, pattern, limit })
             .Select(r => new InvoiceSummary(r.Id, Enum.Parse<InvoiceStatus>(r.Status), Enum.Parse<InvoiceKind>(r.Kind), r.SenderId,
                 r.Number, DbText.FromJson<Recipient>(r.Recipient)!.Address.Name, DbText.Date(r.InvoiceDate)!.Value,
-                DbText.Dec(r.GrossTotal), DbText.Time(r.SentAt)))
+                DbText.Dec(r.GrossTotal), DbText.Time(r.SentAt), r.IsCancellation != 0, r.CorrectedInvoiceNumber, StateOf(r)))
             .ToList();
     }
 
@@ -208,7 +258,7 @@ public sealed class InvoiceRepository(Database db)
         "kind", "sender_id", "recipient_id", "recipient", "delivery_address", "number", "invoice_date",
         "service_date", "service_period_start", "service_period_end", "order_number", "buyer_reference",
         "contact_person", "corrected_invoice_number", "corrected_invoice_date", "payment_terms", "due_date",
-        "free_text", "gross_total",
+        "free_text", "gross_total", "corrected_invoice_id", "is_cancellation",
     ];
 
     private static string Param(string column) => "@" + string.Concat(column.Split('_').Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
@@ -278,6 +328,8 @@ public sealed class InvoiceRepository(Database db)
         ContactPerson = DbText.NullIfBlank(i.ContactPerson),
         CorrectedInvoiceNumber = DbText.NullIfBlank(i.CorrectedInvoiceNumber),
         CorrectedInvoiceDate = DbText.Date(i.CorrectedInvoiceDate),
+        CorrectedInvoiceId = i.Kind == InvoiceKind.Correction ? i.CorrectedInvoiceId : null,
+        IsCancellation = i.Kind == InvoiceKind.Correction && i.IsCancellation ? 1 : 0,
         PaymentTerms = DbText.NullIfBlank(i.PaymentTerms),
         DueDate = DbText.Date(i.DueDate),
         FreeText = DbText.NullIfBlank(i.FreeText),
@@ -305,6 +357,8 @@ public sealed class InvoiceRepository(Database db)
         ContactPerson = r.ContactPerson,
         CorrectedInvoiceNumber = r.CorrectedInvoiceNumber,
         CorrectedInvoiceDate = DbText.Date(r.CorrectedInvoiceDate),
+        CorrectedInvoiceId = r.CorrectedInvoiceId,
+        IsCancellation = r.IsCancellation != 0,
         PaymentTerms = r.PaymentTerms,
         DueDate = DbText.Date(r.DueDate),
         FreeText = r.FreeText,
@@ -328,7 +382,7 @@ public sealed class InvoiceRepository(Database db)
         ExemptionReason = r.ExemptionReason,
     };
 
-    private sealed class InvoiceRow
+    private class InvoiceRow
     {
         public long Id { get; set; }
         public string Status { get; set; } = "";
@@ -348,6 +402,8 @@ public sealed class InvoiceRepository(Database db)
         public string? ContactPerson { get; set; }
         public string? CorrectedInvoiceNumber { get; set; }
         public string? CorrectedInvoiceDate { get; set; }
+        public long? CorrectedInvoiceId { get; set; }
+        public long IsCancellation { get; set; }
         public string? PaymentTerms { get; set; }
         public string? DueDate { get; set; }
         public string? FreeText { get; set; }
@@ -357,6 +413,21 @@ public sealed class InvoiceRepository(Database db)
         public string? SentAt { get; set; }
         public string? PdfPath { get; set; }
         public string? PdfSha256 { get; set; }
+    }
+
+    private static CorrectionState StateOf(SummaryRow r)
+    {
+        if (r.CorrectionCount == 0) return CorrectionState.None;
+        if (r.Cancelled != 0) return CorrectionState.Cancelled;
+        var corrected = (r.CorrectedTotals ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries).Sum(t => DbText.Dec(t));
+        return corrected >= DbText.Dec(r.GrossTotal) ? CorrectionState.FullyCorrected : CorrectionState.Partial;
+    }
+
+    private sealed class SummaryRow : InvoiceRow
+    {
+        public long CorrectionCount { get; set; }
+        public long Cancelled { get; set; }
+        public string? CorrectedTotals { get; set; }
     }
 
     private sealed class LineRow

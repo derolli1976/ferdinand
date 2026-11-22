@@ -278,7 +278,7 @@ public sealed class InvoiceRepositoryTests : IDisposable
         Assert.Equal(new DateOnly(2026, 12, 1), corr.InvoiceDate);
         Assert.Equal(_invoices.Get(original)!.Lines, corr.Lines);
         Assert.Null(corr.SenderSnapshot);
-        Assert.Null(corr.PaymentTerms); // Zahlungsbedingungen der Ursprungsrechnung gelten nicht
+        Assert.Equal(CorrectionTexts.RefundNote, corr.PaymentTerms); // statt der Zahlungsbedingungen der Ursprungsrechnung
         Assert.Null(corr.DueDate);
     }
 

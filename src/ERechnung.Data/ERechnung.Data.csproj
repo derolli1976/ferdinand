@@ -15,4 +15,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ERechnung.Data.Tests" />
+  </ItemGroup>
+
 </Project>

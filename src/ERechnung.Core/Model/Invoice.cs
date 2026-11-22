@@ -52,6 +52,14 @@ public sealed record Invoice
     /// <summary>Ansprechpartner beim Kunden (BT-56).</summary>
     public string? ContactPerson { get; init; }
 
+    /// <summary>
+    /// Bei Korrektur: Verweis auf die Ursprungsrechnung in diesem Programm. <c>null</c> bei einer Korrektur zu einer
+    /// Rechnung aus dem Altsystem (dann nur Nummer/Datum, ohne Betragsprüfung).
+    /// </summary>
+    public long? CorrectedInvoiceId { get; init; }
+    /// <summary>Bei Korrektur: vollständiger Storno (alle Positionen unverändert) statt Teilkorrektur.</summary>
+    public bool IsCancellation { get; init; }
+
     /// <summary>Bei Korrektur: Nummer der Ursprungsrechnung (BT-25).</summary>
     public string? CorrectedInvoiceNumber { get; init; }
     /// <summary>Bei Korrektur: Datum der Ursprungsrechnung (BT-26).</summary>

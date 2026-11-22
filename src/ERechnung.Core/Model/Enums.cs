@@ -22,8 +22,23 @@ public enum InvoiceKind
 {
     /// <summary>Rechnung (Typ 380).</summary>
     Invoice,
-    /// <summary>Rechnungskorrektur/Storno einer eigenen Rechnung (Typ 381, positive Beträge, Bezug auf Ursprungsrechnung).</summary>
+    /// <summary>
+    /// Rechnungskorrektur oder Storno einer eigenen Rechnung (Typ 381, positive Beträge, Bezug auf Ursprungsrechnung).
+    /// Storno vs. Teilkorrektur: <see cref="Invoice.IsCancellation"/>.
+    /// </summary>
     Correction,
+}
+
+/// <summary>Stand der Korrekturen einer Rechnung (nur finalisierte Korrekturen zählen).</summary>
+public enum CorrectionState
+{
+    None,
+    /// <summary>Teilweise korrigiert.</summary>
+    Partial,
+    /// <summary>Durch Teilkorrekturen vollständig korrigiert.</summary>
+    FullyCorrected,
+    /// <summary>Storniert.</summary>
+    Cancelled,
 }
 
 public enum InvoiceStatus

@@ -50,6 +50,8 @@ public sealed class Database
         using var tx = connection.BeginTransaction();
         if (version < 1)
             connection.Execute(Schema.CreateV1(), transaction: tx);
+        if (version < 2)
+            connection.Execute(Schema.MigrateV2(), transaction: tx);
         connection.Execute($"PRAGMA user_version = {Schema.Version};", transaction: tx);
         tx.Commit();
     }

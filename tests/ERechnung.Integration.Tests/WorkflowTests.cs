@@ -260,6 +260,70 @@ public sealed class WorkflowTests : IDisposable
         Assert.Contains(result.Notes, n => n.Contains("Stammdaten") && n.Contains("kaputt"));
     }
 
+    private long FinalizedOriginal()
+    {
+        var id = Draft("RE-ORIG");
+        Assert.True(_workflow.Finalize(id).Success);
+        return id;
+    }
+
+    private FinalizeResult FinalizeAs(long draftId, string number)
+    {
+        _invoices.UpdateDraft(_invoices.Get(draftId)! with { Number = number });
+        return _workflow.Finalize(draftId);
+    }
+
+    [Fact]
+    public void Storno_FinalizesValid_AndBlocksSecondStorno()
+    {
+        var original = FinalizedOriginal();
+        var first = _invoices.CreateCorrection(original, new DateOnly(2026, 11, 23), cancellation: true);
+        var second = _invoices.CreateCorrection(original, new DateOnly(2026, 11, 23), cancellation: true); // zweiter Entwurf
+
+        var result = FinalizeAs(first, "ST-1");
+        Assert.True(result.Success, string.Join("; ", result.Issues.Select(i => i.Message)));
+        Assert.True(Mustang.Validate(result.PdfPath!).Passed);
+        Assert.Equal(CorrectionState.Cancelled, _invoices.CorrectionStateOf(original));
+
+        var again = FinalizeAs(second, "ST-2");
+        Assert.False(again.Success);
+        Assert.Contains(again.Issues, i => i.Message.Contains("bereits storniert"));
+    }
+
+    [Fact]
+    public void Storno_WithManipulatedLines_IsBlocked()
+    {
+        var original = FinalizedOriginal();
+        var storno = _invoices.CreateCorrection(original, new DateOnly(2026, 11, 23), cancellation: true);
+        var inv = _invoices.Get(storno)!;
+        _invoices.UpdateDraft(inv with { Lines = [inv.Lines[0] with { Quantity = 1 }] });
+
+        Assert.Contains(FinalizeAs(storno, "ST-1").Issues, i => i.Message.Contains("unverändert"));
+    }
+
+    [Fact]
+    public void PartialCorrection_LimitedToRemainingAmount()
+    {
+        var original = FinalizedOriginal();
+        var lines = _invoices.Get(original)!.Lines;
+
+        var first = _invoices.CreateCorrection(original, new DateOnly(2026, 11, 23));
+        _invoices.UpdateDraft(_invoices.Get(first)! with { Lines = [lines[0] with { Quantity = lines[0].Quantity - 1 }] });
+        Assert.True(FinalizeAs(first, "KO-1").Success);
+
+        // Zweite Korrektur über die ganze erste Position übersteigt den Rest
+        var second = _invoices.CreateCorrection(original, new DateOnly(2026, 11, 23));
+        _invoices.UpdateDraft(_invoices.Get(second)! with { Lines = [lines[0]] });
+        var result = FinalizeAs(second, "KO-2");
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, i => i.Message.Contains("übersteigt den noch nicht korrigierten Betrag"));
+
+        // Der Rest (genau 1 Einheit) ist erlaubt
+        _invoices.UpdateDraft(_invoices.Get(second)! with { Lines = [lines[0] with { Quantity = 1 }] });
+        Assert.True(_workflow.Finalize(second).Success);
+        Assert.Equal(CorrectionState.Partial, _invoices.CorrectionStateOf(original)); // weitere Positionen offen
+    }
+
     [Fact]
     public void SafeName_ReplacesInvalidCharacters() =>
         Assert.Equal("RE_2026_01", InvoiceWorkflow.SafeName("RE/2026:01"));
