@@ -67,10 +67,26 @@ function Resize($el, $w, $h) {
 }
 function CloseWin($el) { $el.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Start-Sleep -Milliseconds 800 }
 function SelectRow($main, $cellText) {
-    $cell = Find $main $cellText
-    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
-    $row = $cell
-    while ($row -and $row.Current.ControlType -ne $CT::DataItem) { $row = $walker.GetParent($row) }
+    # Nach modalen Fenstern liefert die UI-Automation der WPF-DataGrid die Zellen manchmal nicht mehr – dann die
+    # Zeile über den Namen des DataItems suchen (Text der Zeile, enthält „Number = …“ und „Amount = …“).
+    $row = $null
+    $c = Cond $A::NameProperty $cellText
+    $cell = $main.FindFirst($T::Descendants, $c)
+    if ($cell) {
+        $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+        $row = $cell
+        while ($row -and $row.Current.ControlType -ne $CT::DataItem) { $row = $walker.GetParent($row) }
+    }
+    if (-not $row) {
+        $pattern = '[ ,{](Number|Amount) = ' + [regex]::Escape($cellText) + '[,}]'
+        $until = (Get-Date).AddSeconds(15)
+        do {
+            $row = $main.FindAll($T::Descendants, (Cond $A::ControlTypeProperty $CT::DataItem)) |
+                Where-Object { $_.Current.Name -match $pattern } | Select-Object -First 1
+            if (-not $row) { Start-Sleep -Milliseconds 300 }
+        } while (-not $row -and (Get-Date) -lt $until)
+        if (-not $row) { throw "Zeile nicht gefunden: $cellText" }
+    }
     $row.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Start-Sleep -Milliseconds 400
 }
@@ -101,7 +117,12 @@ Write-Host "Demodaten …"
 $settingsFile = Join-Path $app 'erechnung.settings.json'
 if (Test-Path $settingsFile) { Remove-Item $settingsFile }
 $userSettings = Join-Path $env:APPDATA 'ERechnung\settings.json'
-if (Test-Path $userSettings) { throw "Benutzereinstellungen vorhanden ($userSettings) – der Startdialog würde nicht erscheinen." }
+# Vorhandene Benutzereinstellungen (echte Speicherorte!) beiseitelegen, damit der Startdialog erscheint;
+# sie werden am Ende – auch bei einem Fehler – wiederhergestellt.
+$userBackup = "$userSettings.screenshots-backup"
+if (Test-Path $userBackup) { throw "Sicherung $userBackup existiert schon – bitte zuerst prüfen und ggf. als settings.json zurückbenennen." }
+if (Test-Path $userSettings) { Move-Item $userSettings $userBackup; Write-Host "Benutzereinstellungen vorübergehend verschoben: $userBackup" }
+try {
 
 # ---------------------------------------------------------------- Einrichtung: Startdialog
 Write-Host "Bildschirmfotos:"
@@ -187,6 +208,12 @@ Start-Sleep -Seconds 5
 Shot $editor 'b08-altrechnung.png'
 CloseWin $editor
 StopApp
+}
+finally {
+    StopApp
+    if (Test-Path $userSettings) { Remove-Item $userSettings }   # vom Startdialog-Lauf angelegt
+    if (Test-Path $userBackup) { Move-Item $userBackup $userSettings; Write-Host "Benutzereinstellungen wiederhergestellt: $userSettings" }
+}
 
 # ---------------------------------------------------------------- Beispiel-PDFs als Bild
 $ablage = Join-Path $data 'Ablage'

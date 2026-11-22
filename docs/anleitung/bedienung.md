@@ -1,13 +1,14 @@
-# E-Rechnung – Bedienungsanleitung
+# Ferdinand – Bedienungsanleitung
 
-Mit E-Rechnung schreiben Sie Rechnungen der Firmengruppe als **E-Rechnung im ZUGFeRD-Format** (Profil EN 16931).
+Mit **Ferdinand** schreiben Sie Rechnungen der Firmengruppe als **E-Rechnung im ZUGFeRD-Format** (Profil EN 16931).
 Jede Rechnung ist eine normale PDF-Datei, die Ihre Kunden wie gewohnt lesen und drucken können. In die PDF sind
 zusätzlich die Rechnungsdaten in maschinenlesbarer Form (XML) eingebettet. Damit erfüllt die Rechnung die Pflicht
 zur E-Rechnung im Geschäftsverkehr. Das Programm rechnet, prüft die Pflichtangaben und legt jede fertige Rechnung
 unveränderlich ab.
 
 Diese Anleitung richtet sich an alle, die Rechnungen schreiben. Wie das Programm eingerichtet wird (Speicherorte,
-Absendefirmen, Briefbogen, Layout), steht in der Anleitung **„E-Rechnung – Einrichtung“**.
+Absendefirmen, Briefbogen, Layout), steht in der Anleitung **„Ferdinand – Einrichtung“**. Beide Anleitungen öffnen
+Sie auch im Programm über das Menü **Hilfe**.
 
 Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
 
@@ -22,72 +23,92 @@ Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
 | Erfassen | **Entwurf** | Sie erfassen die Rechnung und speichern sie. Ein Entwurf lässt sich beliebig ändern und auch löschen. |
 | Finalisieren | **Finalisiert** | Das Programm erzeugt die E-Rechnung (PDF mit eingebettetem XML) und legt sie schreibgeschützt ab. Danach ist die Rechnung unveränderlich. |
 | Versenden | **Versendet** | Sie schicken die PDF selbst an den Kunden, z. B. per E-Mail, und markieren die Rechnung als versendet. |
-| Korrigieren | z. B. **Finalisiert · storniert** | Fehler in einer finalisierten Rechnung werden nur per Storno oder Rechnungskorrektur behoben. Die Originalrechnung bleibt unverändert. |
+| Korrigieren | z. B. **Finalisiert** + **storniert** | Fehler in einer finalisierten Rechnung werden nur per Storno oder Rechnungskorrektur behoben. Die Originalrechnung bleibt unverändert. |
 
 ### Programmstart
 
-Starten Sie **E-Rechnung** über das Startmenü. Während das Programm die Daten öffnet, zeigt es kurz ein Startbild
-mit der **Versionsnummer**; sie steht auch in der Titelleiste (z. B. „E-Rechnung 0.1.0“). Geben Sie sie bei
-Rückfragen bitte mit an. Beim ersten Start fragt das Programm einmalig nach den Speicherorten; das erledigt in der
-Regel die Einrichtung.
+Starten Sie **Ferdinand** über das Startmenü. Während das Programm die Daten öffnet, zeigt es kurz ein Startbild
+mit der **Versionsnummer**; sie steht auch in der Titelleiste (z. B. „Ferdinand 0.1.0“) und unter
+**Hilfe → Über Ferdinand…**. Geben Sie sie bei Rückfragen bitte mit an. Beim ersten Start fragt das Programm
+einmalig nach den Speicherorten; das erledigt in der Regel die Einrichtung.
 
 > **Es arbeitet immer nur eine Person gleichzeitig.** Ist das Programm schon bei jemand anderem geöffnet, erscheint
 > „Der Datenbestand wird gerade von … verwendet“. Bitten Sie die Kollegin oder den Kollegen, das Programm zu
 > schließen, und wählen Sie dann „Ja“ (erneut versuchen). Auf dem Terminal Server reicht es nicht, die Sitzung nur
 > zu trennen – das Programm muss beendet bzw. die Sitzung abgemeldet werden.
 
-## Die Rechnungsliste
+## Das Hauptfenster
 
-Nach dem Start sehen Sie die Liste aller Rechnungen, die neuesten oben.
+Nach dem Start sehen Sie oben das **Menü**, darunter die **Werkzeugleiste** mit den häufigsten Aktionen, die
+**Filter** und die **Liste aller Rechnungen**, die neuesten oben. Ganz unten steht die **Statusleiste**.
 
 ![Rechnungsliste](bilder/b01-rechnungsliste.png)
-*Abb. 1: Rechnungsliste mit Entwürfen, finalisierten und versendeten Rechnungen, einem Storno und einer Korrektur*{.bild}
+*Abb. 1: Hauptfenster mit Entwürfen, finalisierten und versendeten Rechnungen, einem Storno und einer Korrektur*{.bild}
 
-### Spalten
+### Die Liste
 
 - **Art**: Rechnung, Storno oder Korrektur. Bei Stornos und Korrekturen steht dahinter die Ursprungsrechnung
   („Storno zu RE-2026-0104“).
 - **Betrag**: Rechnungsbetrag brutto.
-- **Status**: Entwurf, Finalisiert oder Versendet. Ist eine Rechnung storniert oder korrigiert worden, steht das
-  dahinter: „storniert“, „teilweise korrigiert“ oder „vollständig korrigiert“.
+- **Status** als farbiges Etikett: **Entwurf** (grau), **Finalisiert** (blau) oder **Versendet** (grün). Ist eine
+  Rechnung storniert oder korrigiert worden, steht daneben ein orangefarbenes Etikett: „storniert“, „teilweise
+  korrigiert“ oder „vollständig korrigiert“.
 - **Versendet am**: Datum, an dem Sie die Rechnung als versendet markiert haben.
+
+Ein Klick auf eine Spaltenüberschrift sortiert die Liste danach, ein zweiter Klick umgekehrt. **Doppelklick** oder
+**Eingabetaste** öffnet die markierte Rechnung. Mit der **rechten Maustaste** auf eine Zeile erscheinen alle
+Aktionen, die für diese Rechnung möglich sind.
+
+Die **Statusleiste** zeigt die Anzahl der angezeigten Rechnungen, die Summe der **offenen** Rechnungen (finalisiert,
+aber noch nicht versendet; Stornos und Korrekturen sind abgezogen), die Speicherorte und die Version.
 
 ### Filter und Suche
 
-Mit **Status** und **Firma** schränken Sie die Liste ein, z. B. auf alle noch nicht versendeten Rechnungen.
-Unter **Suche** finden Sie Rechnungen über die Rechnungsnummer oder den Namen des Empfängers.
+Mit **Status** und **Firma** schränken Sie die Liste ein, z. B. auf alle noch nicht versendeten Rechnungen. Im
+Suchfeld finden Sie Rechnungen über die Rechnungsnummer oder den Namen des Empfängers; das **×** leert die Suche.
+Mit **F5** laden Sie die Liste neu.
 
-### Schaltflächen
+### Werkzeugleiste und Menü
 
-| Schaltfläche | Wirkung |
-|---|---|
-| Neue Rechnung | Öffnet eine leere Rechnungsmaske. |
-| Öffnen | Entwurf bearbeiten bzw. bei finalisierten Rechnungen die PDF anzeigen. Doppelklick auf eine Zeile wirkt genauso. |
-| Duplizieren | Legt einen neuen Entwurf als Kopie an – ohne Rechnungsnummer und mit heutigem Datum. Ideal für wiederkehrende Rechnungen. |
-| Stornieren | Storniert eine finalisierte Rechnung vollständig (siehe Kapitel „Storno und Rechnungskorrektur“). |
-| Rechnungskorrektur | Erstattet einen Teil einer finalisierten Rechnung. |
-| Korrektur Altrechnung… | Korrektur zu einer Rechnung, die nicht mit diesem Programm geschrieben wurde. |
-| Als versendet markieren | Vermerkt, dass die Rechnung verschickt wurde (mit Datum). |
-| Entwurf löschen | Löscht einen Entwurf. Finalisierte Rechnungen lassen sich nicht löschen. |
-| PDF öffnen | Zeigt die abgelegte PDF einer finalisierten Rechnung. |
-| Unverändert? | Prüft, ob die abgelegte PDF noch genau der finalisierten Fassung entspricht. |
-| Ablage öffnen | Öffnet den Ordner mit allen abgelegten Rechnungen im Explorer. |
+Die Werkzeugleiste enthält **Neue Rechnung**, **Öffnen**, **Duplizieren**, **PDF öffnen**, **Als versendet
+markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen außerdem im Menü:
 
-Schaltflächen, die für die gewählte Zeile nicht passen, sind ausgegraut – z. B. „Stornieren“ bei einem Entwurf.
+| Menü | Eintrag | Wirkung |
+|---|---|---|
+| Datei | Neue Rechnung (Strg+N) | Öffnet eine leere Rechnungsmaske. |
+| | Ablage öffnen | Öffnet den Ordner mit allen abgelegten Rechnungen im Explorer. |
+| | Speicherorte… | Datenordner und Ablage ändern (siehe Anleitung „Einrichtung“). |
+| | Beenden | Schließt das Programm. |
+| Rechnung | Öffnen (Eingabe) | Entwurf bearbeiten bzw. bei finalisierten Rechnungen die PDF anzeigen. |
+| | Duplizieren | Legt einen neuen Entwurf als Kopie an – ohne Rechnungsnummer und mit heutigem Datum. Ideal für wiederkehrende Rechnungen. |
+| | Stornieren | Storniert eine finalisierte Rechnung vollständig (siehe Kapitel „Storno und Rechnungskorrektur“). |
+| | Rechnungskorrektur | Erstattet einen Teil einer finalisierten Rechnung. |
+| | Korrektur Altrechnung… | Korrektur zu einer Rechnung, die nicht mit diesem Programm geschrieben wurde. |
+| | Als versendet markieren | Vermerkt, dass die Rechnung verschickt wurde (mit Datum). |
+| | PDF öffnen | Zeigt die abgelegte PDF einer finalisierten Rechnung. |
+| | Unverändert prüfen | Prüft, ob die abgelegte PDF noch genau der finalisierten Fassung entspricht. |
+| | Entwurf löschen (Entf) | Löscht einen Entwurf. Finalisierte Rechnungen lassen sich nicht löschen. |
+| | Aktualisieren (F5) | Lädt die Liste neu. |
+| Stammdaten | Absendefirmen… / Empfänger… | Öffnet die Stammdaten in einem eigenen Fenster. |
+| Hilfe | Bedienungsanleitung (F1) / Einrichtung | Öffnet die Anleitungen als PDF. |
+| | Über Ferdinand… | Version, Speicherorte, Haftungsausschluss und verwendete Bibliotheken. |
+
+Aktionen, die für die markierte Rechnung nicht passen, sind ausgegraut – z. B. „Stornieren“ bei einem Entwurf.
 
 ## Empfänger verwalten
 
-Häufige Kunden legen Sie einmal im Reiter **Empfänger** an und übernehmen sie dann in jede Rechnung.
+Häufige Kunden legen Sie einmal unter **Stammdaten → Empfänger…** an und übernehmen sie dann in jede Rechnung.
 
 ![Empfänger](bilder/b02-empfaenger.png)
 *Abb. 2: Empfänger-Stamm*{.bild}
 
-- **Neuer Empfänger**, Felder ausfüllen, **Speichern**.
+- **Neuer Empfänger**, Felder ausfüllen, **Speichern** (unten rechts).
 - **Land** als zweistelliger Ländercode: DE, AT, CH, FR … (Großbritannien ist **GB**, nicht UK).
 - Die **USt-IdNr.** des Kunden ist Pflicht bei Reverse Charge und bei innergemeinschaftlichen Lieferungen. Sie
   beginnt immer mit dem Länderkürzel (z. B. ATU12345678); Leerzeichen entfernt das Programm beim Speichern.
-- Wechseln Sie zu einem anderen Empfänger oder ändern Sie die Suche, ohne gespeichert zu haben, fragt das Programm
-  nach: **Ja** speichert, **Nein** verwirft die Änderungen, **Abbrechen** bleibt beim bisherigen Empfänger.
+- Wechseln Sie zu einem anderen Empfänger, ändern Sie die Suche oder schließen Sie das Fenster, ohne gespeichert zu
+  haben, fragt das Programm nach: **Ja** speichert, **Nein** verwirft die Änderungen, **Abbrechen** bleibt beim
+  bisherigen Empfänger.
 - **Löschen** entfernt den Kunden nur aus dem Stamm. Bereits geschriebene Rechnungen behalten ihre Anschrift.
 
 Kunden lassen sich auch direkt in der Rechnungsmaske anlegen: Ist dort „Im Empfänger-Stamm speichern/aktualisieren“
@@ -249,13 +270,13 @@ Absendefirma braucht dafür eine USt-IdNr. – das ist in der Einrichtung hinter
 
 ## Nach dem Finalisieren
 
-- **Versenden**: Mit **PDF öffnen** die Rechnung anzeigen oder über **Ablage öffnen** die Datei im Explorer suchen und
+- **Versenden**: Mit **PDF öffnen** die Rechnung anzeigen oder über **Datei → Ablage öffnen** die Datei im Explorer suchen und
   per E-Mail verschicken. Es wird **nur die PDF** verschickt – die XML-Daten stecken darin.
 - **Als versendet markieren**: Danach steht in der Liste „Versendet“ mit Datum. So sehen Sie jederzeit, welche
   Rechnungen noch nicht verschickt sind (Filter „Finalisiert (nicht versendet)“).
 - **Duplizieren**: Für wiederkehrende Rechnungen die letzte Rechnung duplizieren, neue Nummer und Leistungsdatum
   eintragen, finalisieren.
-- **Unverändert?**: Prüft per digitalem Fingerabdruck (SHA-256), ob die abgelegte Datei noch genau die finalisierte
+- **Rechnung → Unverändert prüfen**: Prüft per digitalem Fingerabdruck (SHA-256), ob die abgelegte Datei noch genau die finalisierte
   ist. Meldet das Programm eine Abweichung, wurde die Datei verändert oder gelöscht – bitte die Einrichtung informieren.
 
 ## Storno und Rechnungskorrektur
@@ -324,7 +345,7 @@ In der Liste steht die Ursprungsrechnung als **teilweise korrigiert** bzw. **vol
 
 ### Korrektur zu einer Altrechnung
 
-Für Rechnungen aus dem bisherigen Programm gibt es keine Ursprungsrechnung im System. Mit **Korrektur Altrechnung…**
+Für Rechnungen aus dem bisherigen Programm gibt es keine Ursprungsrechnung im System. Mit **Rechnung → Korrektur Altrechnung…**
 öffnet sich eine leere Rechnungskorrektur. Tragen Sie **Zu Rechnung Nr.** und das Datum der Altrechnung, den
 Empfänger und die zu erstattenden Positionen von Hand ein. Eine Betragsprüfung findet hier nicht statt – bitte
 sorgfältig mit der Altrechnung abgleichen.

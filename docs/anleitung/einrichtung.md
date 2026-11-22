@@ -1,8 +1,8 @@
-# E-Rechnung – Einrichtung
+# Ferdinand – Einrichtung
 
-Diese Anleitung beschreibt, wie E-Rechnung eingerichtet wird: Installation, Speicherorte, Absendefirmen,
+Diese Anleitung beschreibt, wie **Ferdinand** eingerichtet wird: Installation, Speicherorte, Absendefirmen,
 Briefbogen und Layout. Sie richtet sich an die Person, die das Programm für die Firmengruppe betreut.
-Die tägliche Arbeit mit Rechnungen beschreibt die **„E-Rechnung – Bedienungsanleitung“**.
+Die tägliche Arbeit mit Rechnungen beschreibt die **„Ferdinand – Bedienungsanleitung“** (im Programm: **Hilfe → Bedienungsanleitung**).
 
 Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
 
@@ -15,26 +15,39 @@ Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
 | Betriebssystem | Windows 10 ab Version 1809 oder Windows Server ab 2019 (mit Desktopdarstellung), auch als Terminal Server |
 | .NET | nicht nötig – das Programm bringt seine Laufzeit mit |
 | Vorschau in der Rechnungsmaske | Microsoft Edge WebView2 Runtime – unter Windows 10/11 meist vorhanden, auf Windows Server ggf. nachinstallieren (kostenlos von Microsoft). Fehlt sie, bleibt „Vorschau extern öffnen“. |
-| Speicherplatz | Programmordner ca. 170 MB je Benutzer; Daten wenige MB pro Jahr |
-| Rechte | **keine Administratorrechte** – weder zum Installieren noch zum Ausführen; Schreibrechte auf Datenordner und Ablage |
+| Speicherplatz | Programmordner ca. 170 MB; Daten wenige MB pro Jahr |
+| Rechte | zum Installieren **nur für den eigenen Benutzer** keine Administratorrechte; für die Installation **für alle Benutzer** Administratorrechte. Zum Arbeiten: Schreibrechte auf Datenordner und Ablage |
 
-**Installation:** `E-Rechnung-Setup-<Version>.exe` starten (aus dem GitHub-Release; die Datei `.sha256` daneben
-enthält die Prüfsumme). Der Installer richtet das Programm **für den angemeldeten Benutzer** ein:
+**Installation:** `Ferdinand-Setup-<Version>.exe` starten (aus dem GitHub-Release; die Datei `.sha256` daneben
+enthält die Prüfsumme). Der Installer fragt zuerst, für wen installiert wird:
 
-- Programmordner `%LOCALAPPDATA%\Programs\E-Rechnung`,
-- Eintrag „E-Rechnung“ im Startmenü, auf Wunsch ein Desktop-Symbol,
-- Deinstallation unter *Einstellungen → Apps*.
+| Auswahl | Programmordner (änderbar) | Startmenü | Rechte |
+|---|---|---|---|
+| **Nur für mich** (Vorgabe) | `%LOCALAPPDATA%\Programs\Ferdinand` | nur dieser Benutzer | keine Administratorrechte |
+| **Für alle Benutzer** | `C:\Program Files\Ferdinand` | alle Benutzer | Administratorrechte (Windows fragt nach) |
 
-Auf dem Terminal Server installiert daher **jeder Benutzer** das Programm einmal selbst (oder ein Admin führt den
-Installer in jeder Benutzersitzung aus, still mit `E-Rechnung-Setup-<Version>.exe /VERYSILENT`). Der Installer ist
-nicht signiert; Windows SmartScreen kann beim ersten Start warnen („Weitere Informationen → Trotzdem ausführen“).
-Ist auf dem Server AppLocker oder eine Softwareeinschränkung aktiv, muss das Ausführen aus
-`%LOCALAPPDATA%\Programs\E-Rechnung` erlaubt sein.
+Auf der nächsten Seite lässt sich der Programmordner ändern. Danach legt der Installer den Eintrag „Ferdinand“ im
+Startmenü an, auf Wunsch ein Desktop-Symbol, und installiert die beiden Anleitungen als PDF (Menü **Hilfe**).
+Deinstalliert wird unter *Einstellungen → Apps*.
 
-Beim Start zeigt das Programm kurz ein Startbild mit der **Versionsnummer**; sie steht auch in der Titelleiste.
-Benutzerbezogene Hilfsdaten (Vorschau-Zwischenspeicher) legt das Programm unter `%LOCALAPPDATA%\ERechnung` an.
+**Auf dem Terminal Server** empfiehlt sich **„Für alle Benutzer“**: Ein Admin installiert einmal (im
+Installationsmodus des Servers, z. B. `change user /install`), alle Benutzer finden Ferdinand im Startmenü.
+Unbeaufsichtigt geht das mit `Ferdinand-Setup-<Version>.exe /ALLUSERS /VERYSILENT` (bzw. `/CURRENTUSER` für die
+Installation pro Benutzer; `/DIR="…"` für einen eigenen Ordner). Der Installer ist nicht signiert; Windows
+SmartScreen kann beim ersten Start warnen („Weitere Informationen → Trotzdem ausführen“). Ist AppLocker oder eine
+Softwareeinschränkung aktiv, muss das Ausführen aus dem gewählten Programmordner erlaubt sein.
 
-**Update:** Programm beenden und den Installer der neuen Version ausführen – er installiert über die alte Version.
+Beim Start zeigt das Programm kurz ein Startbild mit der **Versionsnummer**; sie steht auch in der Titelleiste und
+unter **Hilfe → Über Ferdinand…**. Benutzerbezogene Hilfsdaten (Vorschau-Zwischenspeicher) legt das Programm unter
+`%LOCALAPPDATA%\ERechnung` an.
+
+![Über Ferdinand](bilder/e04-ueber.png)
+*Abb. 1: Hilfe → Über Ferdinand – Version und aktuelle Speicherorte auf einen Blick*{.bild}
+
+**Update:** Programm beenden und den Installer der neuen Version ausführen – er installiert über die alte Version,
+im selben Modus und Ordner. Ein Update von **E-Rechnung 0.1.0** (dem früheren Namen) bleibt im bisherigen Ordner
+`%LOCALAPPDATA%\Programs\E-Rechnung`; die alte `ERechnung.exe` und die Verknüpfungen „E-Rechnung“ werden dabei durch
+„Ferdinand“ ersetzt.
 Datenbank, Ablage und Einstellungen bleiben unverändert. Die Datenbank wird beim ersten Start einer neuen Version bei
 Bedarf automatisch angepasst; vorher legt das Programm eine Kopie `erechnung.db.v<alte Version>.bak` im Datenordner
 an. Danach meldet eine **ältere** Programmversion „Die Datenbank stammt von einer neueren Programmversion“ – deshalb
@@ -44,7 +57,7 @@ bei einem Update **alle Benutzer** aktualisieren.
 
 ## Speicherorte festlegen
 
-E-Rechnung arbeitet mit zwei Speicherorten:
+Ferdinand arbeitet mit zwei Speicherorten:
 
 - **Datenordner**: enthält die Datenbank `erechnung.db` (Firmen, Empfänger, Rechnungen) und die Sperrdatei.
 - **Ablage**: hier liegen alle finalisierten Rechnungen als PDF, geordnet nach `Ablage\<Firma>\<Jahr>\<Nummer>.pdf`.
@@ -57,8 +70,12 @@ Empfohlen ist ein **Netzlaufwerk mit Datensicherung**, z. B. `\\server\buchhaltu
 Findet das Programm keine Einstellungen, fragt es beim Start nach den Speicherorten. Die Auswahl wird **für den
 angemeldeten Benutzer** gespeichert (`%APPDATA%\ERechnung\settings.json`).
 
+Später ändern Sie die Speicherorte unter **Datei → Speicherorte…**. Die Änderung gilt für den angemeldeten Benutzer
+und wird nach einem **Neustart** des Programms wirksam. Gibt es eine Vorgabe für alle Benutzer (siehe unten), hat
+diese Vorrang; das Programm weist dann darauf hin.
+
 ![Speicherorte](bilder/e01-speicherorte.png)
-*Abb. 1: Abfrage der Speicherorte beim ersten Start*{.bild}
+*Abb. 2: Abfrage der Speicherorte beim ersten Start*{.bild}
 
 ### Für alle Benutzer vorgeben (empfohlen auf dem Terminal Server)
 
@@ -78,7 +95,8 @@ Benutzer sollten die Datei lesen, aber nicht ändern dürfen (Standardrechte von
 
 Reihenfolge, in der das Programm sucht – die erste gültige Datei gilt:
 
-1. `erechnung.settings.json` im Programmordner (nur für diesen Benutzer, da pro Benutzer installiert),
+1. `erechnung.settings.json` im Programmordner (bei „Für alle Benutzer“ installiert: gilt für alle; bei „Nur für
+   mich“ nur für diesen Benutzer),
 2. `C:\ProgramData\ERechnung\erechnung.settings.json` (alle Benutzer des Rechners),
 3. `%APPDATA%\ERechnung\settings.json` (Auswahl beim ersten Start).
 
@@ -99,7 +117,7 @@ arbeiten. Dafür sorgt die Datei `erechnung.lock` im Datenordner; sie zeigt auch
 Sichern Sie **Datenordner und Ablage** gemeinsam, am besten täglich und mit mehreren Versionen (z. B.
 Schattenkopien auf dem Server). Die Ablage enthält die rechtlich maßgeblichen Rechnungen (Aufbewahrungsfrist
 beachten). Ablage und Datenordner dürfen später auf einen anderen Server umziehen – danach nur die Speicherorte
-anpassen; die Prüfung „Unverändert?“ funktioniert weiter.
+anpassen; die Prüfung **Rechnung → Unverändert prüfen** funktioniert weiter.
 
 > **Datenbank und Ablage immer zusammen zurücksichern.** Wird nur eine ältere Datenbank zurückgespielt, kennt sie
 > neuere Rechnungen in der Ablage nicht. Das Programm überschreibt solche Dateien nie, sondern meldet beim
@@ -108,7 +126,7 @@ anpassen; die Prüfung „Unverändert?“ funktioniert weiter.
 > gesperrte Restdatei in der Ablage. Prüfen Sie die Datei und entfernen Sie sie, bevor Sie erneut finalisieren.
 
 Die Datenbank arbeitet bewusst im Journal-Modus „DELETE“, der auf Netzlaufwerken sicher ist. Hat ein anderes
-Programm sie auf „WAL“ umgestellt, stellt E-Rechnung sie beim Start zurück und meldet das einmalig.
+Programm sie auf „WAL“ umgestellt, stellt Ferdinand sie beim Start zurück und meldet das einmalig.
 
 **Empfohlene Rechte auf dem Netzlaufwerk:** Benutzer dürfen im Datenordner lesen und schreiben, in der Ablage nur
 Dateien anlegen und lesen (nicht ändern oder löschen). Das Programm selbst schützt fertige Rechnungen nur gegen
@@ -116,10 +134,10 @@ versehentliche Änderungen – gegen Absicht schützen nur die Dateirechte und e
 
 ## Absendefirmen anlegen
 
-Jede Firma der Gruppe, die Rechnungen stellt, wird im Reiter **Absendefirmen** einmal angelegt.
+Jede Firma der Gruppe, die Rechnungen stellt, wird unter **Stammdaten → Absendefirmen…** einmal angelegt. Die Firmen werden in einem eigenen Fenster gepflegt; **Speichern** steht unten rechts.
 
 ![Absendefirmen](bilder/e02-absendefirmen.png)
-*Abb. 2: Absendefirma mit Steuer-, Bank- und Kontaktdaten*{.bild}
+*Abb. 3: Absendefirma mit Steuer-, Bank- und Kontaktdaten*{.bild}
 
 | Feld | Hinweis |
 |---|---|
@@ -139,7 +157,7 @@ Zeitpunkt des Finalisierens.
 Jede Absendefirma kann einen eigenen Briefbogen haben: eine **einseitige PDF im Format A4** (höchstens 5 MB) mit
 Logo, Kopf- und Fußzeile. Die Rechnung wird darauf gedruckt. Ohne Briefbogen entsteht die Rechnung auf weißem Papier.
 
-1. Im Reiter **Absendefirmen** die Firma wählen (eine neue Firma vorher speichern).
+1. Unter **Stammdaten → Absendefirmen…** die Firma wählen (eine neue Firma vorher speichern).
 2. **Briefbogen-PDF hochladen…** und die Datei auswählen.
 3. Das Programm prüft die Datei und meldet das Ergebnis.
 
@@ -171,10 +189,10 @@ Finalisierte Rechnungen bleiben unverändert.
 ## Layout einstellen
 
 Wo Anschrift, Rechnungsangaben und Rechnungsinhalt auf dem Briefbogen stehen, legen Sie je Absendefirma im
-**Layout-Editor** fest: Reiter **Absendefirmen** → Firma wählen → **Layout bearbeiten…**
+**Layout-Editor** fest: **Stammdaten → Absendefirmen…** → Firma wählen → **Layout bearbeiten…**
 
 ![Layout-Editor](bilder/e03-layout-editor.png)
-*Abb. 3: Layout-Editor – links die Werte in mm, rechts die Vorschau mit den verschiebbaren Rahmen*{.bild}
+*Abb. 4: Layout-Editor – links die Werte in mm, rechts die Vorschau mit den verschiebbaren Rahmen*{.bild}
 
 ### Blöcke
 
@@ -218,7 +236,7 @@ Das Layout wirkt auf alle neuen Rechnungen und Vorschauen der Firma. Finalisiert
 | `<Datenordner>\erechnung.lock` | Sperrdatei (nur eine Person gleichzeitig) |
 | `<Ablage>\<Firma>\<Jahr>\<Nummer>.pdf` | finalisierte Rechnungen, schreibgeschützt |
 | `<Datenordner>\erechnung.db.v<N>.bak` | Kopie der Datenbank vor einer Umstellung durch ein Update |
-| `%LOCALAPPDATA%\Programs\E-Rechnung` | Programmordner (pro Benutzer) |
+| `%LOCALAPPDATA%\Programs\Ferdinand` bzw. `C:\Program Files\Ferdinand` | Programmordner (nur für mich bzw. für alle Benutzer); darin `Hilfe\` mit den Anleitungen |
 | `C:\ProgramData\ERechnung\erechnung.settings.json` | Speicherorte für alle Benutzer des Rechners (optional) |
 | `%APPDATA%\ERechnung\settings.json` | Speicherorte des einzelnen Benutzers |
 | `%LOCALAPPDATA%\ERechnung` | Zwischenspeicher der Vorschau (alte Dateien werden beim Start gelöscht) |
@@ -226,7 +244,7 @@ Das Layout wirkt auf alle neuen Rechnungen und Vorschauen der Firma. Finalisiert
 - **Format**: ZUGFeRD 2.x, Profil EN 16931 (Comfort), PDF/A-3 mit eingebettetem XML. Eine reine XRechnung (XML ohne
   PDF, z. B. für öffentliche Auftraggeber) wird nicht erzeugt.
 - **Unveränderbarkeit (GoBD)**: Finalisierte Rechnungen sind in der Datenbank gesperrt und in der Ablage
-  schreibgeschützt; für jede Datei ist ein SHA-256-Fingerabdruck gespeichert („Unverändert?“ in der Rechnungsliste).
+  schreibgeschützt; für jede Datei ist ein SHA-256-Fingerabdruck gespeichert (**Rechnung → Unverändert prüfen**).
 - **Rechnungsnummern** werden von Hand vergeben und sind je Absendefirma eindeutig – auch für Stornos und Korrekturen.
   Erlaubt sind Buchstaben ohne Umlaute, Ziffern, Leerzeichen und `- _ . /`, höchstens 40 Zeichen.
 - **Version**: steht im Startbild und in der Titelleiste. Bei Rückfragen bitte immer mit angeben.

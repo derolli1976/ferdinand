@@ -717,7 +717,7 @@ Abfrage der Speicherorte im Installer, Action bei Tag `v*` und manuell.
 | Bestandteil | Inhalt |
 |---|---|
 | `.github/workflows/release.yml` | `windows-latest`: .NET 10, Java 17, Mustang per `get-mustang.ps1` (Prüfsumme), Build und alle Tests in Release, `dotnet publish` self-contained win-x64 mit Version aus dem Tag, Inno Setup (vorinstalliert oder per choco), Installer + `.sha256` als Artefakt; bei Tags zusätzlich GitHub-Release (`--generate-notes`, Vorabversion bei `-…`) |
-| `installer/ERechnung.iss` | Inno Setup 6, `PrivilegesRequired=lowest` → `%LOCALAPPDATA%\Programs\E-Rechnung`, Startmenü des Benutzers, optional Desktop-Symbol, Deutsch, x64, ab Windows 10 1809. Update entfernt alte `*.dll` und überschreibt; `erechnung.settings.json` und alle Daten bleiben |
+| `installer/Ferdinand.iss` (bis 0.1.0 `ERechnung.iss`) | Inno Setup 6, `PrivilegesRequired=lowest` → `%LOCALAPPDATA%\Programs\E-Rechnung`, Startmenü des Benutzers, optional Desktop-Symbol, Deutsch, x64, ab Windows 10 1809. Update entfernt alte `*.dll` und überschreibt; `erechnung.settings.json` und alle Daten bleiben |
 
 **Hinweise**
 
@@ -761,3 +761,18 @@ Entscheidungen (2026-11-22):
   Schaltflächen-Wand; **Stammdaten** (Absendefirmen, Empfänger) als eigene Fenster aus dem Menü, keine Reiter mehr.
 - **Einheitlicher heller Stil** für alle Fenster, eigenes Programmsymbol. Kein Fluent-Theme (experimentell), kein
   Dark Mode.
+
+### 19.1 Stand Release 0.2.0 (2026-11-22)
+
+- **Oberfläche**: Menü Datei/Rechnung/Stammdaten/Hilfe mit Tastenkürzeln, Werkzeugleiste, Kontextmenü, luftige
+  Liste mit Status-Etiketten und Sortierung, Statusleiste mit offener Summe; Stammdaten als eigene Fenster mit
+  Rückfrage beim Schließen; „Über Ferdinand“; „Datei → Speicherorte…“ (pro Benutzer, wirksam nach Neustart – damit
+  ist der offene Punkt aus Phase 3 erledigt); einheitlicher Stil (`Themes/Ferdinand.xaml`), Programmsymbol
+  `Assets/Ferdinand.ico`.
+- **Installer** `installer/Ferdinand.iss`: „Nur für mich“ / „Für alle Benutzer“, Zielordner wählbar, Hilfe-PDFs unter
+  `{app}\Hilfe`, Update von 0.1.0 im alten Ordner (alte EXE und Verknüpfungen werden entfernt).
+- **Release-Action** erzeugt die Anleitungen per DocBuild (Edge headless) und `Ferdinand-Setup-<Version>.exe`.
+- **Bildschirmfotos**: `screenshots.ps1` legt vorhandene Benutzereinstellungen während des Laufs beiseite und stellt
+  sie in jedem Fall wieder her; Zeilen der Liste werden notfalls über das DataItem gesucht (nach modalen Fenstern
+  liefert die UI-Automation der DataGrid-Zellen nicht immer).
+- Gesamt **448 Tests**, alle grün.
