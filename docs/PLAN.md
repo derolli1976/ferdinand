@@ -741,3 +741,23 @@ Abfrage der Speicherorte im Installer, Action bei Tag `v*` und manuell.
   Programmordner hat. Reihenfolge: Programmordner → ProgramData → `%APPDATA%`.
 - Anleitungen (Bedienung, Einrichtung) und Bildschirmfotos auf den Stand von Phase 5b und Installer gebracht.
 - Gesamt **430 Tests**, alle grün.
+
+---
+
+## 19. Name und Oberfläche („Ferdinand“, 2026-11-22)
+
+Entscheidungen (2026-11-22):
+
+- **Name „Ferdinand“** (Anspielung auf FeRD, Herausgeber von ZUGFeRD), Untertitel „E-Rechnungen für die
+  Firmengruppe“. Sichtbar: Fenstertitel, Startbild, Startmenü, Installer, `Ferdinand.exe`. Intern unverändert:
+  Namespaces `ERechnung.*`, `%APPDATA%\ERechnung`, `%ProgramData%\ERechnung`, `erechnung.db`,
+  `erechnung.settings.json`, `%LOCALAPPDATA%\ERechnung` (keine Datenmigration).
+- **Installer** mit Wahl „Nur für mich“ (Standard, ohne Admin, `%LOCALAPPDATA%\Programs\Ferdinand`) oder „Für alle
+  Benutzer“ (Admin, `C:\Program Files\Ferdinand`); Zielordner in beiden Fällen änderbar. Gleiche AppId wie 0.1.0
+  (Update über die alte Installation; alte `ERechnung.exe` und Verknüpfungen „E-Rechnung“ werden entfernt).
+- **Menü** Datei / Rechnung / Stammdaten / Hilfe; Hilfe öffnet die mitinstallierten PDF-Anleitungen
+  (`<Programmordner>\Hilfe\Ferdinand-*.pdf`, in der Release-Action erzeugt) und „Über“.
+- **Rechnungsliste** luftiger, Status als farbiges Etikett, schmale Werkzeugleiste + Kontextmenü statt
+  Schaltflächen-Wand; **Stammdaten** (Absendefirmen, Empfänger) als eigene Fenster aus dem Menü, keine Reiter mehr.
+- **Einheitlicher heller Stil** für alle Fenster, eigenes Programmsymbol. Kein Fluent-Theme (experimentell), kein
+  Dark Mode.
