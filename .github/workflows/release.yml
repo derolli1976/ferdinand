@@ -1,4 +1,4 @@
-# Baut E-Rechnung, führt alle Tests aus (inkl. Mustang-Validierung) und erzeugt den Installer.
+# Baut Ferdinand, führt alle Tests aus (inkl. Mustang-Validierung), erzeugt die PDF-Anleitungen und den Installer.
 #
 # - Tag „v1.2.3“ pushen: Installer als Artefakt und als Anhang eines GitHub-Release (Version 1.2.3).
 #   Tags mit Zusatz („v1.2.3-rc1“) werden als Vorabversion veröffentlicht.
@@ -65,11 +65,21 @@ jobs:
 
       - name: Testergebnisse sichern
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: testergebnisse
           path: artifacts/testresults
           retention-days: 14
+
+      - name: Anleitungen als PDF (Markdown → Edge headless)
+        run: |
+          dotnet run --project tools/DocBuild -c Release
+          if ($LASTEXITCODE -ne 0) { throw "DocBuild ist fehlgeschlagen ($LASTEXITCODE)." }
+          foreach ($pdf in 'Ferdinand-Bedienung.pdf', 'Ferdinand-Einrichtung.pdf') {
+            $path = Join-Path 'artifacts/anleitung' $pdf
+            if (-not (Test-Path $path) -or (Get-Item $path).Length -eq 0) { throw "Anleitung fehlt: $path" }
+            Write-Host "$pdf ($((Get-Item $path).Length) Bytes)"
+          }
 
       - name: Veröffentlichen (self-contained, win-x64)
         run: >
@@ -95,7 +105,8 @@ jobs:
             "/DAppVersion=${{ steps.version.outputs.version }}" `
             "/DNumericVersion=${{ steps.version.outputs.numeric }}" `
             "/DSourceDir=..\artifacts\app" `
-            installer\ERechnung.iss
+            "/DHelpDir=..\artifacts\anleitung" `
+            installer\Ferdinand.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC ist fehlgeschlagen ($LASTEXITCODE)." }
           Get-ChildItem artifacts/installer/*.exe | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -104,9 +115,9 @@ jobs:
           }
 
       - name: Installer als Artefakt
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
-          name: E-Rechnung-Setup-${{ steps.version.outputs.version }}
+          name: Ferdinand-Setup-${{ steps.version.outputs.version }}
           path: artifacts/installer/*
           if-no-files-found: error
 
@@ -115,6 +126,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $flags = @('--generate-notes', '--title', "E-Rechnung ${{ steps.version.outputs.version }}")
+          $flags = @('--generate-notes', '--title', "Ferdinand ${{ steps.version.outputs.version }}")
           if ('${{ steps.version.outputs.prerelease }}' -eq 'true') { $flags += '--prerelease' }
           gh release create $env:GITHUB_REF_NAME (Get-ChildItem artifacts/installer/*).FullName @flags

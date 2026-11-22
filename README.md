@@ -1,6 +1,8 @@
-# E-Rechnung
+# Ferdinand
 
-Windows-Desktop-Programm zum Schreiben einfacher Rechnungen als **E-Rechnung im ZUGFeRD-Format**
+**E-Rechnungen (ZUGFeRD) für die Firmengruppe**
+
+Ferdinand ist ein Windows-Desktop-Programm zum Schreiben einfacher Rechnungen als **E-Rechnung im ZUGFeRD-Format**
 (Profil EN 16931 / Comfort): eine PDF/A-3-Datei mit eingebetteten XML-Rechnungsdaten. Entwickelt für eine
 Firmengruppe mit mehreren Absendefirmen, einseitige Rechnungen mit höchstens drei Positionen und Bruttopreisen.
 
@@ -75,25 +77,50 @@ Auch bestandene Tests sind **keine Garantie** für die Korrektheit im Einzelfall
 ## Release und Installer
 
 Die GitHub Action [.github/workflows/release.yml](.github/workflows/release.yml) baut das Programm, führt alle Tests
-aus (inkl. Mustang) und erzeugt mit Inno Setup einen Installer (`E-Rechnung-Setup-<Version>.exe` mit
-SHA-256-Datei).
+aus (inkl. Mustang), erzeugt die Anleitungen als PDF (`tools/DocBuild`) und daraus mit Inno Setup den Installer
+`Ferdinand-Setup-<Version>.exe` mit SHA-256-Datei (`Ferdinand-Setup-<Version>.exe.sha256`).
 
 - **Release:** Tag pushen, z. B. `git tag v1.0.0 && git push github v1.0.0`. Der Installer steht danach als Artefakt
-  des Laufs und als Anhang des GitHub-Release bereit. Tags mit Zusatz (`v1.0.0-rc1`) werden Vorabversionen.
+  des Laufs und als Anhang des GitHub-Release „Ferdinand 1.0.0“ bereit. Tags mit Zusatz (`v1.0.0-rc1`) werden
+  Vorabversionen.
 - **Probelauf:** unter „Actions → Release → Run workflow“; dann nur Artefakt, Version `0.0.0-dev.<Laufnummer>`.
 
-Der Installer ([installer/ERechnung.iss](installer/ERechnung.iss)) braucht **keine Administratorrechte**: Er
-installiert pro Benutzer nach `%LOCALAPPDATA%\Programs\E-Rechnung`, legt einen Startmenü-Eintrag an und lässt sich
-unter „Apps“ deinstallieren. Ein Update installiert über die vorhandene Version. Datenbank, Ablage und Einstellungen
-liegen außerhalb des Programmordners und bleiben bei Update und Deinstallation erhalten. Der Installer ist nicht
-signiert; Windows SmartScreen kann beim ersten Start warnen („Weitere Informationen → Trotzdem ausführen“).
+Der Installer ([installer/Ferdinand.iss](installer/Ferdinand.iss)) fragt beim Start nach dem Installationsmodus:
 
-Lokal (mit installiertem Inno Setup 6):
+| Modus | Rechte | Standardordner | Verknüpfungen |
+|---|---|---|---|
+| **Nur für mich** (Standard) | keine Administratorrechte | `%LOCALAPPDATA%\Programs\Ferdinand` | Startmenü (optional Desktop) des Benutzers |
+| **Für alle Benutzer** | Administratorrechte | `C:\Program Files\Ferdinand` | Startmenü (optional Desktop) aller Benutzer |
+
+- Der Zielordner lässt sich in beiden Modi ändern. Unbeaufsichtigt: `/VERYSILENT /CURRENTUSER` bzw. `/ALLUSERS`,
+  Ordner mit `/DIR=…`.
+- Die Anleitungen werden als `Hilfe\Ferdinand-Bedienung.pdf` und `Hilfe\Ferdinand-Einrichtung.pdf` im Programmordner
+  mitinstalliert.
+- Bei „Für alle Benutzer“ gilt eine `erechnung.settings.json` neben `Ferdinand.exe` als Vorgabe der Speicherorte für
+  alle Benutzer (gelesen wird zuerst der Programmordner, dann `%ProgramData%\ERechnung`, dann `%APPDATA%\ERechnung`).
+  Bei „Nur für mich“ hat jeder Benutzer seinen eigenen Programmordner; eine gemeinsame Vorgabe gehört dann nach
+  `%ProgramData%\ERechnung\erechnung.settings.json`.
+- **Update:** Ein neuer Installer installiert über die vorhandene Version; Modus und Ordner der bisherigen
+  Installation werden übernommen (ohne erneute Abfrage des Modus). Datenbank, Ablage und Einstellungen liegen
+  außerhalb des Programmordners und bleiben bei Update und Deinstallation erhalten; `erechnung.settings.json` im
+  Programmordner bleibt ebenfalls erhalten.
+- **Update von E-Rechnung 0.1.0:** gleiche Installations-ID, daher ein normales Update. Das Programm bleibt im
+  bisherigen Ordner `%LOCALAPPDATA%\Programs\E-Rechnung`; die alte `ERechnung.exe` und die Verknüpfungen „E-Rechnung“
+  werden entfernt und durch „Ferdinand“ ersetzt. Wer stattdessen „Für alle Benutzer“ installiert, sollte die
+  Installation 0.1.0 vorher unter „Apps“ deinstallieren.
+- Der Installer ist nicht signiert; Windows SmartScreen kann beim ersten Start warnen („Weitere Informationen →
+  Trotzdem ausführen“).
+
+Lokal (mit installiertem Inno Setup 6, Pfade relativ zu `installer\`):
 
 ```
+dotnet run --project tools/DocBuild
 dotnet publish src/ERechnung.App -c Release -r win-x64 --self-contained -o artifacts/app
-"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 /DNumericVersion=1.0.0 installer\ERechnung.iss
+"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 /DNumericVersion=1.0.0 installer\Ferdinand.iss
 ```
+
+ISCC bricht ab, wenn `Ferdinand.exe`, das Programmsymbol (`src/ERechnung.App/Assets/Ferdinand.ico`) oder eine der
+beiden PDFs fehlt.
 
 ## Aufbau
 
@@ -106,7 +133,7 @@ dotnet publish src/ERechnung.App -c Release -r win-x64 --self-contained -o artif
 | `src/ERechnung.App` | WPF-Oberfläche (MVVM) |
 | `tests/…` | Unit- und Integrationstests (xUnit, Mustang) |
 | `tools/DemoData` | legt einen Datenordner mit fiktiven Demodaten an |
-| `tools/DocBuild` | erzeugt die Anleitungen als PDF und die Bildschirmfotos |
+| `tools/DocBuild` | erzeugt die Anleitungen als PDF (für Installer und Hilfe-Menü) und die Bildschirmfotos |
 | `tools/MockLetterhead` | erzeugt die fiktiven Muster-Briefbögen unter `assets/vorlagen/` |
 | `spike/` | Technik-Spike aus Phase 0 |
 
