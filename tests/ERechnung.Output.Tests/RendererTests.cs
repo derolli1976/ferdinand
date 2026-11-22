@@ -1,5 +1,6 @@
 using ERechnung.Core.Calculation;
 using ERechnung.Core.Model;
+using ERechnung.Output;
 using ERechnung.Output.Layout;
 using ERechnung.Output.Pdf;
 using PdfSharp.Drawing;
@@ -56,6 +57,33 @@ public class RendererTests
         var layout = LayoutConfig.Default with { Body = LayoutConfig.Default.Body with { Y = 55 } };
         var r = Render(All().First().Invoice, layout: layout);
         Assert.Contains(r.Warnings, w => w.Contains("Informationsblock"));
+        Assert.True(r.Overlap);
+        Assert.Contains(r.Blocking, w => w.Contains("Informationsblock"));
+    }
+
+    [Fact]
+    public void Blocking_ContainsOverflow_ButNotTemplateNotes()
+    {
+        var template = new PdfDocument();
+        template.AddPage(); template.AddPage();
+        using var ms = new MemoryStream();
+        template.Save(ms);
+        var longText = string.Join("\n", Enumerable.Repeat("Sehr langer Freitext, der viele Zeilen belegt und die Seite füllt.", 60));
+
+        var r = Render(Invoice("T-97", Line("x", 1, "STK", 1m)) with { FreeText = longText }, ms.ToArray());
+        Assert.False(r.Overlap);
+        Assert.Contains(r.Blocking, w => w.Contains("unteren Rand"));
+        Assert.DoesNotContain(r.Blocking, w => w.Contains("mehrere Seiten"));
+        Assert.Contains(r.Warnings, w => w.Contains("mehrere Seiten"));
+    }
+
+    [Fact]
+    public void CreateFinal_RejectsOverlap()
+    {
+        var layout = LayoutConfig.Default with { Body = LayoutConfig.Default.Body with { Y = 55 } };
+        var ex = Assert.Throws<DocumentGenerationException>(() =>
+            new InvoiceDocumentGenerator().CreateFinal(All().First().Invoice, Sender(), null, layout));
+        Assert.Contains("Informationsblock", ex.Message);
     }
 
     [Fact]

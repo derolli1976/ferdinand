@@ -19,6 +19,14 @@ public sealed record BlockExtents(double SenderLineBottom, double AddressBottom,
 /// <param name="Extents">Gemessene Unterkanten der Blöcke.</param>
 public sealed record RenderResult(byte[] Pdf, IReadOnlyList<string> Warnings, bool Overflow, BlockExtents Extents)
 {
+    /// <summary>
+    /// Layoutprobleme, die das Finalisieren verhindern (Überlappung, Überlauf) – Teilmenge von <see cref="Warnings"/>.
+    /// </summary>
+    public IReadOnlyList<string> Blocking { get; init; } = [];
+
+    /// <summary>Blöcke überlappen sich – darf nicht finalisiert werden.</summary>
+    public bool Overlap { get; init; }
+
     /// <summary>Unterkante des Inhalts in mm.</summary>
     public double ContentBottomMm => Extents.ContentBottom;
 }
@@ -66,17 +74,19 @@ public static class InvoicePdfRenderer
             extents = new BlockExtents(senderBottom, addressBottom, infoBottom, bottom);
             if (request.Draft) DrawWatermark(g, page);
         }
-        warnings.AddRange(CheckOverlaps(request.Layout, extents));
+        var blocking = CheckOverlaps(request.Layout, extents).ToList();
+        var overlap = blocking.Count > 0;
 
         var bottomMm = extents.ContentBottom;
         var overflow = bottomMm > request.Layout.BodyBottom;
         if (overflow)
-            warnings.Add($"Der Inhalt reicht bis {bottomMm:0} mm und überschreitet den unteren Rand ({request.Layout.BodyBottom:0} mm). " +
+            blocking.Add($"Der Inhalt reicht bis {bottomMm:0} mm und überschreitet den unteren Rand ({request.Layout.BodyBottom:0} mm). " +
                          "Bitte Texte kürzen oder das Layout anpassen.");
+        warnings.AddRange(blocking);
 
         using var output = new MemoryStream();
         doc.Save(output);
-        return new RenderResult(output.ToArray(), warnings, overflow, extents);
+        return new RenderResult(output.ToArray(), warnings, overflow, extents) { Blocking = blocking, Overlap = overlap };
     }
 
     /// <summary>Hinweise, wenn sich Blöcke mit ihrer tatsächlichen Höhe überlappen.</summary>

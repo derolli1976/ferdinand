@@ -2,6 +2,7 @@ using ERechnung.App.Services;
 using ERechnung.App.ViewModels;
 using ERechnung.Application;
 using ERechnung.Core.Model;
+using ERechnung.Output.Layout;
 using ERechnung.Output.Tests;
 using Microsoft.Data.Sqlite;
 
@@ -301,6 +302,215 @@ public sealed class ViewModelTests : IDisposable
         var path = vm.WritePreviewFile();
         Assert.True(File.Exists(path));
         File.Delete(path!);
+    }
+
+    // ------------------------------------------------------------------ Phase 5b: Eingabe und Layout
+
+    [Theory]
+    [InlineData("9.99")]
+    [InlineData("7.0")]
+    [InlineData("1.5")]
+    [InlineData("1.23,4")]
+    [InlineData("12.345.6")]
+    public void Line_DotAsDecimalSeparator_IsRejected_WithHint(string input)
+    {
+        var errors = new List<string>();
+        new LineViewModel(1) { Name = "x", Quantity = "1", GrossPrice = input, TaxRate = input }.ToModel(errors);
+        Assert.Contains(errors, e => e.StartsWith("Position 1: Einzelpreis") && e.Contains(De.CommaHint));
+        Assert.Contains(errors, e => e.StartsWith("Position 1: Steuersatz") && e.Contains(De.CommaHint));
+    }
+
+    [Theory]
+    [InlineData("1.234", 1234)]
+    [InlineData("1.234.567,89", 1234567.89)]
+    [InlineData("-1.000,5", -1000.5)]
+    [InlineData("1.234 €", 1234)]
+    public void Line_ThousandsDots_AreAccepted(string input, double expected)
+    {
+        var errors = new List<string>();
+        var model = new LineViewModel(1) { Name = "x", Quantity = "1", GrossPrice = input }.ToModel(errors);
+        Assert.Empty(errors);
+        Assert.Equal((decimal)expected, model!.GrossUnitPrice);
+    }
+
+    [Fact]
+    public void Line_InvalidNumber_WithoutDot_HasNoCommaHint()
+    {
+        var errors = new List<string>();
+        new LineViewModel(1) { Name = "x", Quantity = "abc", GrossPrice = "1" }.ToModel(errors);
+        Assert.Equal(["Position 1: Menge ist keine gültige Zahl."], errors);
+    }
+
+    [Fact]
+    public void Editor_ControlCharacters_AreCleanedSilently()
+    {
+        var vm = NewEditor();
+        FillValid(vm);
+        vm.RecipientName = "Kunde\tAG";
+        vm.FreeText = "Zeile 1\vZeile 2\u0001";
+        vm.ContactPerson = "Frau\u0007 Muster";
+        vm.Lines[0].Description = "Format\f50x30";
+        vm.Lines[0].Name = "Etiketten\u001F";
+
+        var inv = vm.BuildInvoice([]);
+        Assert.Equal("Kunde AG", inv.Recipient.Address.Name);
+        Assert.Equal("Zeile 1\nZeile 2", inv.FreeText);
+        Assert.Equal("Frau Muster", inv.ContactPerson);
+        Assert.Equal("Format\n50x30", inv.Lines[0].Description);
+        Assert.Equal("Etiketten", inv.Lines[0].Name);
+        Assert.False(vm.HasIssues, string.Join("; ", vm.Issues));
+    }
+
+    [Fact]
+    public void Editor_HugeAmount_ShowsIssue_InsteadOfException()
+    {
+        var vm = NewEditor();
+        FillValid(vm);
+        vm.Lines[0].Quantity = "99999999999999999999";
+        vm.Lines[0].GrossPrice = "99999999999999999999";
+
+        Assert.Contains(InvoiceEditorViewModel.AmountTooLarge, vm.Issues);
+        Assert.NotEqual("Bereit zum Finalisieren", vm.StatusText);
+        Assert.Empty(vm.Totals);
+
+        // Speichern/Finalisieren: Meldung statt OverflowException im Repository
+        Assert.False(vm.TrySave());
+        Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR: Speichern nicht möglich") && m.Contains("Betrag zu groß"));
+        vm.FinalizeInvoiceCommand.Execute(null);
+        Assert.Null(vm.InvoiceId);
+
+        vm.Lines[0].Quantity = "1";
+        vm.Lines[0].GrossPrice = "1";
+        Assert.False(vm.HasIssues, string.Join("; ", vm.Issues));
+    }
+
+    [Fact]
+    public void Editor_LayoutOverlap_IsShown_AndBlocksFinalize()
+    {
+        // Rechnungsinhalt beginnt im Informationsblock
+        _services.Workflow.SaveLayout(_senderId, LayoutConfig.Default with { Body = LayoutConfig.Default.Body with { Y = 55 } });
+        var vm = NewEditor();
+        FillValid(vm);
+        Assert.Equal("Bereit zum Finalisieren", vm.StatusText); // Vorschau noch nicht gerendert
+
+        var preview = vm.RenderPreview(writeFile: false)!;
+        Assert.Null(preview.Path);
+        vm.ApplyLayoutProblems(preview.LayoutProblems);
+        Assert.Contains(vm.Issues, i => i.Contains("Informationsblock"));
+        Assert.NotEqual("Bereit zum Finalisieren", vm.StatusText);
+
+        // Prüfung bleibt beim Tippen erhalten (Issues werden bei jeder Änderung neu aufgebaut)
+        vm.OrderNumber = "B-1";
+        Assert.Contains(vm.Issues, i => i.Contains("Informationsblock"));
+    }
+
+    [Fact]
+    public void Editor_Finalize_ChecksLayout_EvenWithoutPreview()
+    {
+        _services.Workflow.SaveLayout(_senderId, LayoutConfig.Default with { Body = LayoutConfig.Default.Body with { Y = 55 } });
+        var vm = NewEditor();
+        FillValid(vm);
+
+        vm.FinalizeInvoiceCommand.Execute(null);
+
+        Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR: Die Rechnung kann noch nicht finalisiert werden") && m.Contains("Informationsblock"));
+        Assert.Equal(InvoiceStatus.Draft, _services.Invoices.Get(vm.InvoiceId!.Value)!.Status);
+    }
+
+    [Fact]
+    public void Editor_Overflow_IsShownFromPreview()
+    {
+        var vm = NewEditor();
+        FillValid(vm);
+        vm.FreeText = string.Join("\n", Enumerable.Repeat("Langer Freitext, der die Seite sprengt.", 80));
+        vm.ApplyLayoutProblems(vm.RenderPreview(writeFile: false)!.LayoutProblems);
+        Assert.Contains(vm.Issues, i => i.Contains("unteren Rand"));
+
+        vm.FreeText = "";
+        vm.ApplyLayoutProblems(vm.RenderPreview(writeFile: false)!.LayoutProblems);
+        Assert.False(vm.HasIssues, string.Join("; ", vm.Issues));
+    }
+
+    // ------------------------------------------------------------------ Phase 5b: Kundenwechsel
+
+    private (Recipient A, Recipient B) TwoRecipients()
+    {
+        Recipient Make(string name, string contact) => new()
+        {
+            Address = new Address { Name = name, Street = "Weg 1", Postcode = "12345", City = "Stadt" },
+            DefaultContact = contact,
+        };
+        var a = _services.Recipients.Insert(Make("Kunde A", "Herr A"));
+        var b = _services.Recipients.Insert(Make("Kunde B", "Frau B"));
+        return (_services.Recipients.Get(a)!, _services.Recipients.Get(b)!);
+    }
+
+    [Fact]
+    public void Editor_RecipientChange_ReplacesDefaultContact_AndResetsDelivery()
+    {
+        TwoRecipients();
+        var vm = NewEditor();
+        vm.SelectedRecipient = vm.Recipients.Single(r => r.Address.Name == "Kunde A");
+        Assert.Equal("Herr A", vm.ContactPerson);
+        vm.HasDeliveryAddress = true;
+        vm.DeliveryName = "Lager A";
+        vm.DeliveryCity = "Lagerstadt";
+        vm.DeliveryCountry = "AT";
+
+        vm.SelectedRecipient = vm.Recipients.Single(r => r.Address.Name == "Kunde B");
+        Assert.Equal("Kunde B", vm.RecipientName);
+        Assert.Equal("Frau B", vm.ContactPerson);
+        Assert.False(vm.HasDeliveryAddress);
+        Assert.Equal("", vm.DeliveryName);
+        Assert.Equal("", vm.DeliveryCity);
+        Assert.Equal("DE", vm.DeliveryCountry);
+    }
+
+    [Fact]
+    public void Editor_RecipientChange_KeepsOwnContact()
+    {
+        TwoRecipients();
+        var vm = NewEditor();
+        vm.SelectedRecipient = vm.Recipients.Single(r => r.Address.Name == "Kunde A");
+        vm.ContactPerson = "Einkauf, Frau X";
+
+        vm.SelectedRecipient = vm.Recipients.Single(r => r.Address.Name == "Kunde B");
+        Assert.Equal("Einkauf, Frau X", vm.ContactPerson);
+    }
+
+    [Fact]
+    public void Editor_RecipientChange_AfterLoadingDraft_UsesStoredRecipient()
+    {
+        var (a, _) = TwoRecipients();
+        var id = _services.Invoices.CreateDraft(Samples.All().First().Invoice with
+        {
+            SenderId = _senderId, RecipientId = a.Id, Recipient = a, ContactPerson = "Herr A",
+            DeliveryAddress = new Address { Name = "Lager A", Street = "Hof 2", Postcode = "11111", City = "Lagerstadt" },
+        });
+        var vm = new InvoiceEditorViewModel(_services, _ui, _services.Invoices.Get(id));
+        Assert.True(vm.HasDeliveryAddress);
+
+        vm.SelectedRecipient = vm.Recipients.Single(r => r.Address.Name == "Kunde B");
+        Assert.Equal("Frau B", vm.ContactPerson);
+        Assert.False(vm.HasDeliveryAddress);
+    }
+
+    // ------------------------------------------------------------------ Phase 5b: Stammdaten
+
+    [Fact]
+    public void Recipients_Save_CleansControlCharacters()
+    {
+        var vm = new RecipientsViewModel(_services, _ui);
+        vm.NewCommand.Execute(null);
+        vm.Name = "Kunde\vAbteilung";
+        vm.Street = "Weg\t1";
+        vm.DefaultContact = "Frau\u0001 X";
+        vm.SaveCommand.Execute(null);
+
+        var stored = _services.Recipients.Search(null).Single();
+        Assert.Equal("Kunde\nAbteilung", stored.Address.Name);
+        Assert.Equal("Weg 1", stored.Address.Street);
+        Assert.Equal("Frau X", stored.DefaultContact);
     }
 
     // ------------------------------------------------------------------ Hauptliste

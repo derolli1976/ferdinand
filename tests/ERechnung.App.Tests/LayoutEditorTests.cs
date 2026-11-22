@@ -103,9 +103,13 @@ public sealed class LayoutEditorTests : IDisposable
     {
         _services.Workflow.SaveLayout(_senderId, LayoutConfig.Default with { FontSize = 11 });
         var vm = Editor();
+        vm["AddressX"] = "2.5"; // Fehleingabe in einem Feld, dessen Wert sich beim Zurücksetzen nicht ändert
         vm.ResetToDefaultCommand.Execute(null);
         Assert.Equal(LayoutConfig.Default, vm.ToLayout());
         Assert.True(vm.IsDirty);
+        Assert.Equal(LayoutConfig.Default.Address.X.ToString("0.##", De.Culture), vm["AddressX"]);
+        Assert.False(vm.HasProblems, string.Join("; ", vm.Problems));
+        Assert.True(vm.TrySave());
     }
 
     [Fact]
@@ -131,6 +135,64 @@ public sealed class LayoutEditorTests : IDisposable
         vm.BodyY = 70; // Rechnungsinhalt beginnt im Anschriftfeld
         vm.ApplyPreview(vm.RenderPreview(vm.ToLayout(), LayoutPreviewData.WorstCase));
         Assert.Contains(vm.Problems, p => p.Contains("Anschriftfeld reicht bis"));
+    }
+
+    [Fact]
+    public void NumberText_DotAsDecimal_IsRejected_AndBlocksSave()
+    {
+        var vm = Editor();
+        var before = vm.AddressX;
+        Assert.Equal(before.ToString("0.##", De.Culture), vm["AddressX"]);
+
+        vm["AddressX"] = "2.5"; // früher als 25 gelesen
+        Assert.Equal(before, vm.AddressX);
+        Assert.Equal("2.5", vm["AddressX"]);
+        Assert.Contains(vm.Problems, p => p.StartsWith("Anschriftfeld X") && p.Contains(De.CommaHint));
+        Assert.True(vm.IsDirty);
+        Assert.False(vm.TrySave());
+        Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR: Layout nicht gespeichert") && m.Contains("Anschriftfeld X"));
+
+        vm["AddressX"] = "22,5";
+        Assert.Equal(22.5, vm.AddressX);
+        Assert.Equal("22,5", vm["AddressX"]);
+        Assert.DoesNotContain(vm.Problems, p => p.StartsWith("Anschriftfeld X"));
+        Assert.True(vm.TrySave());
+        Assert.Equal(22.5, _services.Workflow.LoadTemplate(_senderId).Layout.Address.X);
+    }
+
+    [Fact]
+    public void NumberText_FontSize_AndGarbage_AreRejected()
+    {
+        var vm = Editor();
+        vm["FontSize"] = "9.5";
+        vm["BodyBottom"] = "abc";
+        Assert.Contains(vm.Problems, p => p.StartsWith("Schriftgröße") && p.Contains(De.CommaHint));
+        Assert.Contains(vm.Problems, p => p == "Untere Grenze des Inhalts ist keine gültige Zahl.");
+        Assert.Equal(LayoutConfig.Default.FontSize, vm.FontSize);
+    }
+
+    [Fact]
+    public void NumberText_FollowsDragging_AndDropsStaleInput()
+    {
+        var vm = Editor();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm["AddressX"] = "2.5";
+
+        vm.PlaceBlock(LayoutBlock.Address, 30.3, 61.8);
+        Assert.Equal("30,5", vm["AddressX"]);
+        Assert.Equal("62", vm["AddressY"]);
+        Assert.Contains("Item[]", changed);
+        Assert.DoesNotContain(vm.Problems, p => p.StartsWith("Anschriftfeld X"));
+    }
+
+    [Fact]
+    public void NumberText_PartialInput_IsNotReformatted()
+    {
+        var vm = Editor();
+        vm["InfoY"] = "50,";
+        Assert.Equal(50, vm.InfoY);
+        Assert.Equal("50,", vm["InfoY"]);
     }
 
     [Fact]

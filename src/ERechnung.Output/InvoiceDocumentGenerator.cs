@@ -10,7 +10,7 @@ namespace ERechnung.Output;
 /// <summary>Fertiges Rechnungsdokument (PDF/A-3 mit eingebettetem XML).</summary>
 public sealed record FinalDocument(byte[] Pdf, byte[] Xml, string Sha256, IReadOnlyList<string> Warnings);
 
-/// <summary>Das Dokument kann nicht finalisiert werden (z. B. Inhalt passt nicht auf eine Seite).</summary>
+/// <summary>Das Dokument kann nicht finalisiert werden (z. B. Inhalt passt nicht auf eine Seite, Blöcke überlappen).</summary>
 public sealed class DocumentGenerationException(string message) : InvalidOperationException(message);
 
 public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
@@ -28,8 +28,9 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
     {
         var calc = InvoiceCalculator.Calculate(invoice.Lines);
         var render = InvoicePdfRenderer.Render(new RenderRequest(invoice, sender, calc, templatePdf, layout, Draft: false));
-        if (render.Overflow)
-            throw new DocumentGenerationException(string.Join(Environment.NewLine, render.Warnings));
+        // Überlappung und Überlauf: Inhalt wäre überdeckt bzw. abgeschnitten – nicht ablegen
+        if (render.Blocking.Count > 0)
+            throw new DocumentGenerationException(string.Join(Environment.NewLine, render.Blocking));
 
         var visual = PdfASanitizer.Sanitize(render.Pdf, out _);
         var pdf = writer.CreatePdfA3(visual, invoice, sender, calc);

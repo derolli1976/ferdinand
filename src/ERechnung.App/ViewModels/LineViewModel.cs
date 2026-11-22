@@ -55,21 +55,23 @@ public sealed partial class LineViewModel : ObservableObject
     {
         if (IsEmpty) return null;
         var label = $"Position {Position}";
-        if (!De.TryDecimal(Quantity, out var qty)) errors.Add($"{label}: Menge ist keine gültige Zahl.");
-        if (!De.TryDecimal(GrossPrice, out var price)) errors.Add($"{label}: Einzelpreis ist keine gültige Zahl.");
+        if (!De.TryDecimal(Quantity, out var qty)) errors.Add(De.InvalidNumber($"{label}: Menge", Quantity));
+        if (!De.TryDecimal(GrossPrice, out var price)) errors.Add(De.InvalidNumber($"{label}: Einzelpreis", GrossPrice));
         decimal rate = 0m;
-        if (TaxCategory == TaxCategory.S && !De.TryDecimal(TaxRate, out rate)) errors.Add($"{label}: Steuersatz ist keine gültige Zahl.");
+        if (TaxCategory == TaxCategory.S && !De.TryDecimal(TaxRate, out rate)) errors.Add(De.InvalidNumber($"{label}: Steuersatz", TaxRate));
 
+        // Steuerzeichen (z. B. aus Word kopiert) still bereinigen – sie sind im XML nicht zulässig
+        var description = TextCleaner.Clean(Description) ?? "";
         return new InvoiceLine
         {
-            Name = Name.Trim(),
-            Description = string.IsNullOrWhiteSpace(Description) ? null : Description.TrimEnd(),
+            Name = (TextCleaner.Clean(Name) ?? "").Trim(),
+            Description = string.IsNullOrWhiteSpace(description) ? null : description.TrimEnd(),
             Quantity = qty,
             UnitKey = UnitKey,
             GrossUnitPrice = price,
             TaxCategory = TaxCategory,
             TaxRate = TaxCategory == TaxCategory.S ? rate : 0m,
-            ExemptionReason = TaxCategory == TaxCategory.S ? null : ExemptionReason.Trim(),
+            ExemptionReason = TaxCategory == TaxCategory.S ? null : (TextCleaner.Clean(ExemptionReason) ?? "").Trim(),
         };
     }
 

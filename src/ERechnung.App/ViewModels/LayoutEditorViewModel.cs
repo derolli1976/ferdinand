@@ -27,9 +27,12 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     /// <summary>Raster beim Ziehen mit der Maus (mm).</summary>
     public const double Snap = 0.5;
 
+    /// <summary>Name für die Änderungsmeldung des Indexers (alle Zahlenfelder).</summary>
+    private const string IndexerName = "Item[]";
+
     private static readonly HashSet<string> DerivedProperties =
     [
-        nameof(IsDirty), nameof(Extents), nameof(PreviewState), nameof(HasProblems), nameof(PreviewData), nameof(Title),
+        nameof(IsDirty), nameof(Extents), nameof(PreviewState), nameof(HasProblems), nameof(PreviewData), nameof(Title), IndexerName,
     ];
 
     private readonly AppServices _services;
@@ -107,6 +110,82 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     [ObservableProperty] public partial bool PrintSenderLine { get; set; }
     [ObservableProperty] public partial bool PrintSellerTaxId { get; set; }
 
+    // ------------------------------------------------------------------ Zahleneingabe als Text
+
+    /// <summary>Zahlenfelder der Maske mit Bezeichnung für Fehlermeldungen.</summary>
+    private static readonly Dictionary<string, string> NumberFields = new()
+    {
+        [nameof(SenderLineX)] = "Absenderzeile X", [nameof(SenderLineY)] = "Absenderzeile Y", [nameof(SenderLineWidth)] = "Absenderzeile Breite",
+        [nameof(AddressX)] = "Anschriftfeld X", [nameof(AddressY)] = "Anschriftfeld Y", [nameof(AddressWidth)] = "Anschriftfeld Breite",
+        [nameof(InfoX)] = "Informationsblock X", [nameof(InfoY)] = "Informationsblock Y", [nameof(InfoWidth)] = "Informationsblock Breite",
+        [nameof(BodyX)] = "Rechnungsinhalt X", [nameof(BodyY)] = "Rechnungsinhalt Y", [nameof(BodyWidth)] = "Rechnungsinhalt Breite",
+        [nameof(BodyBottom)] = "Untere Grenze des Inhalts", [nameof(FontSize)] = "Schriftgröße",
+    };
+
+    // Eingegebener Text je Feld (solange er gilt, z. B. „2,“ beim Tippen nicht umformatieren) und ungültige Eingaben
+    private readonly Dictionary<string, string> _texts = [];
+    private readonly Dictionary<string, string> _invalid = [];
+    private string? _settingFromText;
+
+    /// <summary>
+    /// Zahlenfeld als Text (Bindung <c>{Binding [AddressX]}</c>), gelesen wie im Rechnungseditor: Komma als
+    /// Dezimaltrenner, ein Punkt nur als Tausendertrenner – „2.5“ wird abgelehnt statt als 25 übernommen.
+    /// Ungültige Eingaben erscheinen in <see cref="Problems"/> und verhindern das Speichern.
+    /// </summary>
+    public string this[string field]
+    {
+        get => _texts.TryGetValue(field, out var text) ? text : GetNumber(field).ToString("0.##", De.Culture);
+        set
+        {
+            _texts[field] = value;
+            if (De.TryDouble(value, out var number))
+            {
+                _invalid.Remove(field);
+                _settingFromText = field;
+                try { SetNumber(field, number); }
+                finally { _settingFromText = null; }
+            }
+            else
+            {
+                _invalid[field] = value;
+                IsDirty = true;
+            }
+            Revalidate();
+        }
+    }
+
+    private double GetNumber(string field) => field switch
+    {
+        nameof(SenderLineX) => SenderLineX, nameof(SenderLineY) => SenderLineY, nameof(SenderLineWidth) => SenderLineWidth,
+        nameof(AddressX) => AddressX, nameof(AddressY) => AddressY, nameof(AddressWidth) => AddressWidth,
+        nameof(InfoX) => InfoX, nameof(InfoY) => InfoY, nameof(InfoWidth) => InfoWidth,
+        nameof(BodyX) => BodyX, nameof(BodyY) => BodyY, nameof(BodyWidth) => BodyWidth,
+        nameof(BodyBottom) => BodyBottom, nameof(FontSize) => FontSize,
+        _ => throw new ArgumentOutOfRangeException(nameof(field), field, null),
+    };
+
+    private void SetNumber(string field, double v)
+    {
+        switch (field)
+        {
+            case nameof(SenderLineX): SenderLineX = v; break;
+            case nameof(SenderLineY): SenderLineY = v; break;
+            case nameof(SenderLineWidth): SenderLineWidth = v; break;
+            case nameof(AddressX): AddressX = v; break;
+            case nameof(AddressY): AddressY = v; break;
+            case nameof(AddressWidth): AddressWidth = v; break;
+            case nameof(InfoX): InfoX = v; break;
+            case nameof(InfoY): InfoY = v; break;
+            case nameof(InfoWidth): InfoWidth = v; break;
+            case nameof(BodyX): BodyX = v; break;
+            case nameof(BodyY): BodyY = v; break;
+            case nameof(BodyWidth): BodyWidth = v; break;
+            case nameof(BodyBottom): BodyBottom = v; break;
+            case nameof(FontSize): FontSize = v; break;
+            default: throw new ArgumentOutOfRangeException(nameof(field), field, null);
+        }
+    }
+
     /// <summary>Die Vorschau sollte neu erzeugt werden (Fenster entprellt).</summary>
     public event EventHandler? PreviewRequested;
     /// <summary>Fenster schließen (Ergebnis: gespeichert).</summary>
@@ -115,6 +194,13 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        // Zahl von außen geändert (Ziehen, Laden, Standard): Text neu aus der Zahl bilden, alte Fehleingabe verwerfen
+        if (e.PropertyName is { } name && NumberFields.ContainsKey(name) && name != _settingFromText)
+        {
+            _texts.Remove(name);
+            _invalid.Remove(name);
+            OnPropertyChanged(IndexerName);
+        }
         if (_loading || e.PropertyName is null || DerivedProperties.Contains(e.PropertyName)) return;
         if (e.PropertyName != nameof(SelectedPreviewData)) IsDirty = true;
         Revalidate();
@@ -150,6 +236,10 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         FontSize = l.FontSize;
         PrintSenderLine = l.PrintSenderLine;
         PrintSellerTaxId = l.PrintSellerTaxId;
+        // auch Felder, deren Zahl gleich bleibt: offene Fehleingaben verwerfen
+        _texts.Clear();
+        _invalid.Clear();
+        OnPropertyChanged(IndexerName);
         _loading = false;
     }
 
@@ -228,10 +318,15 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     private void Revalidate()
     {
         Problems.Clear();
+        foreach (var p in InputProblems()) Problems.Add(p);
         foreach (var p in ToLayout().Validate()) Problems.Add(p);
         foreach (var w in _renderWarnings) Problems.Add("Hinweis: " + w);
         OnPropertyChanged(nameof(HasProblems));
     }
+
+    /// <summary>Ungültige Zahleneingaben (der bisherige Wert gilt dann weiter – darum nicht still speichern).</summary>
+    private List<string> InputProblems() =>
+        NumberFields.Where(f => _invalid.ContainsKey(f.Key)).Select(f => De.InvalidNumber(f.Value, _invalid[f.Key])).ToList();
 
     /// <summary>Erzeugt die Vorschau-PDF (ohne Wasserzeichen); kann im Hintergrund laufen.</summary>
     public LayoutPreview RenderPreview(LayoutConfig layout, LayoutPreviewData data)
@@ -266,7 +361,8 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     public bool TrySave()
     {
         var layout = ToLayout();
-        var problems = layout.Validate();
+        var problems = InputProblems();
+        problems.AddRange(layout.Validate());
         if (problems.Count > 0)
         {
             _ui.Error("Layout nicht gespeichert:\n• " + string.Join("\n• ", problems));

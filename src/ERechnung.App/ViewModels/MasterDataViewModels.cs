@@ -77,14 +77,16 @@ public sealed partial class SendersViewModel : ObservableObject
     private SenderCompany ToModel() => new()
     {
         Id = _isNew ? 0 : Selected?.Id ?? 0,
-        ShortName = ShortName.Trim(),
-        Address = new Address { Name = Name.Trim(), Street = Street.Trim(), Postcode = Postcode.Trim(), City = City.Trim(), CountryCode = CountryCode.Trim().ToUpperInvariant() },
+        ShortName = Text(ShortName),
+        Address = new Address { Name = Text(Name), Street = Text(Street), Postcode = Text(Postcode), City = Text(City), CountryCode = Text(CountryCode).ToUpperInvariant() },
         VatId = Blank(VatId), TaxNumber = Blank(TaxNumber), CommercialRegister = Blank(CommercialRegister),
-        Iban = Iban.Trim(), Bic = Blank(Bic), BankName = Blank(BankName), ContactName = Blank(ContactName),
+        Iban = Text(Iban), Bic = Blank(Bic), BankName = Blank(BankName), ContactName = Blank(ContactName),
         ContactPhone = Blank(ContactPhone), ContactEmail = Blank(ContactEmail), ElectronicAddress = Blank(ElectronicAddress),
     };
 
-    private static string? Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    // Steuerzeichen (z. B. aus Word kopiert) still bereinigen – im XML nicht zulässig
+    private static string Text(string? s) => (TextCleaner.Clean(s) ?? "").Trim();
+    private static string? Blank(string? s) => Text(s) is { Length: > 0 } t ? t : null;
 
     [RelayCommand]
     private void New()
@@ -227,8 +229,8 @@ public sealed partial class RecipientsViewModel : ObservableObject
             Id = _isNew ? 0 : Selected?.Id ?? 0,
             Address = new Address
             {
-                Name = Name.Trim(), Line2 = Blank(Line2), Street = Street.Trim(), Postcode = Postcode.Trim(), City = City.Trim(),
-                CountryCode = CountryCode.Trim().ToUpperInvariant(),
+                Name = Text(Name), Line2 = Blank(Line2), Street = Text(Street), Postcode = Text(Postcode), City = Text(City),
+                CountryCode = Text(CountryCode).ToUpperInvariant(),
             },
             VatId = Blank(VatId), DefaultContact = Blank(DefaultContact), ElectronicAddress = Blank(Email),
         };
@@ -247,5 +249,7 @@ public sealed partial class RecipientsViewModel : ObservableObject
         Load();
     }
 
-    private static string? Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    // Steuerzeichen (z. B. aus Word kopiert) still bereinigen – im XML nicht zulässig
+    private static string Text(string? s) => (TextCleaner.Clean(s) ?? "").Trim();
+    private static string? Blank(string? s) => Text(s) is { Length: > 0 } t ? t : null;
 }

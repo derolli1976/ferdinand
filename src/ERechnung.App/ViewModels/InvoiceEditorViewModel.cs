@@ -15,6 +15,9 @@ public sealed record Option<T>(T Value, string Label);
 
 public sealed record TotalRow(string Label, string Amount, bool Bold = false);
 
+/// <summary>Ergebnis einer Vorschau: Datei (falls geschrieben) und Probleme, die das Finalisieren verhindern.</summary>
+public sealed record PreviewResult(string? Path, IReadOnlyList<string> LayoutProblems);
+
 /// <summary>Rechnungsmaske: Erfassen, live rechnen und prüfen, speichern, finalisieren.</summary>
 public sealed partial class InvoiceEditorViewModel : ObservableObject
 {
@@ -182,9 +185,24 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         _numberTaken = SelectedSender is not null && !string.IsNullOrWhiteSpace(Number)
                        && _services.Invoices.NumberExists(SelectedSender.Id, Number);
 
-    partial void OnSelectedRecipientChanged(Recipient? value)
+    partial void OnSelectedRecipientChanged(Recipient? oldValue, Recipient? newValue)
     {
+        var value = newValue;
         if (value is null || _loading) return;
+
+        // Nach dem Öffnen eines Entwurfs ist nur die Id des bisherigen Empfängers bekannt
+        var previous = oldValue ?? Recipients.FirstOrDefault(r => r.Id == RecipientId);
+        if (previous is null || previous.Id != value.Id)
+        {
+            // Ansprechpartner und Lieferanschrift gehören zum bisherigen Kunden – nicht auf den neuen übertragen.
+            // Ein eigener (abweichender) Ansprechpartner bleibt stehen.
+            if (string.IsNullOrWhiteSpace(ContactPerson) || ContactPerson.Trim() == (previous?.DefaultContact ?? "").Trim())
+                ContactPerson = value.DefaultContact ?? "";
+            HasDeliveryAddress = false;
+            DeliveryName = DeliveryStreet = DeliveryPostcode = DeliveryCity = "";
+            DeliveryCountry = "DE";
+        }
+
         RecipientId = value.Id;
         var a = value.Address;
         RecipientName = a.Name;
@@ -195,7 +213,6 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         RecipientCountry = a.CountryCode;
         RecipientVatId = value.VatId ?? "";
         RecipientEmail = value.ElectronicAddress ?? "";
-        if (string.IsNullOrWhiteSpace(ContactPerson)) ContactPerson = value.DefaultContact ?? "";
     }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -215,10 +232,32 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
 
     // ------------------------------------------------------------------ Rechnen und prüfen
 
+    /// <summary>Meldung, wenn Beträge den Zahlenbereich sprengen (statt des allgemeinen Fehlerdialogs).</summary>
+    public const string AmountTooLarge = "Betrag zu groß – bitte Menge und Einzelpreis prüfen.";
+
     public void Recalculate()
     {
         var errors = new List<string>();
         var invoice = BuildInvoice(errors);
+        try
+        {
+            Recalculate(invoice, errors);
+        }
+        catch (OverflowException)
+        {
+            // Sehr große Mengen/Preise: Summen nicht darstellbar – als Prüfmeldung zeigen, Status nicht „bereit“
+            foreach (var line in Lines) line.LineTotal = "";
+            Totals.Clear();
+            Issues.Clear();
+            foreach (var e in errors) Issues.Add(e);
+            Issues.Add(AmountTooLarge);
+        }
+        OnPropertyChanged(nameof(HasIssues));
+        OnPropertyChanged(nameof(StatusText));
+    }
+
+    private void Recalculate(Invoice invoice, List<string> errors)
+    {
         var calc = InvoiceCalculator.Calculate(invoice.Lines);
 
         int index = 0;
@@ -241,24 +280,28 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             Totals.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: true), De.Euro(calc.DuePayable), true));
         }
 
-        Issues.Clear();
-        foreach (var e in errors) Issues.Add(e);
+        // erst vollständig prüfen, dann übernehmen – eine OverflowException darf keine halbe Liste hinterlassen
+        var issues = new List<string>(errors);
         if (errors.Count == 0)
         {
-            if (SelectedSender is null) Issues.Add("Bitte eine Absendefirma wählen.");
-            else foreach (var issue in InvoiceValidator.Validate(invoice, SelectedSender)) Issues.Add(issue.Message);
-            if (_numberTaken) Issues.Add($"Die Rechnungsnummer „{Number.Trim()}“ ist für diese Absendefirma bereits vergeben.");
+            if (SelectedSender is null) issues.Add("Bitte eine Absendefirma wählen.");
+            else issues.AddRange(InvoiceValidator.Validate(invoice, SelectedSender).Select(i => i.Message));
+            if (_numberTaken) issues.Add($"Die Rechnungsnummer „{Number.Trim()}“ ist für diese Absendefirma bereits vergeben.");
             if (IsLinkedCorrection)
-                foreach (var issue in CorrectionRules.Validate(invoice, _original, _priorCorrections)) Issues.Add(issue.Message);
+                issues.AddRange(CorrectionRules.Validate(invoice, _original, _priorCorrections).Select(i => i.Message));
         }
-        OnPropertyChanged(nameof(HasIssues));
-        OnPropertyChanged(nameof(StatusText));
+        // Überlauf/Überlappung aus der letzten Vorschau – verhindern das Finalisieren
+        issues.AddRange(_layoutProblems);
+
+        Issues.Clear();
+        foreach (var issue in issues) Issues.Add(issue);
     }
 
     public Invoice BuildInvoice(List<string> errors)
     {
+        // Alle Texte still von Steuerzeichen bereinigen (z. B. U+000B aus Word) – im XML nicht zulässig
         Address? delivery = HasDeliveryAddress
-            ? new Address { Name = DeliveryName.Trim(), Street = DeliveryStreet.Trim(), Postcode = DeliveryPostcode.Trim(), City = DeliveryCity.Trim(), CountryCode = DeliveryCountry.Trim().ToUpperInvariant() }
+            ? new Address { Name = Text(DeliveryName), Street = Text(DeliveryStreet), Postcode = Text(DeliveryPostcode), City = Text(DeliveryCity), CountryCode = Text(DeliveryCountry).ToUpperInvariant() }
             : null;
 
         return new Invoice
@@ -272,8 +315,8 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
                 Id = RecipientId ?? 0,
                 Address = new Address
                 {
-                    Name = RecipientName.Trim(), Line2 = Blank(RecipientLine2), Street = RecipientStreet.Trim(),
-                    Postcode = RecipientPostcode.Trim(), City = RecipientCity.Trim(), CountryCode = RecipientCountry.Trim().ToUpperInvariant(),
+                    Name = Text(RecipientName), Line2 = Blank(RecipientLine2), Street = Text(RecipientStreet),
+                    Postcode = Text(RecipientPostcode), City = Text(RecipientCity), CountryCode = Text(RecipientCountry).ToUpperInvariant(),
                 },
                 VatId = Blank(RecipientVatId),
                 ElectronicAddress = Blank(RecipientEmail),
@@ -298,7 +341,8 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             Lines = Lines.Select(l => l.ToModel(errors)).OfType<InvoiceLine>().ToList(),
         };
 
-        static string? Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        static string Text(string? s) => (TextCleaner.Clean(s) ?? "").Trim();
+        static string? Blank(string? s) => Text(s) is { Length: > 0 } t ? t : null;
     }
 
     // ------------------------------------------------------------------ Befehle
@@ -312,6 +356,9 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         var errors = new List<string>();
         var invoice = BuildInvoice(errors);
         if (SelectedSender is null) errors.Add("Bitte eine Absendefirma wählen.");
+        // Beim Speichern wird die Summe berechnet (Rechnungsliste) – zu große Beträge vorher abfangen
+        try { InvoiceCalculator.Calculate(invoice.Lines); }
+        catch (OverflowException) { errors.Add(AmountTooLarge); }
         if (errors.Count > 0)
         {
             _ui.Error("Speichern nicht möglich:\n• " + string.Join("\n• ", errors));
@@ -352,6 +399,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private void FinalizeInvoice()
     {
         if (!TrySave()) return;
+        CheckLayoutNow();
         Recalculate();
         if (HasIssues)
         {
@@ -379,8 +427,10 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     [RelayCommand]
     private void OpenPreviewExternal()
     {
-        var path = WritePreviewFile();
-        if (path is not null) _ui.OpenFile(path);
+        var preview = RenderPreview();
+        if (preview?.Path is null) return;
+        ApplyLayoutProblems(preview.LayoutProblems);
+        _ui.OpenFile(preview.Path);
     }
 
     [RelayCommand]
@@ -390,18 +440,45 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     public Invoice? PreviewSnapshot() => SelectedSender is null ? null : BuildInvoice([]);
 
     /// <summary>Erzeugt die Vorschau-PDF in einer temporären Datei.</summary>
-    public string? WritePreviewFile(Invoice? snapshot = null)
+    public string? WritePreviewFile(Invoice? snapshot = null) => RenderPreview(snapshot)?.Path;
+
+    /// <summary>
+    /// Rendert die Vorschau (kann im Hintergrund laufen) und liefert die Layoutprobleme (Überlauf, Überlappung);
+    /// <paramref name="writeFile"/> = <c>false</c> nur zur Prüfung. Übernehmen mit <see cref="ApplyLayoutProblems"/> (UI-Thread).
+    /// </summary>
+    public PreviewResult? RenderPreview(Invoice? snapshot = null, bool writeFile = true)
     {
         snapshot ??= PreviewSnapshot();
         if (snapshot is null) return null;
         var result = SelectedSender is { } sender
             ? _services.Workflow.Preview(snapshot, sender, _template, _layout)
             : _services.Workflow.Preview(snapshot);
+        if (!writeFile) return new PreviewResult(null, result.Blocking);
+
         var dir = Path.Combine(Path.GetTempPath(), "ERechnung");
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, $"vorschau-{Guid.NewGuid():N}.pdf");
         File.WriteAllBytes(path, result.Pdf);
-        return path;
+        return new PreviewResult(path, result.Blocking);
+    }
+
+    // Blockierende Layoutprobleme der letzten Vorschau – erscheinen in den Prüfmeldungen
+    private IReadOnlyList<string> _layoutProblems = [];
+
+    /// <summary>Layoutprobleme der Vorschau in die Prüfmeldungen übernehmen (UI-Thread).</summary>
+    public void ApplyLayoutProblems(IReadOnlyList<string> problems)
+    {
+        if (problems.SequenceEqual(_layoutProblems)) return;
+        _layoutProblems = problems;
+        Recalculate();
+    }
+
+    /// <summary>Layout des aktuellen Stands sofort prüfen (vor dem Finalisieren, ohne auf die Vorschau zu warten).</summary>
+    private void CheckLayoutNow()
+    {
+        try { ApplyLayoutProblems(RenderPreview(writeFile: false)?.LayoutProblems ?? []); }
+        // „Betrag zu groß“ meldet Recalculate; andere Fehler (z. B. defekter Briefbogen) meldet das Finalisieren selbst
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
     }
 
     // ------------------------------------------------------------------ Laden
