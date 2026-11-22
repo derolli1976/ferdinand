@@ -574,6 +574,12 @@ Aufwand mitgenommen. **2** Die Lieferanschrift wird im PDF gedruckt, wenn sie ab
 blockiert das Finalisieren (wie ein Überlauf), die Warnung erscheint live im Editor. **4** Keine Hash-Kette; der
 Manipulationsschutz kommt als Betriebskonzept in Phase 6.
 
+Entscheidungen zu Phase 5b (2026-11-22): **A1** Zahlen mit Punkt werden abgelehnt, außer als korrekter
+Tausendertrenner („1.234,56“). **A4** Steuerzeichen in Texten werden still bereinigt (Tab → Leerzeichen,
+U+000B/U+000C → Zeilenumbruch, übrige entfernen); der Validator prüft zusätzlich. **C1** Rechnungsnummer: A–Z,
+a–z, 0–9, `- _ . /` und Leerzeichen, max. 40 Zeichen (gilt nur für Entwürfe). **Umfang:** zwei Commits, erst Muss
+(17.1), dann Soll (17.2).
+
 ### 17.1 Muss (Phase 5b)
 
 | # | Befund | Stelle | Maßnahme |
