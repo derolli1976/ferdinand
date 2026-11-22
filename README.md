@@ -72,6 +72,29 @@ Die Integrationstests erzeugen alle Beispielrechnungen und prüfen sie mit Musta
 Schematron für EN 16931). Die erzeugten PDFs liegen danach unter `artifacts/beispiele/`.
 Auch bestandene Tests sind **keine Garantie** für die Korrektheit im Einzelfall (siehe Haftungsausschluss).
 
+## Release und Installer
+
+Die GitHub Action [.github/workflows/release.yml](.github/workflows/release.yml) baut das Programm, führt alle Tests
+aus (inkl. Mustang) und erzeugt mit Inno Setup einen Installer (`E-Rechnung-Setup-<Version>.exe` mit
+SHA-256-Datei).
+
+- **Release:** Tag pushen, z. B. `git tag v1.0.0 && git push github v1.0.0`. Der Installer steht danach als Artefakt
+  des Laufs und als Anhang des GitHub-Release bereit. Tags mit Zusatz (`v1.0.0-rc1`) werden Vorabversionen.
+- **Probelauf:** unter „Actions → Release → Run workflow“; dann nur Artefakt, Version `0.0.0-dev.<Laufnummer>`.
+
+Der Installer ([installer/ERechnung.iss](installer/ERechnung.iss)) braucht **keine Administratorrechte**: Er
+installiert pro Benutzer nach `%LOCALAPPDATA%\Programs\E-Rechnung`, legt einen Startmenü-Eintrag an und lässt sich
+unter „Apps“ deinstallieren. Ein Update installiert über die vorhandene Version. Datenbank, Ablage und Einstellungen
+liegen außerhalb des Programmordners und bleiben bei Update und Deinstallation erhalten. Der Installer ist nicht
+signiert; Windows SmartScreen kann beim ersten Start warnen („Weitere Informationen → Trotzdem ausführen“).
+
+Lokal (mit installiertem Inno Setup 6):
+
+```
+dotnet publish src/ERechnung.App -c Release -r win-x64 --self-contained -o artifacts/app
+"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 /DNumericVersion=1.0.0 installer\ERechnung.iss
+```
+
 ## Aufbau
 
 | Projekt | Inhalt |

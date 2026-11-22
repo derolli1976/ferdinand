@@ -706,3 +706,26 @@ B6–B10 und C1–C10 sind umgesetzt, dazu die nicht blockierenden Hinweise. Ges
   bisher; alte Rechnungen bleiben erreichbar (relativer Pfad).
 - Die PDF-Anzeige ohne Skripte nach Updates der WebView2-Runtime erneut prüfen (17.4).
 - Anleitung und Bildschirmfotos sind an die geänderte Maske anzupassen (Abschnitt 16).
+
+---
+
+## 18. Release-Action und Installer (2026-11-22)
+
+Vorgezogener Teil von Phase 6. Entscheidungen: **Installation im Benutzerprofil ohne Administratorrechte**, keine
+Abfrage der Speicherorte im Installer, Action bei Tag `v*` und manuell.
+
+| Bestandteil | Inhalt |
+|---|---|
+| `.github/workflows/release.yml` | `windows-latest`: .NET 10, Java 17, Mustang per `get-mustang.ps1` (Prüfsumme), Build und alle Tests in Release, `dotnet publish` self-contained win-x64 mit Version aus dem Tag, Inno Setup (vorinstalliert oder per choco), Installer + `.sha256` als Artefakt; bei Tags zusätzlich GitHub-Release (`--generate-notes`, Vorabversion bei `-…`) |
+| `installer/ERechnung.iss` | Inno Setup 6, `PrivilegesRequired=lowest` → `%LOCALAPPDATA%\Programs\E-Rechnung`, Startmenü des Benutzers, optional Desktop-Symbol, Deutsch, x64, ab Windows 10 1809. Update entfernt alte `*.dll` und überschreibt; `erechnung.settings.json` und alle Daten bleiben |
+
+**Hinweise**
+
+- Bei Installation pro Benutzer ist `erechnung.settings.json` neben der EXE nur für diesen Benutzer wirksam. Eine
+  Vorgabe für alle Benutzer des Terminal Servers geht damit nicht über den Programmordner; jeder wählt die
+  Speicherorte beim ersten Start (oder ein Admin verteilt `%APPDATA%\ERechnung\settings.json`).
+- Auf Terminal Servern mit AppLocker/Software-Einschränkung kann das Ausführen aus `%LOCALAPPDATA%` gesperrt sein –
+  vor dem Rollout prüfen (Phase 6).
+- Der Installer ist nicht signiert (SmartScreen-Warnung). Eine Authenticode-Signatur bleibt für Phase 6 offen.
+- Jeder Benutzer installiert und aktualisiert selbst; die Programmversionen der Benutzer können auseinanderlaufen.
+  Die Datenbank lehnt ältere Programme nach einer Schema-Migration ab (17.6, C3).
