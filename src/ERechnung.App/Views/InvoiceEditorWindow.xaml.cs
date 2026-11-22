@@ -48,22 +48,27 @@ public partial class InvoiceEditorWindow : Window
 
     private async Task RefreshPreviewAsync()
     {
-        if (!_webViewReady) return;
         if (_rendering) { _pending = true; return; }
 
         var snapshot = _vm.PreviewSnapshot();
-        if (snapshot is null) { PreviewState.Text = "Bitte eine Absendefirma wählen."; return; }
+        if (snapshot is null) { PreviewState.Text = "Bitte eine Absendefirma wählen."; _vm.ApplyLayoutProblems([]); return; }
 
         _rendering = true;
-        PreviewState.Text = "wird aktualisiert …";
+        var webView = _webViewReady;
+        PreviewState.Text = webView ? "wird aktualisiert …" : "";
         try
         {
-            var path = await Task.Run(() => _vm.WritePreviewFile(snapshot));
-            if (path is not null)
+            // Auch ohne WebView2 rendern: Überlauf/Überlappung müssen in den Prüfmeldungen erscheinen
+            var result = await Task.Run(() => _vm.RenderPreview(snapshot, writeFile: webView));
+            if (result is not null)
             {
-                Preview.CoreWebView2.Navigate(new Uri(path).AbsoluteUri + "#toolbar=0&view=FitH");
-                DeletePreviewFile(_currentPreview);
-                _currentPreview = path;
+                _vm.ApplyLayoutProblems(result.LayoutProblems);
+                if (result.Path is { } path)
+                {
+                    Preview.CoreWebView2.Navigate(new Uri(path).AbsoluteUri + "#toolbar=0&view=FitH");
+                    DeletePreviewFile(_currentPreview);
+                    _currentPreview = path;
+                }
             }
             PreviewState.Text = "";
         }
