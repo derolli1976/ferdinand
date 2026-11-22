@@ -3,7 +3,7 @@
 Einfaches Werkzeug zur Erfassung von Rechnungen (max. 3 Positionen, einseitig) und Erzeugung von
 ZUGFeRD-Rechnungen (PDF/A-3 mit eingebettetem XML, Profil **EN 16931 / Comfort**) für eine Firmengruppe.
 
-Stand: 2026-11-22 · Status: freigegeben, Entscheidungen siehe Abschnitt 9 · Phasen 0–4 umgesetzt (Abschnitte 10–14)
+Stand: 2026-11-22 · Status: freigegeben, Entscheidungen siehe Abschnitt 9 · Phasen 0–5 umgesetzt (Abschnitte 10–15) · Review und Phase 5b siehe Abschnitt 17
 
 ---
 
@@ -210,6 +210,7 @@ Entwurf ──(Finalisieren)──▶ Finalisiert ──(als versendet markieren
 | **3 – Oberfläche** | Stammdaten (Firmen, Empfänger), Rechnungsmaske, Vorschau, Rechnungsliste mit Status | nutzbares Tool |
 | **4 – Vorlagen** | Upload und Prüfung, Layout-Editor mit Live-Vorschau | eigenes Corporate Design je Firma |
 | **5 – Storno/Gutschrift** | Rechnungsarten, Bezug auf Ursprungsrechnung | Korrekturfälle abgedeckt |
+| **5b – Review-Korrekturen** | Befunde aus dem Review Fachlogik/Sicherheit (Abschnitt 17) | robuste Eingabe, sichere Ablage |
 | **6 – Auslieferung** | Self-contained Build, Test auf Terminal Server, Kurzanleitung | einsatzbereit |
 
 **Qualitätssicherung:** Jede Testrechnung (alle Steuerfälle) wird automatisiert gegen den KoSIT-Validator
@@ -554,3 +555,77 @@ Die Kurzanleitung aus Phase 6 ist vorgezogen. Entscheidung: zwei Dokumente als M
   und rendert Beispiel-PDFs als Bild. `tools/DocBuild/screenshots.ps1` erzeugt alle Bildschirmfotos per
   UI-Automation neu (fiktive Demodaten). Anleitung dazu: `docs/anleitung/README.md`.
 - Nach Änderungen an der Oberfläche: Bildschirmfotos neu erzeugen und Texte prüfen.
+
+---
+
+## 17. Review Fachlogik und Sicherheit (2026-11-22) → Phase 5b
+
+Vor Phase 6 wurde die Anwendung in vier Teilen geprüft: Rechenlogik/Steuer/XML, Workflow/Datenbank/GoBD, Sicherheit,
+Oberfläche/PDF. Nur gelesen; Fälle mit Mustang 2.26 nachgestellt, 300.000 Zufallsrechnungen durchgerechnet.
+
+**Ergebnis:** Der Rechenkern ist fachlich sauber. Es gab keine Verstöße gegen BR-CO-10/13/14/15/16/17 (auch bei
+gemischten Sätzen). § 14 Abs. 4 UStG ist abgedeckt, nirgends steht „Gutschrift“. Es gibt keine SQL-Injection
+(alles über Dapper-Parameter), kein XML-Parsing (kein XXE) und keine bekannt anfälligen Pakete. Sperr-Trigger,
+CHECK-Constraints und Absender-Snapshot schützen finalisierte Rechnungen. Die Schwächen liegen bei Eingabe,
+Prüfungen, die erst nach dem Finalisieren greifen, und an den Rändern der Ablage.
+
+Entscheidungen (2026-11-22): **1** A1–A5 und B1–B5 werden als Phase 5b vor Phase 6 umgesetzt, B6–B10 und C nach
+Aufwand mitgenommen. **2** Die Lieferanschrift wird im PDF gedruckt, wenn sie abweicht. **3** Eine Überlappung
+blockiert das Finalisieren (wie ein Überlauf), die Warnung erscheint live im Editor. **4** Keine Hash-Kette; der
+Manipulationsschutz kommt als Betriebskonzept in Phase 6.
+
+### 17.1 Muss (Phase 5b)
+
+| # | Befund | Stelle | Maßnahme |
+|---|---|---|---|
+| A1 | Bei der Zahleneingabe gilt ein Punkt als Tausendertrenner: `9.99` → 999, `7.0` (Steuersatz) → 70 %. Dasselbe im Layout-Editor (mm) | `App/Services/AppServices.cs` `De.TryDecimal`; Layout-Editor-Bindings | Tausenderpunkt nur im Muster `^\d{1,3}(\.\d{3})+(,\d+)?$`, sonst Fehler „Komma als Dezimaltrenner“. Steuersatz außerhalb 0–30 % als Warnung |
+| A2 | Eine vorhandene Archiv-PDF ohne Datenbank-Eintrag wird beim Finalisieren überschrieben (z. B. nach Rücksicherung einer älteren Datenbank) | `InvoiceWorkflow.Finalize`, `WriteArchiveFile` | Nie überschreiben: Temp-Datei mit `CreateNew`, `Move` ohne `overwrite`. Eine vorhandene Datei nur bei identischem Hash weiterverwenden, sonst abbrechen mit klarer Meldung |
+| A3 | Überlappende Blöcke (z. B. lange Anschrift in den Titel) blockieren das Finalisieren nicht; die Warnung kommt erst nach dem Ablegen. Die Vorschau zeigt weder Überlappung noch Überlauf | `InvoiceDocumentGenerator.CreateFinal`, `InvoiceEditorViewModel.WritePreviewFile` | Überlappung wie Überlauf behandeln (`DocumentGenerationException`). Ergebnis der Vorschau als Prüfmeldung in der Maske anzeigen |
+| A4 | Ungültige Eingaben fallen erst beim Finalisieren oder gar nicht auf: USt-IdNr. ohne Länderpräfix (BR-CO-09, Mustang-Fehler); Steuerzeichen (z. B. U+000B aus Word) → Ausnahme in ZUGFeRD-csharp; sehr große Beträge → `OverflowException` bei jedem Tastendruck; Steuersatz mit 3 Nachkommastellen wird im XML auf 2 gerundet (BR-CO-17) | `InvoiceValidator`, `ZugferdWriter`, `InvoiceEditorViewModel.Recalculate`, `MasterDataViewModels` | Validator: USt-IdNr. `^[A-Z]{2}[A-Z0-9]{2,12}$` (normalisiert, auch im Stamm); alle Textfelder mit `XmlConvert.IsXmlChar` prüfen; Obergrenze je Position (Brutto ≤ 999.999.999,99); Steuersatz ≤ 2 Nachkommastellen. `Recalculate`/`Validate` gegen Overflow absichern. `Finalize` bildet alle Fehler der Erzeugung auf `FinalizeResult.Failed` ab |
+| A5 | Beim Kundenwechsel bleiben Ansprechpartner und Lieferanschrift des vorigen Kunden stehen. Sie landen auf der neuen Rechnung und über „Im Stamm speichern“ im fremden Stamm | `InvoiceEditorViewModel.OnSelectedRecipientChanged` | Ansprechpartner ersetzen, wenn er dem Standard des alten Stamms entsprach oder leer ist; Lieferanschrift zurücksetzen |
+| B1 | Der Bezug einer Korrektur wird nicht gegen das Original geprüft: BT-25/26 kommen aus dem Entwurf, Empfänger und Datum dürfen abweichen; `Kind`, `CorrectedInvoiceId`, `IsCancellation` sind über `UpdateDraft` änderbar | `CorrectionRules`, `InvoiceRepository.UpdateDraft` | BT-25/26 beim Finalisieren aus dem Original erzwingen; Datum ≥ Originaldatum; beim Storno gleicher Empfänger, bei Teilkorrektur Warnung bei abweichendem Namen; die drei Spalten aus der SET-Liste von `UpdateDraft` entfernen |
+| B2 | Prüfung (`Check`, Korrekturgrenze) und Sperren (`MarkFinalized`) laufen in getrennten Transaktionen; PDF und Hash stammen aus einem früheren Lesestand | `InvoiceWorkflow.Finalize`, `InvoiceRepository.MarkFinalized` | `BEGIN IMMEDIATE`; in `MarkFinalized` Entwurfsstand (Nummer, Brutto bzw. Prüfsumme der Daten) vergleichen und Korrekturgrenze erneut prüfen |
+| B3 | Kein Nachweis, dass die geschriebene Datei dem gespeicherten Hash entspricht (SMB-Abbruch); der allgemeine `catch` löscht die Datei auch bei möglicherweise erfolgtem Commit | `WriteArchiveFile`, `Finalize` | Mit `Flush(true)` schreiben, nach dem `Move` zurücklesen und Hash vergleichen. Nach einem Fehler in `MarkFinalized` Status neu lesen und die Datei nur löschen, wenn die Rechnung noch Entwurf ist |
+| B4 | Sitzungssperre: Ein Fehler beim Schreiben der Info-Datei lässt das Handle offen und meldet „gesperrt“. Jeder Ein-/Ausgabefehler (Netzlaufwerk weg) wird als „gesperrt“ gemeldet | `SessionLock.TryAcquire` | Handle im Fehlerfall freigeben; nur Sharing Violation (HResult 32/33) als „belegt“ werten, sonst eigene Meldung; Fehler der Info-Datei ignorieren, Sperre behalten |
+| B5 | Der PDF-Pfad aus der Datenbank wird ungeprüft per ShellExecute geöffnet (absolute oder `..`-Pfade) | `InvoiceWorkflow.ResolveArchivePath`, `VerifyArchive`, `MainViewModel.OpenPdf` | Pfad mit `GetFullPath` normalisieren, muss unter `ArchiveRoot` liegen und auf `.pdf` enden, sonst `null` |
+
+### 17.2 Soll (Phase 5b nach Aufwand)
+
+| # | Befund | Maßnahme |
+|---|---|---|
+| B6 | Die Lieferanschrift steht nur im XML (`ShipTo`), nicht im PDF; bei ihr wird nur das Land geprüft | Abweichende Lieferanschrift im PDF drucken (Entscheidung 2); `ValidateAddress` auch für die Lieferanschrift |
+| B7 | Die Vorschau wird nicht bereinigt (Links/JavaScript-Annotationen des Briefbogens aktiv); keine Größengrenze für Briefbögen | `PdfASanitizer` auch in `Preview`; Seitenschlüssel per Whitelist; Briefbogen ≤ 5 MB vor dem Lesen prüfen |
+| B8 | Vorschau-PDFs mit Kundendaten bleiben in `%TEMP%\ERechnung` | Beim Start alte `vorschau-*.pdf` löschen; WebView2 und Debounce-Timer beim Schließen freigeben/stoppen |
+| B9 | Zahlenspalten können bei Schriftgröße 12 umbrechen und die nächste Zeile überdecken (nur Beschreibung zählt für die Zeilenhöhe) | Zeilenhöhe als Maximum über alle Zellen; Beispielrechnung im Layout-Editor mit großen Beträgen |
+| B10 | Schlägt `OpenFile` nach dem Finalisieren fehl, bleibt der Editor mit finalisierter Rechnung offen; Fehler beim Finalisieren erscheinen nur im allgemeinen Dialog | `OpenFile` absichern, Editor immer schließen; Fehler beim Finalisieren mit Bezug zur Rechnung melden |
+| C1 | `SafeName` behandelt reservierte Windows-Namen (`NUL`, `CON` …) und Länge nicht; Rechnungsnummer ohne Zeichensatz-/Längengrenze | Reservierte Namen mit `_` versehen; Nummer auf `[A-Za-z0-9._/-]`, max. 40 Zeichen; Kürzel begrenzen |
+| C2 | `PdfPathInUse` nur bei vorhandener Datei geprüft; kein UNIQUE-Index auf `pdf_path`, Kürzel der Absendefirma nicht eindeutig | Prüfung immer; UNIQUE-Index `pdf_path COLLATE NOCASE WHERE status<>'Draft'` (Schema v3); eindeutiges Kürzel |
+| C3 | Datenbank: Journal-Modus wird beim Start nicht geprüft (WAL auf SMB); neuere Schemaversion wird akzeptiert; keine Sicherung vor Migration | Beim Start `journal_mode` prüfen und auf `DELETE` setzen, `synchronous=FULL`; neuere Version ablehnen; Kopie der DB vor Migration |
+| C4 | Eine defekte `settings.json` verhindert den Start | `JsonException` abfangen, verständliche Meldung |
+| C5 | BR-CO-25: ohne Fälligkeit und Zahlungsbedingung fehlt BT-9/BT-20 | Standardtext „Zahlbar sofort“ bzw. Erstattungshinweis, wenn beides leer |
+| C6 | Gelöschtes Rechnungsdatum wird still durch heute ersetzt; keine Plausibilität (Fälligkeit vor Rechnungsdatum, weit in Vergangenheit/Zukunft) | Leeres Datum als Fehler; Plausibilität als Warnung |
+| C7 | Stammdaten: ungespeicherte Änderungen gehen beim Wechsel der Auswahl/Suche ohne Rückfrage verloren | Rückfrage wie in der Rechnungsmaske |
+| C8 | `NumberExists` fragt bei jedem Tastendruck die Datenbank ab | Entprellen oder erst beim Verlassen des Feldes |
+| C9 | WebView2 nicht eingeschränkt | DevTools/Kontextmenü/Skripte aus, Navigation auf die Vorschaudatei begrenzen, neue Fenster blockieren |
+| C10 | `get-mustang.ps1` lädt ohne Prüfsumme | Erwarteten SHA-256 im Skript hinterlegen und vergleichen |
+
+### 17.3 Festlegungen / Befunde ohne Änderung
+
+- Kumulierte Teilkorrekturen können in der USt um 1 Cent über der Ursprungsrechnung liegen (die Grenze gilt auf
+  Brutto je Steuergruppe, die Steuer wird je Beleg herausgerechnet). Praktisch unerheblich, bleibt so.
+- Der Pflichthinweis bei AE/K (§ 14a UStG) ist änderbar; der VATEX-Code wird immer geschrieben. Bleibt so, der
+  Vorschlagstext ist vorbelegt.
+- Das PDF zeigt Brutto-Einzelpreise, das XML Netto-Preise mit ggf. Preisbasis (BT-149). Gewolltes Design (Abschnitt 4).
+- Korrekturen als Typ 381 mit positiven Beträgen sind EN-16931-konform (Abschnitt 9.2).
+
+### 17.4 Betrieb (in Phase 6 dokumentieren)
+
+Prüfsumme, Schreibschutz und Sperr-Trigger schützen vor Fehlbedienung, nicht vor jemandem mit Schreibrecht auf
+das Netzlaufwerk. Für GoBD festhalten:
+
+- NTFS-Rechte: Ablage für Benutzer nur Erstellen/Lesen (kein Ändern/Löschen); Datenordner nur für die Gruppe der
+  Programmbenutzer; Programmordner (inkl. `erechnung.settings.json`) nur lesend.
+- Versionierte Sicherung auf dem Server (Schattenkopien/Snapshots) von Datenbank und Ablage.
+- Server 2022 und WebView2-Runtime aktuell halten (PDF-Engine `Windows.Data.Pdf`).
+- Vor jeder Auslieferung `dotnet list package --vulnerable --include-transitive` ausführen.
+- Eine Hash-Kette mit externem Kettenkopf wird vorerst nicht gebaut (Entscheidung 4).
