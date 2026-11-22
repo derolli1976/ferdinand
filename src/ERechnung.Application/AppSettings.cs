@@ -19,15 +19,20 @@ public sealed record AppSettings
 
 /// <summary>
 /// Lädt/speichert <see cref="AppSettings"/>. Reihenfolge beim Laden:
-/// 1. <c>erechnung.settings.json</c> neben der EXE (vom Administrator für alle Benutzer vorgegeben),
-/// 2. <c>%APPDATA%\ERechnung\settings.json</c> (pro Benutzer).
+/// 1. <c>erechnung.settings.json</c> neben der EXE (Vorgabe für alle, die dieses Programmverzeichnis nutzen),
+/// 2. <c>%ProgramData%\ERechnung\erechnung.settings.json</c> (Vorgabe für alle Benutzer des Rechners – bei der
+///    Installation pro Benutzer, z. B. auf dem Terminal Server),
+/// 3. <c>%APPDATA%\ERechnung\settings.json</c> (pro Benutzer).
 /// Gespeichert wird immer pro Benutzer.
 /// </summary>
-public sealed class SettingsStore(string? appDirectory = null, string? userDirectory = null)
+public sealed class SettingsStore(string? appDirectory = null, string? userDirectory = null, string? commonDirectory = null)
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     private readonly string _machineFile = Path.Combine(appDirectory ?? AppContext.BaseDirectory, "erechnung.settings.json");
+    private readonly string _commonFile = Path.Combine(
+        commonDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ERechnung"),
+        "erechnung.settings.json");
     private readonly string _userFile = Path.Combine(
         userDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ERechnung"), "settings.json");
 
@@ -44,7 +49,7 @@ public sealed class SettingsStore(string? appDirectory = null, string? userDirec
     {
         var errors = new List<string>();
         AppSettings? result = null;
-        foreach (var file in new[] { _machineFile, _userFile })
+        foreach (var file in new[] { _machineFile, _commonFile, _userFile })
         {
             if (!File.Exists(file)) continue;
             try

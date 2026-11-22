@@ -378,3 +378,17 @@ public sealed class SollUiTests : IDisposable
         Assert.True(vm.TrySave());
     }
 }
+
+public class AppInfoTests
+{
+    [Theory]
+    [InlineData("0.1.0+017231d3e22229e1e5135b208b4ce6a0453713c7", "0.1.0")]
+    [InlineData("0.2.0-rc1+abc", "0.2.0-rc1")]
+    [InlineData("1.0.0", "1.0.0")]
+    [InlineData(null, "0.0.0")]
+    public void Clean_RemovesBuildMetadata(string? informational, string expected) =>
+        Assert.Equal(expected, ERechnung.App.Services.AppInfo.Clean(informational));
+
+    [Fact]
+    public void Version_ComesFromAssembly() => Assert.Matches(@"^\d+\.\d+\.\d+", ERechnung.App.Services.AppInfo.Version);
+}

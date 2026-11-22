@@ -729,3 +729,15 @@ Abfrage der Speicherorte im Installer, Action bei Tag `v*` und manuell.
 - Der Installer ist nicht signiert (SmartScreen-Warnung). Eine Authenticode-Signatur bleibt für Phase 6 offen.
 - Jeder Benutzer installiert und aktualisiert selbst; die Programmversionen der Benutzer können auseinanderlaufen.
   Die Datenbank lehnt ältere Programme nach einer Schema-Migration ab (17.6, C3).
+
+### 18.1 Release 0.1.0 (2026-11-22)
+
+- **Startbild** (`SplashWindow`) mit Name und Version; schließt vor jedem Dialog beim Start und sonst, sobald das
+  Hauptfenster gezeichnet ist (mindestens 1 s, im Vordergrund). Die Version (`AppInfo.Version`, ohne Build-Metadaten)
+  steht auch in der Titelleiste. Standardversion für lokale Builds in `Directory.Build.props` (0.1.0); die
+  Release-Action setzt sie aus dem Tag.
+- **Vorgabe der Speicherorte für alle Benutzer** jetzt zusätzlich unter
+  `%ProgramData%\ERechnung\erechnung.settings.json` – nötig, weil bei Installation pro Benutzer jeder seinen eigenen
+  Programmordner hat. Reihenfolge: Programmordner → ProgramData → `%APPDATA%`.
+- Anleitungen (Bedienung, Einrichtung) und Bildschirmfotos auf den Stand von Phase 5b und Installer gebracht.
+- Gesamt **430 Tests**, alle grün.

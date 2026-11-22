@@ -81,7 +81,7 @@ public sealed class SollTests : IDisposable
         Directory.CreateDirectory(app);
         var machineFile = Path.Combine(app, "erechnung.settings.json");
         File.WriteAllText(machineFile, "{ \"DataDirectory\": ");
-        var store = new SettingsStore(app, user);
+        var store = new SettingsStore(app, user, Path.Combine(_dir, "common"));
 
         var defaults = store.Load(out var error);
         Assert.False(defaults.IsConfigured);
@@ -98,7 +98,7 @@ public sealed class SollTests : IDisposable
     [Fact]
     public void Settings_ValidFiles_HaveNoError()
     {
-        var store = new SettingsStore(Path.Combine(_dir, "app"), Path.Combine(_dir, "user"));
+        var store = new SettingsStore(Path.Combine(_dir, "app"), Path.Combine(_dir, "user"), Path.Combine(_dir, "common"));
         store.Load(out var error);
         Assert.Null(error);
         store.Save(new AppSettings { DataDirectory = @"\\server\user" });

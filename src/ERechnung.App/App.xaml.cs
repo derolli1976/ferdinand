@@ -2,6 +2,7 @@
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Markup;
+using System.Windows.Threading;
 using ERechnung.App.Services;
 using ERechnung.App.ViewModels;
 using ERechnung.App.Views;
@@ -25,6 +26,11 @@ public partial class App : System.Windows.Application
         FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
             new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(de.IetfLanguageTag)));
 
+        // Startbild mit Version sofort zeichnen – das Öffnen der Datenbank (Netzlaufwerk) kann dauern
+        var splash = new SplashWindow();
+        splash.Show();
+        splash.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+
         // Vorschau-PDFs (Kundendaten) aus früheren Sitzungen entfernen – auch extern geöffnete; Fehler ignorieren
         PreviewFiles.DeleteOld(PreviewFiles.MaxAge);
 
@@ -37,12 +43,16 @@ public partial class App : System.Windows.Application
         var store = new SettingsStore();
         var settings = store.Load(out var settingsError);
         if (settingsError is not null)
+        {
+            splash.CloseNow();
             MessageBox.Show(settingsError + "\n\nBitte die Speicherorte prüfen.", "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         AppServices services;
         while (true)
         {
             if (!settings.IsConfigured)
             {
+                splash.CloseNow();
                 var dialog = new SettingsWindow(settings);
                 if (dialog.ShowDialog() != true) { Shutdown(); return; }
                 settings = dialog.Result;
@@ -56,6 +66,7 @@ public partial class App : System.Windows.Application
                     var who = holder is null
                         ? "von einer anderen Sitzung"
                         : $"von {holder.User} auf {holder.Machine} (seit {holder.Since.ToLocalTime():dd.MM.yyyy HH:mm} Uhr)";
+                    splash.CloseNow();
                     var answer = MessageBox.Show(
                         $"Der Datenbestand wird gerade {who} verwendet.\n\nEs kann immer nur eine Person gleichzeitig arbeiten.\n\nErneut versuchen?",
                         "E-Rechnung", MessageBoxButton.YesNo, MessageBoxImage.Information);
@@ -70,6 +81,7 @@ public partial class App : System.Windows.Application
                 // kein Problem der Speicherorte – nicht auf „Speicherorte ändern“ umleiten
                 _sessionLock?.Dispose();
                 _sessionLock = null;
+                splash.CloseNow();
                 MessageBox.Show(ex.Message, "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown();
                 return;
@@ -78,6 +90,7 @@ public partial class App : System.Windows.Application
             {
                 _sessionLock?.Dispose();
                 _sessionLock = null;
+                splash.CloseNow();
                 var answer = MessageBox.Show(
                     $"Der Datenordner ist nicht erreichbar:\n{settings.DataDirectory}\n\n{ex.Message}\n\nSpeicherorte jetzt ändern?",
                     "E-Rechnung", MessageBoxButton.YesNo, MessageBoxImage.Warning);
@@ -87,13 +100,17 @@ public partial class App : System.Windows.Application
         }
 
         if (services.Database.JournalModeWasReset)
+        {
+            splash.CloseNow();
             MessageBox.Show(
                 "Die Datenbank war im WAL-Modus. Auf einem Netzlaufwerk kann das die Datenbank beschädigen; " +
                 "sie wurde deshalb auf den Standardmodus (DELETE) zurückgestellt.",
                 "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
 
         var ui = new UiService();
-        var window = new MainWindow { DataContext = new MainViewModel(services, ui) };
+        var window = new MainWindow { DataContext = new MainViewModel(services, ui), Title = $"{AppInfo.Name} {AppInfo.Version}" };
+        splash.CloseAfter(window);
         MainWindow = window;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         window.Show();

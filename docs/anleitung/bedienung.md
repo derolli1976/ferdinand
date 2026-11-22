@@ -26,8 +26,10 @@ Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
 
 ### Programmstart
 
-Starten Sie **E-Rechnung** über die Verknüpfung. Beim ersten Start fragt das Programm einmalig nach den
-Speicherorten; das erledigt in der Regel die Einrichtung.
+Starten Sie **E-Rechnung** über das Startmenü. Während das Programm die Daten öffnet, zeigt es kurz ein Startbild
+mit der **Versionsnummer**; sie steht auch in der Titelleiste (z. B. „E-Rechnung 0.1.0“). Geben Sie sie bei
+Rückfragen bitte mit an. Beim ersten Start fragt das Programm einmalig nach den Speicherorten; das erledigt in der
+Regel die Einrichtung.
 
 > **Es arbeitet immer nur eine Person gleichzeitig.** Ist das Programm schon bei jemand anderem geöffnet, erscheint
 > „Der Datenbestand wird gerade von … verwendet“. Bitten Sie die Kollegin oder den Kollegen, das Programm zu
@@ -82,7 +84,10 @@ Häufige Kunden legen Sie einmal im Reiter **Empfänger** an und übernehmen sie
 
 - **Neuer Empfänger**, Felder ausfüllen, **Speichern**.
 - **Land** als zweistelliger Ländercode: DE, AT, CH, FR … (Großbritannien ist **GB**, nicht UK).
-- Die **USt-IdNr.** des Kunden ist Pflicht bei Reverse Charge und bei innergemeinschaftlichen Lieferungen.
+- Die **USt-IdNr.** des Kunden ist Pflicht bei Reverse Charge und bei innergemeinschaftlichen Lieferungen. Sie
+  beginnt immer mit dem Länderkürzel (z. B. ATU12345678); Leerzeichen entfernt das Programm beim Speichern.
+- Wechseln Sie zu einem anderen Empfänger oder ändern Sie die Suche, ohne gespeichert zu haben, fragt das Programm
+  nach: **Ja** speichert, **Nein** verwirft die Änderungen, **Abbrechen** bleibt beim bisherigen Empfänger.
 - **Löschen** entfernt den Kunden nur aus dem Stamm. Bereits geschriebene Rechnungen behalten ihre Anschrift.
 
 Kunden lassen sich auch direkt in der Rechnungsmaske anlegen: Ist dort „Im Empfänger-Stamm speichern/aktualisieren“
@@ -112,13 +117,17 @@ die Summen, die offenen Hinweise und eine Vorschau der fertigen Rechnung.
 1. **Rechnung**
    - **Absendefirma**: die Firma der Gruppe, die die Rechnung stellt. Danach richten sich Briefbogen und Layout.
    - **Rechnungsnummer**: von Ihnen vergeben, z. B. RE-2026-0105. Jede Nummer darf je Absendefirma nur einmal
-     vorkommen; das Programm warnt sofort, wenn sie schon vergeben ist. Im Entwurf darf die Nummer noch fehlen.
-   - **Rechnungsdatum** und optional **Fällig am**.
+     vorkommen; das Programm warnt kurz nach der Eingabe, wenn sie schon vergeben ist. Erlaubt sind Buchstaben ohne
+     Umlaute, Ziffern, Leerzeichen und `- _ . /`, höchstens 40 Zeichen. Im Entwurf darf die Nummer noch fehlen.
+   - **Rechnungsdatum** (Pflicht) und optional **Fällig am**.
 2. **Empfänger**
    - Unter **Aus Stamm** den Kunden auswählen – die Anschrift wird übernommen und kann für diese Rechnung noch
      angepasst werden.
-   - **Ansprechpartner** erscheint als „z. Hd.“ im Anschriftfeld.
-   - **Abweichende Lieferanschrift** nur anhaken, wenn die Ware an eine andere Adresse geht.
+   - **Ansprechpartner** erscheint als „z. Hd.“ im Anschriftfeld. Wählen Sie einen anderen Kunden, wird der
+     Ansprechpartner des vorigen Kunden ersetzt und eine Lieferanschrift zurückgesetzt.
+   - **Abweichende Lieferanschrift** nur anhaken, wenn die Ware an eine andere Adresse geht. Sie muss vollständig
+     sein (Name, Straße, PLZ, Ort, Land) und wird auf der Rechnung unter den Positionen gedruckt
+     („Lieferanschrift: …“).
 3. **Leistung und Referenzen**
    - **Leistungsdatum** (Tag der Lieferung/Leistung) oder **Leistungszeitraum** (von – bis). Eins von beiden ist Pflicht.
    - **Bestellnr.** und **Referenz** des Kunden, falls vorhanden. Sie erscheinen im Infoblock der Rechnung.
@@ -131,11 +140,18 @@ die Summen, die offenen Hinweise und eine Vorschau der fertigen Rechnung.
    - **Umsatzsteuer**: „Steuerpflichtig“ mit 19 % oder 7 %, oder ein steuerfreier Fall (siehe Kapitel „Steuerfälle“).
    - **Leeren** löscht die Position.
 5. **Zahlungsbedingungen und Freitext**, z. B. „Zahlbar innerhalb von 14 Tagen ohne Abzug.“ Auch hier schlägt das
-   Programm zuletzt verwendete Texte vor.
+   Programm zuletzt verwendete Texte vor. Bleiben Zahlungsbedingung **und** Fälligkeitsdatum leer, druckt das
+   Programm „Zahlbar sofort ohne Abzug.“ (das verlangt die E-Rechnungs-Norm).
 6. **Speichern** – die Rechnung ist jetzt ein Entwurf in der Liste.
 
-Weitere Einheiten: Stk, Std, Tag, kg, m, m², l und pauschal. Mengen und Preise geben Sie mit Komma ein (2,5 oder
-1.234,56).
+Weitere Einheiten: Stk, Std, Tag, kg, m, m², l und pauschal.
+
+> **Zahlen immer mit Komma.** Mengen und Preise geben Sie mit Komma ein (2,5 oder 1.234,56). Ein Punkt ist nur als
+> Tausendertrenner erlaubt. Eine Eingabe wie „9.99“ lehnt das Programm ab („Bitte Komma als Dezimaltrenner
+> verwenden“), damit daraus nicht versehentlich 999 € werden.
+
+Texte, die Sie aus Word oder E-Mails einfügen, können unsichtbare Steuerzeichen enthalten. Das Programm entfernt sie
+beim Übernehmen automatisch.
 
 ### Wie gerechnet wird
 
@@ -155,15 +171,21 @@ Alle Preise sind brutto. Das Programm rechnet für jeden Steuersatz die enthalte
 
 ## Prüfen, Vorschau und Finalisieren
 
-### Hinweise
+### Fehler und Hinweise
 
-Oben rechts zeigt die Maske, ob die Rechnung vollständig ist. Solange dort Hinweise in Rot stehen, lässt sich die
-Rechnung nicht finalisieren. Speichern als Entwurf geht trotzdem jederzeit.
+Oben rechts zeigt die Maske laufend, ob die Rechnung vollständig ist. Es gibt zwei Arten von Meldungen:
+
+- **Fehler (rot)**: Pflichtangaben fehlen oder sind falsch, oder die Rechnung passt nicht auf die Seite. Der Status
+  lautet dann z. B. „1 Fehler – noch nicht finalisierbar“. Speichern als Entwurf geht trotzdem jederzeit.
+- **Hinweise (gelb, „bitte prüfen“)**: Angaben, die ungewöhnlich, aber erlaubt sind – z. B. ein Steuersatz über 30 %,
+  ein Fälligkeitsdatum vor dem Rechnungsdatum, ein Rechnungsdatum mehr als ein Jahr zurück oder mehr als 30 Tage in
+  der Zukunft, oder eine Rechnungskorrektur an einen anderen Empfängernamen. Hinweise verhindern das Finalisieren
+  nicht; der Status lautet dann „Bereit zum Finalisieren – 1 Hinweis(e) prüfen“.
 
 ![Hinweise](bilder/b04-hinweise.png)
-*Abb. 4: Entwurf mit einem offenen Hinweis – die Rechnungsnummer fehlt noch*{.bild}
+*Abb. 4: Entwurf mit einem offenen Fehler – die Rechnungsnummer fehlt noch*{.bild}
 
-Stehen dort keine Hinweise mehr, erscheint in Grün **„Bereit zum Finalisieren“**.
+Gibt es weder Fehler noch Hinweise, erscheint in Grün **„Bereit zum Finalisieren“**.
 
 ### Vorschau
 
@@ -171,12 +193,13 @@ Die Vorschau zeigt die Rechnung so, wie sie gedruckt wird – auf dem Briefbogen
 Wasserzeichen „ENTWURF“. Sie aktualisiert sich kurz nach jeder Eingabe. **Vorschau extern öffnen** zeigt sie im
 PDF-Programm, z. B. zum Ausdrucken eines Entwurfs.
 
-Passt der Inhalt nicht auf die Seite (z. B. bei sehr langen Beschreibungen), erscheint ein Hinweis. Kürzen Sie dann
-die Texte. Die Rechnung ist immer einseitig.
+Passt der Inhalt nicht auf die Seite (z. B. bei sehr langen Beschreibungen) oder überdeckt eine lange Anschrift den
+Rechnungsinhalt, erscheint das sofort als **Fehler**. Kürzen Sie dann die Texte. Die Rechnung ist immer einseitig.
 
 ### Finalisieren
 
-Klicken Sie auf **Finalisieren…** und bestätigen Sie die Rückfrage. Das Programm
+Klicken Sie auf **Finalisieren…** und bestätigen Sie die Rückfrage. Gibt es noch gelbe Hinweise, stehen sie in der
+Rückfrage – prüfen Sie sie, bevor Sie mit „Ja“ bestätigen. Das Programm
 
 1. speichert die Rechnung und prüft sie ein letztes Mal,
 2. erzeugt die E-Rechnung (PDF/A-3 mit eingebettetem ZUGFeRD-XML),
@@ -262,6 +285,10 @@ Sie können ihn ändern. Zahlungsziel und Freitext der Ursprungsrechnung werden 
    Absendefirma und Bezug sind gesperrt.
 3. Eigene **Rechnungsnummer** eintragen, ggf. den Hinweistext anpassen, **Finalisieren…**.
 
+Ein Storno geht immer an **denselben Empfänger** wie die Ursprungsrechnung (Name, Anschrift, USt-IdNr.). Hat sich
+die Anschrift des Kunden inzwischen geändert, bleibt im Storno trotzdem die alte. Das Datum eines Stornos oder einer
+Korrektur darf nicht vor dem Datum der Ursprungsrechnung liegen.
+
 ![Storno](bilder/b06-storno.png)
 *Abb. 6: Entwurf einer Stornorechnung (hier zu Rechnung RE-2026-0102) – Positionen und Bezug sind gesperrt*{.bild}
 
@@ -311,14 +338,25 @@ sorgfältig mit der Altrechnung abgleichen.
 |---|---|
 | Die Rechnungsnummer fehlt. | Nummer eintragen. Im Entwurf darf sie fehlen, zum Finalisieren nicht. |
 | Die Rechnungsnummer „…“ ist für diese Absendefirma bereits vergeben. | Andere Nummer wählen. In der Liste nach der Nummer suchen. |
+| Die Rechnungsnummer darf nur Buchstaben (A–Z ohne Umlaute), Ziffern, Leerzeichen und - _ . / enthalten. | Sonderzeichen und Umlaute aus der Nummer entfernen. |
+| Das Rechnungsdatum fehlt. | Rechnungsdatum eintragen. |
+| … ist keine gültige Zahl. Bitte Komma als Dezimaltrenner verwenden (z. B. 9,99). | Zahl mit Komma statt Punkt eingeben. |
+| Betrag zu groß – bitte Menge und Einzelpreis prüfen. | Meist ein Tippfehler (zu viele Nullen). |
+| Empfänger: Die USt-IdNr. „…“ ist ungültig. | USt-IdNr. mit Länderkürzel eingeben, z. B. ATU12345678. |
+| Lieferanschrift: … fehlt. | Lieferanschrift vervollständigen oder den Haken „Abweichende Lieferanschrift“ entfernen. |
 | Leistungsdatum oder Leistungszeitraum angeben. | Unter „Leistung und Referenzen“ ein Datum bzw. Beginn und Ende eintragen. |
 | Reverse Charge / Innergemeinschaftliche Lieferung: Die USt-IdNr. des Empfängers ist Pflicht. | USt-IdNr. beim Empfänger eintragen. |
 | Innergemeinschaftliche Lieferung: Das Lieferland muss ein anderer EU-Staat sein. | Ländercode des Empfängers bzw. der Lieferanschrift prüfen – bei Lieferungen innerhalb Deutschlands ist der Fall „Steuerpflichtig“. |
 | Ländercode ist ungültig. | Zweistelligen Code verwenden, z. B. AT, CH, GB (nicht UK). |
 | Der Inhalt reicht bis … mm und überschreitet den unteren Rand. | Beschreibungen, Zahlungsbedingungen oder Freitext kürzen. |
+| Das Anschriftfeld / Der Informationsblock … überlappt den Rechnungsinhalt. | Anschrift bzw. Angaben kürzen (z. B. Zusatzzeile weglassen). Tritt das oft auf, das Layout von der Einrichtung anpassen lassen. |
+| Ein Storno muss an denselben Empfänger … gehen wie die Ursprungsrechnung. | Empfänger im Storno nicht ändern. |
+| Das Datum der Korrektur darf nicht vor dem Datum der Ursprungsrechnung liegen. | Rechnungsdatum des Stornos bzw. der Korrektur prüfen. |
+| In der Ablage liegt bereits eine Datei mit diesem Namen, die in der Datenbank nicht bekannt ist. | Nicht selbst löschen – die Einrichtung informieren (siehe Anleitung „Einrichtung“, Datensicherung). |
 | Die Korrektur übersteigt den noch nicht korrigierten Betrag von Rechnung … | Menge oder Preis der Korrektur verringern. Der mögliche Restbetrag steht oben in der Maske. |
 | Rechnung … ist bereits storniert. | Die Rechnung ist schon vollständig storniert; keine weitere Korrektur nötig. |
 | Der Briefbogen der Absendefirma ist für PDF/A-3 nicht geeignet. | Die Einrichtung muss den Briefbogen austauschen (siehe Anleitung „Einrichtung“). |
 | Der Datenbestand wird gerade von … verwendet. | Jemand anderes arbeitet mit dem Programm. Warten bzw. bitten, das Programm zu schließen, dann „Ja“. |
 | Der Datenordner ist nicht erreichbar. | Netzlaufwerk prüfen (VPN, Anmeldung). Mit „Ja“ lassen sich die Speicherorte neu wählen – im Zweifel die Einrichtung fragen. |
+| Die Datenbank stammt von einer neueren Programmversion. | Ihr Programm ist veraltet – die neue Version installieren (die Einrichtung hat den Installer). |
 | Die eingebettete Vorschau ist auf diesem Rechner nicht verfügbar. | **Vorschau extern öffnen** verwenden; alles andere funktioniert normal. |

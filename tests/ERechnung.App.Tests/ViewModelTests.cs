@@ -654,12 +654,29 @@ public sealed class StartupTests : IDisposable
     }
 
     [Fact]
+    public void Settings_CommonFile_AppliesToAllUsers_ButAppFileWins()
+    {
+        var app = Path.Combine(_dir, "app");
+        var common = Path.Combine(_dir, "common");
+        Directory.CreateDirectory(app);
+        Directory.CreateDirectory(common);
+        var store = new SettingsStore(app, Path.Combine(_dir, "user"), common);
+        store.Save(new AppSettings { DataDirectory = @"\\server\user" });
+
+        File.WriteAllText(Path.Combine(common, "erechnung.settings.json"), """{ "DataDirectory": "\\\\server\\alle" }""");
+        Assert.Equal(@"\\server\alle", store.Load().DataDirectory);
+
+        File.WriteAllText(Path.Combine(app, "erechnung.settings.json"), """{ "DataDirectory": "\\\\server\\programm" }""");
+        Assert.Equal(@"\\server\programm", store.Load().DataDirectory);
+    }
+
+    [Fact]
     public void Settings_MachineFileWins_SaveGoesToUserFile()
     {
         var app = Path.Combine(_dir, "app");
         var user = Path.Combine(_dir, "user");
         Directory.CreateDirectory(app);
-        var store = new SettingsStore(app, user);
+        var store = new SettingsStore(app, user, Path.Combine(_dir, "common"));
         Assert.False(store.Load().IsConfigured);
 
         store.Save(new AppSettings { DataDirectory = @"\\server\user" });
