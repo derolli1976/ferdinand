@@ -1,7 +1,10 @@
 using System.Data;
+using System.Security.Cryptography;
+using System.Text;
 using Dapper;
 using ERechnung.Core.Calculation;
 using ERechnung.Core.Model;
+using ERechnung.Core.Validation;
 using Microsoft.Data.Sqlite;
 
 namespace ERechnung.Data;
@@ -35,7 +38,11 @@ public sealed class InvoiceRepository(Database db)
         return id;
     }
 
-    /// <summary>Überschreibt Kopf und Positionen eines Entwurfs.</summary>
+    /// <summary>
+    /// Überschreibt Kopf und Positionen eines Entwurfs. Art, Bezug und Storno-Kennzeichen (<see cref="Invoice.Kind"/>,
+    /// <see cref="Invoice.CorrectedInvoiceId"/>, <see cref="Invoice.IsCancellation"/>) werden nur beim Anlegen gesetzt
+    /// und hier nicht geändert.
+    /// </summary>
     public void UpdateDraft(Invoice invoice)
     {
         Execute(() =>
@@ -44,7 +51,7 @@ public sealed class InvoiceRepository(Database db)
             using var tx = c.BeginTransaction();
             EnsureDraft(c, tx, invoice.Id);
             var row = ToRow(invoice);
-            c.Execute($"UPDATE invoices SET {string.Join(", ", HeaderColumns.Select(col => $"{col} = {Param(col)}"))} WHERE id = @Id;", row, tx);
+            c.Execute($"UPDATE invoices SET {string.Join(", ", UpdateColumns.Select(col => $"{col} = {Param(col)}"))} WHERE id = @Id;", row, tx);
             c.Execute("DELETE FROM invoice_lines WHERE invoice_id = @Id;", new { invoice.Id }, tx);
             InsertLines(c, tx, invoice.Id, invoice.Lines);
             tx.Commit();
@@ -115,9 +122,14 @@ public sealed class InvoiceRepository(Database db)
     public IReadOnlyList<Invoice> FinalCorrectionsOf(long originalId)
     {
         using var c = db.Open();
+        return FinalCorrectionsOf(c, null, originalId);
+    }
+
+    private static List<Invoice> FinalCorrectionsOf(SqliteConnection c, IDbTransaction? tx, long originalId)
+    {
         var ids = c.Query<long>("SELECT id FROM invoices WHERE corrected_invoice_id = @originalId AND status <> 'Draft' ORDER BY id;",
-            new { originalId });
-        return ids.Select(id => Get(id)!).ToList();
+            new { originalId }, tx).ToList();
+        return ids.Select(id => Get(c, tx, id)!).ToList();
     }
 
     /// <summary>Korrekturstand einer Rechnung.</summary>
@@ -139,18 +151,35 @@ public sealed class InvoiceRepository(Database db)
     /// <summary>
     /// Setzt einen Entwurf auf „finalisiert“. Wird vom Finalisieren-Ablauf aufgerufen, nachdem die
     /// Rechnung geprüft und PDF/A-3 + XML erzeugt wurden.
+    /// <para>
+    /// Läuft in einer IMMEDIATE-Transaktion (Schreibsperre ab dem ersten Befehl): Zwischen Lesen und Sperren kann keine
+    /// andere Sitzung schreiben. Darin wird geprüft, dass der Entwurf noch dem Stand <paramref name="expectedFingerprint"/>
+    /// (<see cref="Fingerprint"/> des Stands, aus dem das PDF erzeugt wurde) entspricht, und bei Korrekturen die
+    /// Betragsgrenze (<see cref="CorrectionRules.ValidateBalance"/>) erneut geprüft. Abweichungen →
+    /// <see cref="FinalizeConflictException"/>, es wird nichts geändert.
+    /// </para>
     /// </summary>
-    public void MarkFinalized(long id, SenderCompany senderSnapshot, string pdfPath, string pdfSha256, DateTimeOffset finalizedAt)
+    /// <param name="expectedFingerprint">Erwarteter Stand; <c>null</c> überspringt den Vergleich.</param>
+    public void MarkFinalized(long id, SenderCompany senderSnapshot, string pdfPath, string pdfSha256, DateTimeOffset finalizedAt,
+        string? expectedFingerprint = null)
     {
         string? number = null;
         Execute(() =>
         {
             using var c = db.Open();
-            using var tx = c.BeginTransaction();
+            using var tx = c.BeginTransaction(deferred: false); // BEGIN IMMEDIATE
             EnsureDraft(c, tx, id);
-            number = c.ExecuteScalar<string?>("SELECT number FROM invoices WHERE id = @id;", new { id }, tx);
+            var current = Get(c, tx, id)!;
+            number = current.Number;
             if (string.IsNullOrWhiteSpace(number))
                 throw new InvalidOperationException("Ohne Rechnungsnummer kann nicht finalisiert werden.");
+            if (expectedFingerprint is not null && Fingerprint(current) != expectedFingerprint)
+                throw new FinalizeConflictException(
+                    "Der Entwurf wurde während des Finalisierens geändert (z. B. in einer anderen Sitzung). Bitte prüfen und erneut finalisieren.");
+            if (current.Kind == InvoiceKind.Correction && current.CorrectedInvoiceId is long originalId
+                && Get(c, tx, originalId) is { } original
+                && CorrectionRules.ValidateBalance(current, original, FinalCorrectionsOf(c, tx, originalId)) is { Count: > 0 } conflicts)
+                throw new FinalizeConflictException(string.Join(" ", conflicts.Select(i => i.Message)));
             c.Execute("""
                 UPDATE invoices SET status = 'Finalized', sender_snapshot = @snapshot, pdf_path = @pdfPath,
                                     pdf_sha256 = @pdfSha256, finalized_at = @finalizedAt
@@ -177,11 +206,23 @@ public sealed class InvoiceRepository(Database db)
     public Invoice? Get(long id)
     {
         using var c = db.Open();
-        var row = c.QuerySingleOrDefault<InvoiceRow>("SELECT * FROM invoices WHERE id = @id;", new { id });
+        return Get(c, null, id);
+    }
+
+    private static Invoice? Get(SqliteConnection c, IDbTransaction? tx, long id)
+    {
+        var row = c.QuerySingleOrDefault<InvoiceRow>("SELECT * FROM invoices WHERE id = @id;", new { id }, tx);
         if (row is null) return null;
-        var lines = c.Query<LineRow>("SELECT * FROM invoice_lines WHERE invoice_id = @id ORDER BY position;", new { id });
+        var lines = c.Query<LineRow>("SELECT * FROM invoice_lines WHERE invoice_id = @id ORDER BY position;", new { id }, tx);
         return FromRow(row, lines.Select(FromRow).ToList());
     }
+
+    /// <summary>
+    /// Prüfsumme des gespeicherten Stands einer Rechnung (SHA-256 über die JSON-Darstellung aller Felder und Positionen).
+    /// <see cref="MarkFinalized"/> vergleicht sie, damit nur der Stand gesperrt wird, aus dem PDF und Hash erzeugt wurden.
+    /// </summary>
+    public static string Fingerprint(Invoice invoice) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(DbText.ToJson(invoice)!)));
 
     public IReadOnlyList<InvoiceSummary> List(InvoiceStatus? status = null, long? senderId = null, string? search = null, int limit = 500)
     {
@@ -260,6 +301,10 @@ public sealed class InvoiceRepository(Database db)
         "contact_person", "corrected_invoice_number", "corrected_invoice_date", "payment_terms", "due_date",
         "free_text", "gross_total", "corrected_invoice_id", "is_cancellation",
     ];
+
+    /// <summary>Beim Ändern eines Entwurfs: ohne Art und Bezug (BT-25/26 bleiben für Korrekturen zu Altrechnungen änderbar).</summary>
+    private static readonly string[] UpdateColumns =
+        HeaderColumns.Except(["kind", "corrected_invoice_id", "is_cancellation"]).ToArray();
 
     private static string Param(string column) => "@" + string.Concat(column.Split('_').Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
 

@@ -8,13 +8,14 @@ public class CorrectionRulesTests
 {
     private static readonly Invoice Original = new()
     {
-        Id = 10, Status = InvoiceStatus.Finalized, SenderId = 1, Number = "RE-10",
+        Id = 10, Status = InvoiceStatus.Finalized, SenderId = 1, Number = "RE-10", InvoiceDate = new DateOnly(2026, 11, 1),
         Lines = [Line(10, 11.90m, name: "A"), Line(2, 10.70m, 7m, name: "B")], // 119,00 € (19 %) + 21,40 € (7 %)
     };
 
     private static Invoice Correction(params InvoiceLine[] lines) => new()
     {
         Id = 20, Kind = InvoiceKind.Correction, SenderId = 1, CorrectedInvoiceId = 10, Lines = lines,
+        CorrectedInvoiceNumber = "RE-10", CorrectedInvoiceDate = new DateOnly(2026, 11, 1), InvoiceDate = new DateOnly(2026, 11, 21),
     };
 
     private static Invoice Storno() => Correction([.. Original.Lines]) with { IsCancellation = true };
@@ -95,6 +96,51 @@ public class CorrectionRulesTests
     {
         var prior = Final(Correction(Line(4, 11.90m)), 30);
         Assert.Equal(140.40m - 47.60m, CorrectionRules.Remaining(Original, [prior, Correction(Line(1, 5m)) with { Id = 32 }]));
+    }
+
+    [Fact]
+    public void Reference_MustMatchOriginal_NumberAndDate()
+    {
+        var issues = CorrectionRules.Validate(Correction(Line(1, 1m)) with { CorrectedInvoiceNumber = "RE-11", CorrectedInvoiceDate = new DateOnly(2026, 10, 1) }, Original, []);
+        Assert.Contains(issues, i => i.Field == "CorrectedInvoiceNumber" && i.Message.Contains("RE-10"));
+        Assert.Contains(issues, i => i.Field == "CorrectedInvoiceDate" && i.Message.Contains("01.11.2026"));
+    }
+
+    [Fact]
+    public void CorrectionDate_BeforeOriginal_IsRejected_SameDayAllowed()
+    {
+        Assert.Contains(CorrectionRules.Validate(Correction(Line(1, 1m)) with { InvoiceDate = new DateOnly(2026, 10, 31) }, Original, []),
+            i => i.Field == "InvoiceDate");
+        Assert.Empty(CorrectionRules.Validate(Correction(Line(1, 1m)) with { InvoiceDate = Original.InvoiceDate }, Original, []));
+    }
+
+    [Fact]
+    public void Storno_ToOtherRecipient_IsRejected()
+    {
+        var other = Storno() with { Recipient = Original.Recipient with { Address = Original.Recipient.Address with { Name = "Andere GmbH" } } };
+        Assert.Contains(CorrectionRules.Validate(other, Original, []), i => i.Field == "Recipient");
+        var vat = Storno() with { Recipient = Original.Recipient with { VatId = "DE111111111" } };
+        Assert.Contains(CorrectionRules.Validate(vat, Original, []), i => i.Field == "Recipient");
+    }
+
+    [Fact]
+    public void PartialCorrection_OtherRecipientName_IsAllowed() =>
+        Assert.Empty(CorrectionRules.Validate(Correction(Line(1, 1m)) with
+            { Recipient = Original.Recipient with { Address = Original.Recipient.Address with { Name = "Neu firmiert AG" } } }, Original, []));
+
+    [Fact]
+    public void Partial_HugeAmount_ReturnsIssue_InsteadOfOverflow() =>
+        Assert.Contains(CorrectionRules.Validate(Correction(Line(999_999_999m, decimal.MaxValue / 10)), Original, []),
+            i => i.Message.Contains("zu groß"));
+
+    [Fact]
+    public void ValidateBalance_ChecksOnlyStock_NotReference()
+    {
+        var prior = Final(Correction(Line(4, 11.90m)), 30);
+        var noReference = Correction(Line(7, 11.90m)) with { CorrectedInvoiceNumber = null };
+        var issues = CorrectionRules.ValidateBalance(noReference, Original, [prior]);
+        Assert.Contains(issues, i => i.Message.Contains("übersteigt"));
+        Assert.DoesNotContain(issues, i => i.Field == "CorrectedInvoiceNumber");
     }
 
     [Fact]

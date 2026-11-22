@@ -82,35 +82,66 @@ public sealed class InvoiceWorkflow
                 "Der Briefbogen der Absendefirma ist für PDF/A-3 nicht geeignet (bitte unter „Absendefirmen“ einen " +
                 "geeigneten hochladen oder den Briefbogen entfernen): " + string.Join(" ", templateCheck.Errors))]);
 
+        // Bezug einer Korrektur (BT-25/26) immer aus der Ursprungsrechnung, nicht aus dem Entwurf
+        var render = invoice;
+        if (invoice.Kind == InvoiceKind.Correction && invoice.CorrectedInvoiceId is long originalId && _invoices.Get(originalId) is { } original)
+            render = invoice with { CorrectedInvoiceNumber = original.Number, CorrectedInvoiceDate = original.InvoiceDate };
+
         FinalDocument doc;
         try
         {
-            doc = _generator.CreateFinal(invoice, sender, template, layout);
+            doc = _generator.CreateFinal(render, sender, template, layout);
         }
         catch (DocumentGenerationException ex)
         {
             return FinalizeResult.Failed([new("Layout", ex.Message)]);
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // z. B. Ausnahme der ZUGFeRD-Bibliothek oder beim PDF/A-Erzeugen – es wurde noch nichts abgelegt
+            return FinalizeResult.Failed([new("Document",
+                $"Die Rechnung konnte nicht erzeugt werden ({ex.Message}). Bitte die Eingaben und die Stammdaten der Absendefirma prüfen.")]);
+        }
 
         var relative = RelativeArchivePath(sender, invoice);
         var path = Path.Combine(ArchiveRoot, relative);
-        if (File.Exists(path) && _invoices.PdfPathInUse(relative))
+        if (_invoices.PdfPathInUse(relative))
             return FinalizeResult.Failed([new("Number", $"In der Ablage existiert bereits eine finalisierte Rechnung: {path}")]);
 
-        WriteArchiveFile(path, doc.Pdf); // eine verwaiste Datei (Abbruch nach dem Schreiben) wird ersetzt
+        bool written;
+        try
+        {
+            written = WriteArchiveFile(path, doc);
+        }
+        catch (ArchiveFileException ex)
+        {
+            return FinalizeResult.Failed([new(ex.Field, ex.Message)]);
+        }
+
         try
         {
             // relativ speichern: die Ablage darf später umziehen (anderes Laufwerk/Server)
-            _invoices.MarkFinalized(invoiceId, sender, relative, doc.Sha256, _time.GetLocalNow());
+            _invoices.MarkFinalized(invoiceId, sender, relative, doc.Sha256, _time.GetLocalNow(), InvoiceRepository.Fingerprint(invoice));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is DuplicateInvoiceNumberException or FinalizeConflictException)
         {
-            TryDelete(path);
-            if (ex is DuplicateInvoiceNumberException dup)
-                return FinalizeResult.Failed([new("Number", dup.Message)]);
+            // Transaktion wurde nicht festgeschrieben
+            if (written) TryDelete(path);
+            return FinalizeResult.Failed([new(ex is DuplicateInvoiceNumberException ? "Number" : "Status", ex.Message)]);
+        }
+        catch (Exception)
+        {
+            // Unklar, ob das Commit noch erfolgt ist (z. B. Netzwerkabbruch): Datei nur löschen, wenn sicher noch Entwurf
+            if (written && StillDraft(invoiceId)) TryDelete(path);
             throw;
         }
         return new FinalizeResult(true, [], path, doc.Warnings);
+    }
+
+    private bool StillDraft(long invoiceId)
+    {
+        try { return _invoices.Get(invoiceId)?.Status == InvoiceStatus.Draft; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; } // im Zweifel Datei behalten
     }
 
     /// <summary>Prüft, ob die abgelegte Datei unverändert ist (SHA-256).</summary>
@@ -123,9 +154,28 @@ public sealed class InvoiceWorkflow
         return hash == invoice.PdfSha256;
     }
 
-    /// <summary>Absoluter Pfad der abgelegten PDF einer finalisierten Rechnung (bezogen auf die aktuelle Ablage).</summary>
-    public string? ResolveArchivePath(Invoice invoice) =>
-        invoice.PdfPath is null ? null : Path.Combine(ArchiveRoot, invoice.PdfPath);
+    /// <summary>
+    /// Absoluter Pfad der abgelegten PDF einer finalisierten Rechnung (bezogen auf die aktuelle Ablage).
+    /// <c>null</c>, wenn der gespeicherte Pfad absolut ist, aus der Ablage herausführt (<c>..</c>) oder keine PDF ist –
+    /// der Pfad wird z. B. per Shell geöffnet und darf daher nur auf eine PDF in der Ablage zeigen.
+    /// </summary>
+    public string? ResolveArchivePath(Invoice invoice)
+    {
+        if (string.IsNullOrWhiteSpace(invoice.PdfPath) || Path.IsPathRooted(invoice.PdfPath)) return null;
+        string full;
+        try
+        {
+            full = Path.GetFullPath(Path.Combine(ArchiveRoot, invoice.PdfPath));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+        var root = Path.TrimEndingDirectorySeparator(ArchiveRoot) + Path.DirectorySeparatorChar;
+        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && full.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
+            ? full
+            : null;
+    }
 
     public string ArchivePath(SenderCompany sender, Invoice invoice) => Path.Combine(ArchiveRoot, RelativeArchivePath(sender, invoice));
 
@@ -194,15 +244,69 @@ public sealed class InvoiceWorkflow
     public (byte[]? Template, LayoutConfig Layout) LoadTemplate(long senderId) =>
         (_senders.GetTemplate(senderId)?.Pdf, LayoutConfig.FromJson(_senders.GetLayout(senderId)));
 
-    private static void WriteArchiveFile(string path, byte[] pdf)
+    /// <summary>Die Ablage-Datei kann nicht (sicher) geschrieben werden; wird als Prüfmeldung zurückgegeben.</summary>
+    private sealed class ArchiveFileException(string field, string message) : IOException(message)
+    {
+        public string Field { get; } = field;
+    }
+
+    /// <summary>
+    /// Legt die PDF schreibgeschützt ab, ohne je eine vorhandene Datei zu überschreiben. <c>true</c>, wenn die Datei in
+    /// diesem Lauf geschrieben wurde; <c>false</c>, wenn eine identische Datei (Rest eines abgebrochenen Laufs)
+    /// weiterverwendet wird.
+    /// </summary>
+    private static bool WriteArchiveFile(string path, FinalDocument doc)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (File.Exists(path)) return ReuseExisting(path, doc.Sha256);
+
         var temp = path + ".tmp";
-        File.WriteAllBytes(temp, pdf);
-        if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal);
-        File.Move(temp, path, overwrite: true);
+        TryDelete(temp); // eigene Temp-Datei eines abgebrochenen Laufs
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(doc.Pdf);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temp, path, overwrite: false);
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            TryDelete(temp);
+            return ReuseExisting(path, doc.Sha256); // gleichzeitig entstanden
+        }
+        catch
+        {
+            TryDelete(temp);
+            throw;
+        }
         File.SetAttributes(path, FileAttributes.ReadOnly);
+
+        // Nachweis, dass die abgelegte Datei dem gespeicherten Hash entspricht (z. B. Abbruch auf dem Netzlaufwerk)
+        if (HashOf(path) != doc.Sha256)
+        {
+            TryDelete(path);
+            throw new ArchiveFileException("Archive",
+                $"Die abgelegte Datei stimmt nicht mit dem erzeugten Dokument überein (Schreibfehler in der Ablage?): {path}. Bitte erneut finalisieren.");
+        }
+        return true;
     }
+
+    private static bool ReuseExisting(string path, string sha256)
+    {
+        if (HashOf(path) == sha256)
+        {
+            File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
+            return false;
+        }
+        throw new ArchiveFileException("Number",
+            $"In der Ablage liegt bereits eine Datei mit diesem Namen, die in der Datenbank nicht bekannt ist: {path}. " +
+            "Das kann z. B. nach dem Zurückspielen einer älteren Datenbank passieren. Die Datei wird nicht überschrieben – " +
+            "bitte manuell prüfen (ggf. eine andere Rechnungsnummer verwenden).");
+    }
+
+    private static string HashOf(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
 
     private static void TryDelete(string path)
     {
