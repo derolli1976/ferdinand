@@ -211,4 +211,77 @@ public sealed class CorrectionTests : IDisposable
         migrated.EnsureCreated();
         Assert.Equal(Dump(_db), Dump(migrated));
     }
+
+    // ------------------------------------------------------------------ Phase 5b (B1, B2)
+
+    [Fact]
+    public void UpdateDraft_DoesNotChangeKindLinkOrCancellationFlag_ButLegacyReference()
+    {
+        var original = Finalized("RE-1");
+        var storno = _invoices.Get(_invoices.CreateCorrection(original, Today, cancellation: true))!;
+
+        _invoices.UpdateDraft(storno with { Kind = InvoiceKind.Invoice, CorrectedInvoiceId = null, IsCancellation = false });
+        var reloaded = _invoices.Get(storno.Id)!;
+        Assert.Equal(InvoiceKind.Correction, reloaded.Kind);
+        Assert.Equal(original, reloaded.CorrectedInvoiceId);
+        Assert.True(reloaded.IsCancellation);
+
+        // Korrektur zu einer Altrechnung: Nummer/Datum der Ursprungsrechnung bleiben änderbar
+        var external = _invoices.Get(_invoices.CreateExternalCorrection(_senderId, Today))!;
+        _invoices.UpdateDraft(external with { CorrectedInvoiceNumber = "ALT-1", CorrectedInvoiceDate = Today.AddDays(-30) });
+        Assert.Equal("ALT-1", _invoices.Get(external.Id)!.CorrectedInvoiceNumber);
+        Assert.Equal(Today.AddDays(-30), _invoices.Get(external.Id)!.CorrectedInvoiceDate);
+    }
+
+    [Fact]
+    public void MarkFinalized_ChangedDraft_IsRejected_AndNothingChanges()
+    {
+        var id = _invoices.CreateDraft(_invoices.Get(Finalized("RE-1"))! with { Id = 0, Number = "RE-2", Status = InvoiceStatus.Draft });
+        var rendered = _invoices.Get(id)!;
+        _invoices.UpdateDraft(rendered with { FreeText = "nachträglich geändert" }); // z. B. andere Sitzung
+
+        Assert.Throws<FinalizeConflictException>(() =>
+            _invoices.MarkFinalized(id, new SenderCompany(), "RE-2.pdf", "hash", DateTimeOffset.Now, InvoiceRepository.Fingerprint(rendered)));
+        Assert.Equal(InvoiceStatus.Draft, _invoices.Get(id)!.Status);
+
+        _invoices.MarkFinalized(id, new SenderCompany(), "RE-2.pdf", "hash", DateTimeOffset.Now, InvoiceRepository.Fingerprint(_invoices.Get(id)!));
+        Assert.Equal(InvoiceStatus.Finalized, _invoices.Get(id)!.Status);
+    }
+
+    [Fact]
+    public void MarkFinalized_RechecksCorrectionLimit_InSameTransaction()
+    {
+        // Zwei Sitzungen haben je eine Korrektur über den ganzen Betrag geprüft; nur die erste darf gesperrt werden
+        var original = Finalized("RE-1");
+        var first = _invoices.CreateCorrection(original, Today);
+        var second = _invoices.CreateCorrection(original, Today);
+        Finalize(first, "KO-1");
+
+        _invoices.UpdateDraft(_invoices.Get(second)! with { Number = "KO-2" });
+        var ex = Assert.Throws<FinalizeConflictException>(() =>
+            _invoices.MarkFinalized(second, new SenderCompany(), "KO-2.pdf", "hash", DateTimeOffset.Now));
+        Assert.Contains("übersteigt", ex.Message);
+        Assert.Equal(InvoiceStatus.Draft, _invoices.Get(second)!.Status);
+
+        // Storno nach Teilkorrektur ebenso
+        var storno = _invoices.CreateCorrection(Finalized("RE-3"), Today, cancellation: true);
+        var partial = _invoices.CreateCorrection(_invoices.Get(storno)!.CorrectedInvoiceId!.Value, Today);
+        _invoices.UpdateDraft(_invoices.Get(partial)! with { Lines = [Line(1, 11.90m)] });
+        Finalize(partial, "KO-3");
+        _invoices.UpdateDraft(_invoices.Get(storno)! with { Number = "ST-3" });
+        Assert.Throws<FinalizeConflictException>(() => _invoices.MarkFinalized(storno, new SenderCompany(), "ST-3.pdf", "hash", DateTimeOffset.Now));
+    }
+
+    [Fact]
+    public void BeginTransaction_NotDeferred_TakesWriteLockImmediately()
+    {
+        // Grundlage für MarkFinalized: BeginTransaction(deferred: false) entspricht BEGIN IMMEDIATE
+        using var a = _db.Open();
+        using var tx = a.BeginTransaction(deferred: false);
+        using var b = _db.Open();
+        b.Execute("PRAGMA busy_timeout = 0;");
+        // Microsoft.Data.Sqlite wiederholt bei SQLITE_BUSY bis zum CommandTimeout (Standard 30 s)
+        var ex = Assert.Throws<SqliteException>(() => b.Execute("BEGIN IMMEDIATE;", commandTimeout: 1));
+        Assert.Equal(5, ex.SqliteErrorCode); // SQLITE_BUSY
+    }
 }

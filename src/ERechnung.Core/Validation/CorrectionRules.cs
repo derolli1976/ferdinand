@@ -33,6 +33,35 @@ public static class CorrectionRules
         if (original.SenderId != correction.SenderId)
             Error(nameof(Invoice.SenderId), "Die Absendefirma muss die der Ursprungsrechnung sein.");
 
+        // Bezug (BT-25/26) muss der Ursprungsrechnung entsprechen; beim Finalisieren wird er zusätzlich daraus übernommen
+        var number = original.Number ?? "";
+        if (correction.CorrectedInvoiceNumber?.Trim() != original.Number?.Trim())
+            Error(nameof(Invoice.CorrectedInvoiceNumber), $"Die Nummer der Ursprungsrechnung muss „{number}“ lauten.");
+        if (correction.CorrectedInvoiceDate != original.InvoiceDate)
+            Error(nameof(Invoice.CorrectedInvoiceDate), $"Das Datum der Ursprungsrechnung muss der {Date(original.InvoiceDate)} sein.");
+        if (correction.InvoiceDate < original.InvoiceDate)
+            Error(nameof(Invoice.InvoiceDate), $"Das Datum der Korrektur darf nicht vor dem Datum der Ursprungsrechnung ({Date(original.InvoiceDate)}) liegen.");
+
+        // Ein Storno hebt die Rechnung gegenüber demselben Empfänger auf. Bei einer Teilkorrektur ist ein abweichender
+        // Name (z. B. Umfirmierung) zulässig – eine nicht blockierende Warnung kennt das Modell noch nicht.
+        if (correction.IsCancellation && !SameRecipient(correction.Recipient, original.Recipient))
+            Error("Recipient", "Ein Storno muss an denselben Empfänger (Name, Anschrift, USt-IdNr.) gehen wie die Ursprungsrechnung.");
+
+        issues.AddRange(ValidateBalance(correction, original, priorCorrections));
+        return issues;
+    }
+
+    /// <summary>
+    /// Nur der Bestand: bereits storniert, Storno nach Teilkorrektur, Storno vollständig, Betragsgrenze je Steuergruppe.
+    /// Wird beim Finalisieren in der Sperr-Transaktion erneut geprüft (gleichzeitige Korrekturen).
+    /// </summary>
+    public static IReadOnlyList<ValidationIssue> ValidateBalance(Invoice correction, Invoice original, IReadOnlyList<Invoice> priorCorrections)
+    {
+        var issues = new List<ValidationIssue>();
+        void Error(string field, string message) => issues.Add(new ValidationIssue(field, message));
+
+        if (correction.Kind != InvoiceKind.Correction || correction.CorrectedInvoiceId is null) return issues;
+
         var prior = priorCorrections.Where(p => p.Id != correction.Id && p.Status != InvoiceStatus.Draft).ToList();
         var number = original.Number ?? "";
 
@@ -53,9 +82,19 @@ public static class CorrectionRules
         }
 
         // Teilkorrektur: je Steuergruppe höchstens den Restbetrag
+        Dictionary<(TaxCategory Category, decimal Rate), decimal> correctionGroups;
+        try
+        {
+            correctionGroups = Groups(correction);
+        }
+        catch (OverflowException)
+        {
+            Error(nameof(Invoice.Lines), "Die Beträge der Korrektur sind zu groß.");
+            return issues;
+        }
         var originalGroups = Groups(original);
         var priorGroups = prior.SelectMany(Groups).GroupBy(g => g.Key).ToDictionary(g => g.Key, g => g.Sum(x => x.Value));
-        foreach (var (key, gross) in Groups(correction))
+        foreach (var (key, gross) in correctionGroups)
         {
             if (!originalGroups.TryGetValue(key, out var originalGross))
             {
@@ -69,6 +108,13 @@ public static class CorrectionRules
         }
         return issues;
     }
+
+    private static bool SameRecipient(Recipient a, Recipient b) =>
+        a.Address == b.Address && NormalizedVatId(a.VatId) == NormalizedVatId(b.VatId);
+
+    private static string NormalizedVatId(string? vatId) => string.IsNullOrWhiteSpace(vatId) ? "" : VatIdFormat.Normalize(vatId);
+
+    private static string Date(DateOnly d) => d.ToString("dd.MM.yyyy", De);
 
     /// <summary>Noch nicht korrigierter Bruttobetrag der Rechnung.</summary>
     public static decimal Remaining(Invoice original, IEnumerable<Invoice> priorCorrections) =>

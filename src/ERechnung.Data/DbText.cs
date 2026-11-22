@@ -29,6 +29,12 @@ internal static class DbText
 /// <summary>Die Rechnung ist finalisiert und darf nicht mehr geändert oder gelöscht werden.</summary>
 public sealed class InvoiceLockedException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
 
+/// <summary>
+/// Beim Sperren stimmt der Entwurf nicht mehr mit dem erzeugten Dokument überein oder die Korrekturgrenze ist
+/// inzwischen überschritten (gleichzeitige Änderung). Es wurde nichts gespeichert.
+/// </summary>
+public sealed class FinalizeConflictException(string message) : InvalidOperationException(message);
+
 /// <summary>Die Rechnungsnummer ist für diese Absendefirma bereits vergeben.</summary>
 public sealed class DuplicateInvoiceNumberException(string number, Exception? inner = null)
     : InvalidOperationException($"Die Rechnungsnummer „{number}“ ist für diese Absendefirma bereits vergeben.", inner)

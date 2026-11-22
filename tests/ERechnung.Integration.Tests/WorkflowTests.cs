@@ -99,17 +99,124 @@ public sealed class WorkflowTests : IDisposable
     }
 
     [Fact]
-    public void Finalize_ReplacesOrphanedArchiveFile()
+    public void Finalize_ForeignArchiveFile_IsNeverOverwritten()
     {
+        // z. B. nach Rücksicherung einer älteren Datenbank: Datei liegt in der Ablage, die Datenbank kennt sie nicht
         var id = Draft("RE-ORPHAN");
-        var inv = _invoices.Get(id)!;
-        var path = _workflow.ArchivePath(_senders.Get(_senderId)!, inv);
+        var path = _workflow.ArchivePath(_senders.Get(_senderId)!, _invoices.Get(id)!);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "Rest eines abgebrochenen Laufs");
+        File.WriteAllText(path, "fremde Rechnung");
 
         var result = _workflow.Finalize(id);
-        Assert.True(result.Success);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, i => i.Field == "Number" && i.Message.Contains(path) && i.Message.Contains("manuell prüfen"));
+        Assert.Equal("fremde Rechnung", File.ReadAllText(path));
+        Assert.Equal(InvoiceStatus.Draft, _invoices.Get(id)!.Status);
+    }
+
+    [Fact]
+    public void Finalize_IdenticalLeftoverFile_IsReused()
+    {
+        // Rest eines abgebrochenen Laufs mit identischem Inhalt (fester Writer → reproduzierbarer Hash)
+        var workflow = new InvoiceWorkflow(_db, Path.Combine(_dir, "Ablage"), new ERechnung.Output.InvoiceDocumentGenerator(new FixedWriter()));
+        var id = Draft("RE-REST");
+        var path = workflow.ArchivePath(_senders.Get(_senderId)!, _invoices.Get(id)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, FixedWriter.Pdf);
+        File.WriteAllText(path + ".tmp", "alte Temp-Datei");
+
+        var result = workflow.Finalize(id);
+
+        Assert.True(result.Success, string.Join("; ", result.Issues.Select(i => i.Message)));
+        Assert.True(workflow.VerifyArchive(id));
+        Assert.True(File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly));
+    }
+
+    [Fact]
+    public void Finalize_StaleTempFile_IsReplaced_AndRemoved()
+    {
+        var id = Draft("RE-TMP");
+        var path = _workflow.ArchivePath(_senders.Get(_senderId)!, _invoices.Get(id)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path + ".tmp", "Rest");
+        File.SetAttributes(path + ".tmp", FileAttributes.ReadOnly);
+
+        Assert.True(_workflow.Finalize(id).Success);
+        Assert.False(File.Exists(path + ".tmp"));
         Assert.True(_workflow.VerifyArchive(id));
+    }
+
+    [Fact]
+    public void Finalize_PathInUse_IsRejected_EvenIfFileIsMissing()
+    {
+        var first = Draft("RE-PATH");
+        var path = _workflow.Finalize(first).PdfPath!;
+        File.SetAttributes(path, FileAttributes.Normal);
+        File.Delete(path); // Datei fehlt, die Datenbank kennt den Pfad aber
+
+        // anderer Absender-Datensatz mit gleichem Kürzel → gleicher Ablagepfad
+        var other = _senders.Insert(Samples.Sender() with { Id = 0 });
+        var second = _invoices.CreateDraft(_invoices.Get(first)! with { Id = 0, SenderId = other, Status = InvoiceStatus.Draft });
+
+        var result = _workflow.Finalize(second);
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, i => i.Field == "Number" && i.Message.Contains("bereits eine finalisierte"));
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void Finalize_ExceptionDuringGeneration_IsReturnedAsIssue_AndWritesNothing()
+    {
+        var workflow = new InvoiceWorkflow(_db, Path.Combine(_dir, "Ablage"), new ERechnung.Output.InvoiceDocumentGenerator(new FailingWriter()));
+        var id = Draft();
+
+        var result = workflow.Finalize(id);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, i => i.Field == "Document" && i.Message.Contains("Stammdaten kaputt"));
+        Assert.Equal(InvoiceStatus.Draft, _invoices.Get(id)!.Status);
+        Assert.False(Directory.Exists(workflow.ArchiveRoot) && Directory.EnumerateFiles(workflow.ArchiveRoot, "*", SearchOption.AllDirectories).Any());
+    }
+
+    [Fact]
+    public void Finalize_DraftChangedWhileRendering_IsRejected_AndFileRemoved()
+    {
+        var id = Draft("RE-RACE");
+        var writer = new ERechnung.Output.Xml.ZugferdCsharpWriter();
+        var racing = new CallbackWriter(writer, () => _invoices.UpdateDraft(_invoices.Get(id)! with { FreeText = "andere Sitzung" }));
+        var workflow = new InvoiceWorkflow(_db, Path.Combine(_dir, "Ablage"), new ERechnung.Output.InvoiceDocumentGenerator(racing));
+
+        var result = workflow.Finalize(id);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, i => i.Field == "Status" && i.Message.Contains("geändert"));
+        Assert.Equal(InvoiceStatus.Draft, _invoices.Get(id)!.Status);
+        Assert.False(File.Exists(workflow.ArchivePath(_senders.Get(_senderId)!, _invoices.Get(id)!)));
+    }
+
+    [Theory]
+    [InlineData(@"..\..\Windows\notepad.pdf")]
+    [InlineData(@"Etiketten\..\..\x.pdf")]
+    [InlineData(@"C:\Windows\x.pdf")]
+    [InlineData(@"\Windows\x.pdf")]
+    [InlineData(@"C:x.pdf")]
+    [InlineData(@"Etiketten\2026\RE-1.exe")]
+    [InlineData(@"Etiketten\2026\RE-1.pdf.lnk")]
+    [InlineData("")]
+    public void ResolveArchivePath_RejectsPathsOutsideArchive_OrNonPdf(string stored) =>
+        Assert.Null(_workflow.ResolveArchivePath(new Invoice { PdfPath = stored }));
+
+    [Fact]
+    public void ResolveArchivePath_AcceptsPdfInArchive_CaseInsensitive() =>
+        Assert.Equal(Path.Combine(_workflow.ArchiveRoot, "Etiketten", "2026", "RE-1.PDF"),
+            _workflow.ResolveArchivePath(new Invoice { PdfPath = @"Etiketten\.\2026\RE-1.PDF" }));
+
+    [Fact]
+    public void ResolveArchivePath_ArchiveRootIsPrefixOfSibling_IsRejected()
+    {
+        // „Ablage2“ beginnt mit „Ablage“, liegt aber nicht darin
+        Assert.Null(_workflow.ResolveArchivePath(new Invoice { PdfPath = @"..\Ablage2\x.pdf" }));
     }
 
     [Fact]
@@ -322,6 +429,38 @@ public sealed class WorkflowTests : IDisposable
         _invoices.UpdateDraft(_invoices.Get(second)! with { Lines = [lines[0] with { Quantity = 1 }] });
         Assert.True(_workflow.Finalize(second).Success);
         Assert.Equal(CorrectionState.Partial, _invoices.CorrectionStateOf(original)); // weitere Positionen offen
+    }
+
+    [Fact]
+    public void Correction_WithWrongReference_IsBlocked()
+    {
+        var original = Draft("RE-11");
+        Assert.True(_workflow.Finalize(original).Success);
+        var corr = _invoices.CreateCorrection(original, new DateOnly(2026, 12, 1));
+        _invoices.UpdateDraft(_invoices.Get(corr)! with { Number = "RK-11", CorrectedInvoiceNumber = "RE-99" });
+
+        var result = _workflow.Finalize(corr);
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, i => i.Field == "CorrectedInvoiceNumber");
+    }
+
+    /// <summary>Liefert immer dieselben Bytes (reproduzierbarer Hash).</summary>
+    private sealed class FixedWriter : ERechnung.Output.Xml.IEInvoiceWriter
+    {
+        public static readonly byte[] Pdf = "%PDF-1.7 feste Testdatei"u8.ToArray();
+        public byte[] CreateXml(Invoice i, SenderCompany s, ERechnung.Core.Calculation.InvoiceCalculation c) => "<x/>"u8.ToArray();
+        public byte[] CreatePdfA3(byte[] v, Invoice i, SenderCompany s, ERechnung.Core.Calculation.InvoiceCalculation c) => Pdf;
+    }
+
+    /// <summary>Echter Writer, der während der Erzeugung eine Aktion ausführt (z. B. Änderung aus einer anderen Sitzung).</summary>
+    private sealed class CallbackWriter(ERechnung.Output.Xml.IEInvoiceWriter inner, Action during) : ERechnung.Output.Xml.IEInvoiceWriter
+    {
+        public byte[] CreateXml(Invoice i, SenderCompany s, ERechnung.Core.Calculation.InvoiceCalculation c) => inner.CreateXml(i, s, c);
+        public byte[] CreatePdfA3(byte[] v, Invoice i, SenderCompany s, ERechnung.Core.Calculation.InvoiceCalculation c)
+        {
+            during();
+            return inner.CreatePdfA3(v, i, s, c);
+        }
     }
 
     [Fact]

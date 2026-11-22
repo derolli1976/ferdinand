@@ -58,7 +58,7 @@ public sealed class ZugferdCsharpWriter : IEInvoiceWriter
         d.SetSeller(s.Name, s.Postcode, s.City, s.Street, Country(s.CountryCode), legalOrganization: legal, addressLine3: s.Line2);
         // BR-O-02: bei "nicht steuerbar" keine USt-IdNr.
         if (!notTaxable && !string.IsNullOrWhiteSpace(sender.VatId))
-            d.AddSellerTaxRegistration(sender.VatId.Replace(" ", ""), TaxRegistrationSchemeID.VA);
+            d.AddSellerTaxRegistration(VatIdFormat.Normalize(sender.VatId), TaxRegistrationSchemeID.VA);
         if (!string.IsNullOrWhiteSpace(sender.TaxNumber))
             d.AddSellerTaxRegistration(sender.TaxNumber, TaxRegistrationSchemeID.FC);
         if (!string.IsNullOrWhiteSpace(sender.ContactName) || !string.IsNullOrWhiteSpace(sender.ContactEmail) || !string.IsNullOrWhiteSpace(sender.ContactPhone))
@@ -73,7 +73,7 @@ public sealed class ZugferdCsharpWriter : IEInvoiceWriter
         var contact = inv.ContactPerson ?? r.DefaultContact;
         if (!string.IsNullOrWhiteSpace(contact)) d.SetBuyerContact(contact);
         if (!notTaxable && !string.IsNullOrWhiteSpace(r.VatId))
-            d.AddBuyerTaxRegistration(r.VatId.Replace(" ", ""), TaxRegistrationSchemeID.VA);
+            d.AddBuyerTaxRegistration(VatIdFormat.Normalize(r.VatId), TaxRegistrationSchemeID.VA);
         if (!string.IsNullOrWhiteSpace(r.ElectronicAddress))
             d.SetBuyerElectronicAddress(r.ElectronicAddress, ElectronicAddressSchemeIdentifiers.ElectronicMailSmtp);
 
