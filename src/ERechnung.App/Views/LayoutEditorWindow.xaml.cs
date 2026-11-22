@@ -214,7 +214,7 @@ public partial class LayoutEditorWindow : Window
     {
         base.OnClosing(e);
         if (_closingConfirmed || !_vm.IsDirty) return;
-        var answer = MessageBox.Show(this, "Das Layout wurde geändert. Jetzt speichern?", "E-Rechnung",
+        var answer = MessageBox.Show(this, "Das Layout wurde geändert. Jetzt speichern?", AppInfo.Name,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (answer == MessageBoxResult.Cancel) { e.Cancel = true; return; }
         if (answer == MessageBoxResult.Yes && !_vm.TrySave()) e.Cancel = true;

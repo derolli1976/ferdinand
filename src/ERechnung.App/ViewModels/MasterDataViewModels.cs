@@ -152,6 +152,9 @@ public sealed partial class SendersViewModel : ObservableObject
     [RelayCommand]
     private void Save() => TrySave();
 
+    /// <summary>Beim Schließen des Fensters: <c>true</c>, wenn keine ungespeicherten Änderungen verloren gehen.</summary>
+    public bool ConfirmClose() => _guard.ConfirmLeave(TrySave);
+
     /// <summary>Speichert die Firma; <c>false</c> bei Eingabefehlern.</summary>
     public bool TrySave()
     {
@@ -345,6 +348,9 @@ public sealed partial class RecipientsViewModel : ObservableObject
 
     [RelayCommand]
     private void Save() => TrySave();
+
+    /// <summary>Beim Schließen des Fensters: <c>true</c>, wenn keine ungespeicherten Änderungen verloren gehen.</summary>
+    public bool ConfirmClose() => _guard.ConfirmLeave(TrySave);
 
     /// <summary>Speichert den Empfänger; <c>false</c> bei Eingabefehlern.</summary>
     public bool TrySave()

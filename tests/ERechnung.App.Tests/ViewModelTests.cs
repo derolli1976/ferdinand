@@ -36,6 +36,13 @@ internal sealed class FakeUi : IUiService
         OpenedFiles.Add(path);
     }
     public void OpenFolder(string path) { }
+    public List<object> OpenedWindows { get; } = [];
+    /// <summary>Ergebnis des Dialogs „Speicherorte“ (<c>null</c> = Abbrechen).</summary>
+    public AppSettings? SettingsResult { get; set; }
+    public void ShowSenders(SendersViewModel senders) => OpenedWindows.Add(senders);
+    public void ShowRecipients(RecipientsViewModel recipients) => OpenedWindows.Add(recipients);
+    public AppSettings? EditSettings(AppSettings current) { OpenedWindows.Add(current); return SettingsResult; }
+    public void ShowAbout(AboutViewModel about) => OpenedWindows.Add(about);
 }
 
 public sealed class ViewModelTests : IDisposable

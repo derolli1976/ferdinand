@@ -24,7 +24,7 @@ $A = [System.Windows.Automation.AutomationElement]
 $T = [System.Windows.Automation.TreeScope]
 $CT = [System.Windows.Automation.ControlType]
 $app = Join-Path $Repo 'artifacts\app'
-$exe = Join-Path $app 'ERechnung.exe'
+$exe = Join-Path $app 'Ferdinand.exe'
 $data = Join-Path $Repo 'artifacts\demo-anleitung'
 $out = Join-Path $Repo 'docs\anleitung\bilder'
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -43,7 +43,13 @@ function Find($parent, $name, $type = $null, [int]$timeout = 15) {
 }
 function Invoke($el) { $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function Click($parent, $name) { Invoke (Find $parent $name $CT::Button) }
-function Tab($parent, $name) { (Find $parent $name $CT::TabItem).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Milliseconds 700 }
+# Menüpunkt aufrufen, z. B. Menu $main 'Stammdaten' 'Absendefirmen…' (Invoke kehrt auch bei modalen Fenstern zurück)
+function Menu($main, $top, $item) {
+    (Find $main $top $CT::MenuItem).GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Start-Sleep -Milliseconds 500
+    Invoke (Find $A::RootElement $item $CT::MenuItem)
+    Start-Sleep -Milliseconds 700
+}
 function Shot($el, $file) {
     Start-Sleep -Milliseconds 400
     $rc = New-Object Native+RECT
@@ -70,16 +76,18 @@ function SelectRow($main, $cellText) {
 }
 # Rückfrage (MessageBox) mit der Vorgabe „Ja“ bestätigen – die Schaltflächen sind per UIA nicht erreichbar
 function ConfirmYes($main) {
-    $box = Find $main 'E-Rechnung' $CT::Window
+    $box = Find $main 'Ferdinand' $CT::Window
     [Native]::SetForegroundWindow([IntPtr]$box.Current.NativeWindowHandle) | Out-Null
     Start-Sleep -Milliseconds 400
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
 }
+# Hauptfenster am Titel „Ferdinand <Version>“ erkennen (Stammdaten-Fenster gehören zum selben Prozess)
 function MainWindow() {
-    $p = Get-Process ERechnung
-    $A::RootElement.FindFirst($T::Children, (Cond $A::ProcessIdProperty $p.Id))
+    $p = Get-Process Ferdinand
+    $c = New-Object System.Windows.Automation.AndCondition((Cond $A::ProcessIdProperty $p.Id), (Cond $A::ControlTypeProperty $CT::Window))
+    $A::RootElement.FindAll($T::Children, $c) | Where-Object { $_.Current.Name -match '^Ferdinand \d' } | Select-Object -First 1
 }
-function StopApp() { Get-Process ERechnung -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 1 }
+function StopApp() { Get-Process Ferdinand -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 1 }
 
 # ---------------------------------------------------------------- Vorbereitung
 StopApp
@@ -98,7 +106,7 @@ if (Test-Path $userSettings) { throw "Benutzereinstellungen vorhanden ($userSett
 # ---------------------------------------------------------------- Einrichtung: Startdialog
 Write-Host "Bildschirmfotos:"
 Start-Process $exe
-$dlg = Find $A::RootElement 'E-Rechnung – Speicherorte' $CT::Window 30
+$dlg = Find $A::RootElement 'Ferdinand – Speicherorte' $CT::Window 30
 Shot $dlg 'e01-speicherorte.png'
 StopApp
 Set-Content $settingsFile (@{ DataDirectory = $data } | ConvertTo-Json) -Encoding UTF8
@@ -110,23 +118,32 @@ Resize $main 1800 1100
 
 # ---------------------------------------------------------------- Bedienung: Liste, Empfänger
 Shot $main 'b01-rechnungsliste.png'
-Tab $main 'Empfänger'
-$list = $main.FindFirst($T::Descendants, (Cond $A::ControlTypeProperty $CT::List))
+Menu $main 'Stammdaten' 'Empfänger…'
+$recipients = Find $A::RootElement 'Empfänger' $CT::Window
+$list = $recipients.FindFirst($T::Descendants, (Cond $A::ControlTypeProperty $CT::List))
 if ($list) { $first = $list.FindFirst($T::Children, (Cond $A::ControlTypeProperty $CT::ListItem)); if ($first) { $first.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() } }
-Shot $main 'b02-empfaenger.png'
+Shot $recipients 'b02-empfaenger.png'
+CloseWin $recipients
 
-# ---------------------------------------------------------------- Einrichtung: Absendefirmen, Layout-Editor
-Tab $main 'Absendefirmen'
-Shot $main 'e02-absendefirmen.png'
-Click $main 'Layout bearbeiten…'
+# ---------------------------------------------------------------- Einrichtung: Absendefirmen, Layout-Editor, Über
+Menu $main 'Stammdaten' 'Absendefirmen…'
+$senders = Find $A::RootElement 'Absendefirmen' $CT::Window
+Resize $senders 1600 1250
+Shot $senders 'e02-absendefirmen.png'
+Click $senders 'Layout bearbeiten…'
 $layout = Find $A::RootElement 'Layout – Etiketten' $CT::Window
 Resize $layout 1900 1300
 Start-Sleep -Seconds 5
 Shot $layout 'e03-layout-editor.png'
 CloseWin $layout
+CloseWin $senders
+
+Menu $main 'Hilfe' 'Über Ferdinand…'
+$about = Find $A::RootElement 'Über Ferdinand' $CT::Window
+Shot $about 'e04-ueber.png'
+CloseWin $about
 
 # ---------------------------------------------------------------- Bedienung: Rechnungsmaske
-Tab $main 'Rechnungen'
 SelectRow $main 'RE-2026-0105'
 Click $main 'Öffnen'
 $editor = Find $A::RootElement 'Rechnung RE-2026-0105 (Entwurf)' $CT::Window
@@ -162,7 +179,7 @@ Start-Sleep -Seconds 6
 Shot $editor 'b07-teilkorrektur.png'
 CloseWin $editor
 
-Click $main 'Korrektur Altrechnung…'
+Menu $main 'Rechnung' 'Korrektur Altrechnung…'
 ConfirmYes $main
 $editor = Find $A::RootElement 'Rechnungskorrektur (Entwurf)' $CT::Window
 Resize $editor 1900 1250

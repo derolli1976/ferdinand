@@ -4,9 +4,10 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
-    <AssemblyName>ERechnung</AssemblyName>
+    <AssemblyName>Ferdinand</AssemblyName>
     <RootNamespace>ERechnung.App</RootNamespace>
-    <Product>E-Rechnung</Product>
+    <Product>Ferdinand</Product>
+    <ApplicationIcon>Assets\Ferdinand.ico</ApplicationIcon>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
   </PropertyGroup>
@@ -21,6 +22,11 @@
     <ProjectReference Include="..\ERechnung.Core\ERechnung.Core.csproj" />
     <ProjectReference Include="..\ERechnung.Data\ERechnung.Data.csproj" />
     <ProjectReference Include="..\ERechnung.Output\ERechnung.Output.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Ferdinand.ico" />
+    <Resource Include="Assets\Ferdinand-256.png" />
   </ItemGroup>
 
   <ItemGroup>

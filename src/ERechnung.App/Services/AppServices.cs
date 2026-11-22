@@ -42,6 +42,13 @@ public interface IUiService
     string? PickPdfFile();
     void OpenFile(string path);
     void OpenFolder(string path);
+    /// <summary>Fenster „Absendefirmen“ (modal, fragt beim Schließen nach ungespeicherten Änderungen).</summary>
+    void ShowSenders(ViewModels.SendersViewModel senders);
+    /// <summary>Fenster „Empfänger“ (modal, fragt beim Schließen nach ungespeicherten Änderungen).</summary>
+    void ShowRecipients(ViewModels.RecipientsViewModel recipients);
+    /// <summary>Dialog „Speicherorte“ mit den aktuellen Werten; <c>null</c> bei Abbruch.</summary>
+    AppSettings? EditSettings(AppSettings current);
+    void ShowAbout(ViewModels.AboutViewModel about);
 }
 
 /// <summary>Deutsche Zahlen- und Datumsformate für Eingabe und Anzeige.</summary>
