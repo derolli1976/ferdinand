@@ -26,13 +26,13 @@ jobs:
         shell: pwsh
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
 
-      - uses: actions/setup-java@v4   # Mustang-CLI für die Integrationstests
+      - uses: actions/setup-java@v5   # Mustang-CLI für die Integrationstests
         with:
           distribution: temurin
           java-version: "17"
@@ -65,7 +65,7 @@ jobs:
 
       - name: Testergebnisse sichern
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: testergebnisse
           path: artifacts/testresults
@@ -104,7 +104,7 @@ jobs:
           }
 
       - name: Installer als Artefakt
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: E-Rechnung-Setup-${{ steps.version.outputs.version }}
           path: artifacts/installer/*
