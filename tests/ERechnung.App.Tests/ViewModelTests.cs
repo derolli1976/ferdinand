@@ -549,6 +549,27 @@ public sealed class ViewModelTests : IDisposable
         Assert.Equal(before, _services.Senders.List().Count);
     }
 
+    [Fact]
+    public void Senders_Save_RejectsDuplicateAndTooLongShortName()
+    {
+        var existing = _services.Senders.List().First().ShortName;
+        var page = new SendersViewModel(_services, _ui);
+        page.NewCommand.Execute(null);
+        page.Name = "Muster Service GmbH";
+        page.VatId = "DE888888888";
+        page.Iban = "DE89 3704 0044 0532 0130 00";
+        var before = _services.Senders.List().Count;
+
+        page.ShortName = existing.ToUpperInvariant();
+        page.SaveCommand.Execute(null);
+        Assert.Contains(_ui.Messages, m => m.Contains("schon von einer anderen Absendefirma"));
+
+        page.ShortName = new string('x', SenderRules.MaxShortNameLength + 1);
+        page.SaveCommand.Execute(null);
+        Assert.Contains(_ui.Messages, m => m.Contains("zu lang"));
+        Assert.Equal(before, _services.Senders.List().Count);
+    }
+
     // ------------------------------------------------------------------ Hauptliste
 
     [Fact]

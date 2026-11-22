@@ -35,7 +35,9 @@ public partial class App : System.Windows.Application
         };
 
         var store = new SettingsStore();
-        var settings = store.Load();
+        var settings = store.Load(out var settingsError);
+        if (settingsError is not null)
+            MessageBox.Show(settingsError + "\n\nBitte die Speicherorte prüfen.", "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Warning);
         AppServices services;
         while (true)
         {
@@ -63,6 +65,15 @@ public partial class App : System.Windows.Application
                 services = new AppServices(settings);
                 break;
             }
+            catch (Exception ex) when (ex is ERechnung.Data.NewerDatabaseVersionException or ERechnung.Data.DatabaseMigrationException)
+            {
+                // kein Problem der Speicherorte – nicht auf „Speicherorte ändern“ umleiten
+                _sessionLock?.Dispose();
+                _sessionLock = null;
+                MessageBox.Show(ex.Message, "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
             {
                 _sessionLock?.Dispose();
@@ -74,6 +85,12 @@ public partial class App : System.Windows.Application
                 settings = settings with { DataDirectory = "" };
             }
         }
+
+        if (services.Database.JournalModeWasReset)
+            MessageBox.Show(
+                "Die Datenbank war im WAL-Modus. Auf einem Netzlaufwerk kann das die Datenbank beschädigen; " +
+                "sie wurde deshalb auf den Standardmodus (DELETE) zurückgestellt.",
+                "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Information);
 
         var ui = new UiService();
         var window = new MainWindow { DataContext = new MainViewModel(services, ui) };

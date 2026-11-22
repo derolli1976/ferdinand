@@ -671,3 +671,38 @@ Integration 74 mit Mustang).
   Microsoft.Data.Sqlite bis zum Command-Timeout).
 - Nicht umgesetzt, weil es in der Maske keine nicht blockierenden Hinweise gibt: Warnung bei Steuersatz außerhalb
   0–30 % und bei Teilkorrektur an einen anderen Empfängernamen. Wird mit 17.2 entschieden.
+
+### 17.6 Stand Phase 5b – Soll (2026-11-22)
+
+B6–B10 und C1–C10 sind umgesetzt, dazu die nicht blockierenden Hinweise. Gesamt **424 Tests**, alle grün
+(App 87, Core 145, Data 53, Output 59, Integration 80 mit Mustang). DemoData läuft durch.
+
+| # | Umsetzung |
+|---|---|
+| Hinweise | `IssueSeverity.Warning`: Steuersatz über 30 %, Fälligkeit vor dem Rechnungsdatum, Rechnungsdatum mehr als 1 Jahr zurück oder mehr als 30 Tage voraus, Teilkorrektur an einen anderen Empfängernamen. Die Maske zeigt sie gelb unter „Hinweise (bitte prüfen)“; Status „Bereit zum Finalisieren – N Hinweis(e) prüfen“; die Bestätigung vor dem Finalisieren listet sie auf |
+| B6 | Abweichende Lieferanschrift als Zeile „Lieferanschrift: …“ unter den Positionen (zählt für Überlauf/Überlappung); sie wird vollständig geprüft wie die Rechnungsanschrift |
+| B7 | `PdfASanitizer` auch für die Vorschau, Seitenschlüssel per Whitelist; Briefbögen über 5 MB werden abgelehnt |
+| B8 | Beim Start werden Vorschaudateien älter als 12 h gelöscht; beim Schließen der Maske Timer stoppen, WebView2 freigeben, Datei löschen |
+| B9 | Zeilenhöhe = Maximum über alle Zellen; die Beispielrechnung des Layout-Editors enthält große Beträge und eine Lieferanschrift |
+| B10 | Schlägt das Öffnen der PDF fehl, schließt die Maske trotzdem; unerwartete Fehler beim Finalisieren mit Rechnungsnummer |
+| C1 | `ArchiveNames.SafeName` (Core, einzige Umsetzung): reservierte Windows-Namen mit `_`, Segmente max. 60 Zeichen; Kürzel der Absendefirma max. 20 Zeichen (`SenderRules`) |
+| C2 | Schema v3: UNIQUE-Index auf `pdf_path` (NOCASE, nicht für Entwürfe), Migration bricht bei vorhandenen Dubletten ab; das Kürzel muss (in Ablage-Schreibweise) eindeutig sein |
+| C3 | `synchronous=FULL`; WAL wird beim Start auf DELETE zurückgestellt (Hinweis); neuere Datenbankversion → eigene Meldung und Ende; vor einer Migration Kopie `erechnung.db.vN.bak` |
+| C4 | Eine defekte Einstellungsdatei wird übersprungen, mit Meldung samt Pfad |
+| C5 | Ohne Fälligkeit und Zahlungsbedingung: „Zahlbar sofort ohne Abzug.“ (Korrekturen: Erstattungshinweis) in PDF und XML, die gespeicherte Rechnung bleibt unverändert |
+| C6 | Leeres Rechnungsdatum ist ein Fehler |
+| C7 | Stammdaten fragen bei ungespeicherten Änderungen (Ja/Nein/Abbrechen) |
+| C8 | Nummernprüfung entprellt (700 ms) statt bei jedem Tastendruck |
+| C9 | WebView2: keine DevTools, kein Kontextmenü, keine Skripte, keine Downloads, Navigation nur zur Vorschaudatei (PDF-Anzeige ohne Skripte geprüft) |
+| C10 | `get-mustang.ps1` prüft den festen SHA-256 (abgeglichen mit der `.sha1` von Maven Central) |
+| Layout-Editor | Überlappung mit der Beispielrechnung ist ein Fehler, Speichern nicht möglich; Überlauf bleibt Hinweis |
+
+**Befunde / offen**
+
+- Hinweise erscheinen beim Finalisieren zweimal (Bestätigung und Erfolgsmeldung).
+- Bei Schriftgröße 12 mit Standardpositionen läuft die Absenderzeile der Beispielfirma ins Anschriftfeld; so ein
+  Layout lässt sich nicht mehr speichern (finalisieren ließ es sich schon nach A3 nicht).
+- Neue Rechnungen von Firmen mit reserviertem oder sehr langem Ordnernamen landen in einem anderen Ordner als
+  bisher; alte Rechnungen bleiben erreichbar (relativer Pfad).
+- Die PDF-Anzeige ohne Skripte nach Updates der WebView2-Runtime erneut prüfen (17.4).
+- Anleitung und Bildschirmfotos sind an die geänderte Maske anzupassen (Abschnitt 16).

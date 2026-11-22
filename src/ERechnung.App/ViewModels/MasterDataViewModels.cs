@@ -158,6 +158,10 @@ public sealed partial class SendersViewModel : ObservableObject
         var model = ToModel();
         var problems = new List<string>();
         if (string.IsNullOrWhiteSpace(model.ShortName)) problems.Add("Kurzname fehlt.");
+        else if (model.ShortName.Length > SenderRules.MaxShortNameLength)
+            problems.Add($"Kurzname ist zu lang (höchstens {SenderRules.MaxShortNameLength} Zeichen).");
+        else if (_services.Senders.ShortNameInUse(model.ShortName, model.Id))
+            problems.Add($"Der Kurzname „{model.ShortName}“ wird schon von einer anderen Absendefirma verwendet (er bestimmt den Ablageordner).");
         if (string.IsNullOrWhiteSpace(model.Address.Name)) problems.Add("Firmenname fehlt.");
         if (!InvoiceValidator.IsValidIban(model.Iban)) problems.Add("IBAN fehlt oder ist ungültig.");
         if (!IsoCountries.IsValid(model.Address.CountryCode)) problems.Add("Ländercode ist ungültig (z. B. DE).");

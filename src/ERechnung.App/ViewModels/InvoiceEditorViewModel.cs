@@ -311,7 +311,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         {
             var checks = new List<ValidationIssue>();
             if (SelectedSender is null) issues.Add("Bitte eine Absendefirma wählen.");
-            else checks.AddRange(InvoiceValidator.Validate(invoice, SelectedSender));
+            else checks.AddRange(InvoiceValidator.Validate(invoice, SelectedSender, DateOnly.FromDateTime(DateTime.Today)));
             if (_numberTaken) checks.Add(new("Number", $"Die Rechnungsnummer „{Number.Trim()}“ ist für diese Absendefirma bereits vergeben."));
             if (IsLinkedCorrection) checks.AddRange(CorrectionRules.Validate(invoice, _original, _priorCorrections));
             if (ExtraChecks is { } extra) checks.AddRange(extra(invoice));
