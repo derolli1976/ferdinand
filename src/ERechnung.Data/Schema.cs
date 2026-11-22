@@ -10,7 +10,7 @@ namespace ERechnung.Data;
 /// </summary>
 internal static class Schema
 {
-    public const int Version = 2;
+    public const int Version = 3;
 
     /// <summary>Spalten, die sich nach dem Finalisieren nicht mehr ändern dürfen (alle außer status und sent_at).</summary>
     private static readonly string[] LockedInvoiceColumns =
@@ -46,6 +46,21 @@ internal static class Schema
         CREATE INDEX ix_invoices_corrected ON invoices(corrected_invoice_id) WHERE corrected_invoice_id IS NOT NULL;
         DROP TRIGGER trg_invoices_locked;
         {LockTrigger([.. LockedInvoiceColumns, .. LockedInvoiceColumnsV2])}
+        """;
+
+    /// <summary>
+    /// Version 3 (Phase 5b, C2): Ablagepfad finalisierter Rechnungen eindeutig (ohne Groß-/Kleinschreibung, wie
+    /// das Dateisystem). Vorher prüft <see cref="Database.EnsureCreated"/> auf vorhandene Dubletten (<see cref="DuplicatePdfPaths"/>).
+    /// </summary>
+    public const string MigrateV3 = """
+        CREATE UNIQUE INDEX ux_invoices_pdf_path ON invoices(pdf_path COLLATE NOCASE) WHERE status <> 'Draft';
+        """;
+
+    /// <summary>Ablagepfade, die bei finalisierten Rechnungen mehrfach vorkommen (verhindern Version 3).</summary>
+    public const string DuplicatePdfPaths = """
+        SELECT pdf_path FROM invoices
+        WHERE status <> 'Draft' AND pdf_path IS NOT NULL
+        GROUP BY pdf_path COLLATE NOCASE HAVING COUNT(*) > 1;
         """;
 
     public static string CreateV1()

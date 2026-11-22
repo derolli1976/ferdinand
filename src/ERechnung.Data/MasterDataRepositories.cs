@@ -37,6 +37,18 @@ public sealed class SenderRepository(Database db)
             .ToList();
     }
 
+    /// <summary>
+    /// <c>true</c>, wenn eine andere Absendefirma (≠ <paramref name="exceptId"/>) denselben Ablageordner hätte:
+    /// verglichen wird <see cref="ArchiveNames.SafeName"/> des Kürzels mit <see cref="ArchiveNames.SenderFolder"/> der
+    /// übrigen Firmen (Kürzel bzw. Firmenname), ohne Groß-/Kleinschreibung. Bei leerem Kürzel den Firmennamen übergeben.
+    /// </summary>
+    /// <param name="exceptId">Die gerade bearbeitete Firma (0 bei einer neuen).</param>
+    public bool ShortNameInUse(string shortName, long exceptId)
+    {
+        var folder = ArchiveNames.SafeName(shortName);
+        return List().Any(s => s.Id != exceptId && string.Equals(ArchiveNames.SenderFolder(s), folder, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Speichert die Briefbogen-Vorlage (PDF). Das Layout bleibt unverändert.</summary>
     public void SetTemplate(long senderId, string fileName, byte[] pdf)
     {

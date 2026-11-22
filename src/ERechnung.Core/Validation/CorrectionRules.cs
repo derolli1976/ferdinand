@@ -43,9 +43,14 @@ public static class CorrectionRules
             Error(nameof(Invoice.InvoiceDate), $"Das Datum der Korrektur darf nicht vor dem Datum der Ursprungsrechnung ({Date(original.InvoiceDate)}) liegen.");
 
         // Ein Storno hebt die Rechnung gegenüber demselben Empfänger auf. Bei einer Teilkorrektur ist ein abweichender
-        // Name (z. B. Umfirmierung) zulässig – eine nicht blockierende Warnung kennt das Modell noch nicht.
+        // Name (z. B. Umfirmierung) zulässig, aber auffällig → Hinweis.
         if (correction.IsCancellation && !SameRecipient(correction.Recipient, original.Recipient))
             Error("Recipient", "Ein Storno muss an denselben Empfänger (Name, Anschrift, USt-IdNr.) gehen wie die Ursprungsrechnung.");
+        else if (!correction.IsCancellation
+                 && !string.Equals(correction.Recipient.Address.Name.Trim(), original.Recipient.Address.Name.Trim(), StringComparison.OrdinalIgnoreCase))
+            issues.Add(new ValidationIssue("Recipient.Address.Name",
+                $"Der Empfänger weicht von der Ursprungsrechnung ab („{original.Recipient.Address.Name.Trim()}“) – bitte prüfen (z. B. Umfirmierung).",
+                IssueSeverity.Warning));
 
         issues.AddRange(ValidateBalance(correction, original, priorCorrections));
         return issues;
