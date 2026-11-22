@@ -1,0 +1,49 @@
+/* Druckvorlage der Anleitungen (A4, wird von tools/DocBuild eingebettet) */
+@page { size: A4; margin: 18mm 18mm 20mm 18mm; }
+
+body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.45;
+    color: #1f2328;
+}
+
+h1 { font-size: 24pt; color: #00468C; margin: 0 0 4mm 0; }
+h2 { font-size: 15pt; color: #00468C; border-bottom: 1.5px solid #00468C; padding-bottom: 1mm;
+     margin-top: 9mm; break-after: avoid; }
+h2:not(.keep) { break-before: page; }
+.toc + h2, h1 + p + h2 { break-before: auto; }
+h3 { font-size: 12pt; color: #1f2328; margin-top: 6mm; break-after: avoid; }
+
+p, li { orphans: 3; widows: 3; }
+ul, ol { padding-left: 6mm; }
+li { margin: 1mm 0; }
+
+img {
+    max-width: 100%;
+    max-height: 120mm;
+    border: 1px solid #c8c8c8;
+    display: block;
+    margin: 3mm auto 1mm auto;
+    break-inside: avoid;
+}
+p:has(> img) { break-inside: avoid; }
+em.bild { display: block; text-align: center; color: #666; font-size: 9pt; font-style: normal; margin-bottom: 4mm; }
+
+table { border-collapse: collapse; width: 100%; margin: 3mm 0; font-size: 9.5pt; break-inside: avoid; }
+th, td { border: 1px solid #c8c8c8; padding: 1.5mm 2mm; text-align: left; vertical-align: top; }
+th { background: #eef3f8; }
+
+code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f3f3f3; padding: 0 1mm; }
+pre { background: #f3f3f3; padding: 2mm 3mm; font-size: 9pt; white-space: pre-wrap; }
+
+blockquote {
+    margin: 3mm 0; padding: 2mm 4mm; border-left: 4px solid #00468C; background: #eef3f8; break-inside: avoid;
+}
+blockquote p { margin: 1mm 0; }
+
+.toc { break-after: page; }
+.toc h2 { break-before: auto; border: none; }
+.toc ol { font-size: 11pt; line-height: 1.8; }
+.toc a { color: #1f2328; text-decoration: none; }
+a { color: #00468C; }

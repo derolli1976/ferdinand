@@ -1,0 +1,324 @@
+# E-Rechnung – Bedienungsanleitung
+
+Mit E-Rechnung schreiben Sie Rechnungen der Firmengruppe als **E-Rechnung im ZUGFeRD-Format** (Profil EN 16931).
+Jede Rechnung ist eine normale PDF-Datei, die Ihre Kunden wie gewohnt lesen und drucken können. In die PDF sind
+zusätzlich die Rechnungsdaten in maschinenlesbarer Form (XML) eingebettet. Damit erfüllt die Rechnung die Pflicht
+zur E-Rechnung im Geschäftsverkehr. Das Programm rechnet, prüft die Pflichtangaben und legt jede fertige Rechnung
+unveränderlich ab.
+
+Diese Anleitung richtet sich an alle, die Rechnungen schreiben. Wie das Programm eingerichtet wird (Speicherorte,
+Absendefirmen, Briefbogen, Layout), steht in der Anleitung **„E-Rechnung – Einrichtung“**.
+
+Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
+
+[[INHALT]]
+
+## Überblick
+
+### Der Weg einer Rechnung
+
+| Schritt | Status in der Liste | Was passiert |
+|---|---|---|
+| Erfassen | **Entwurf** | Sie erfassen die Rechnung und speichern sie. Ein Entwurf lässt sich beliebig ändern und auch löschen. |
+| Finalisieren | **Finalisiert** | Das Programm erzeugt die E-Rechnung (PDF mit eingebettetem XML) und legt sie schreibgeschützt ab. Danach ist die Rechnung unveränderlich. |
+| Versenden | **Versendet** | Sie schicken die PDF selbst an den Kunden, z. B. per E-Mail, und markieren die Rechnung als versendet. |
+| Korrigieren | z. B. **Finalisiert · storniert** | Fehler in einer finalisierten Rechnung werden nur per Storno oder Rechnungskorrektur behoben. Die Originalrechnung bleibt unverändert. |
+
+### Programmstart
+
+Starten Sie **E-Rechnung** über die Verknüpfung. Beim ersten Start fragt das Programm einmalig nach den
+Speicherorten; das erledigt in der Regel die Einrichtung.
+
+> **Es arbeitet immer nur eine Person gleichzeitig.** Ist das Programm schon bei jemand anderem geöffnet, erscheint
+> „Der Datenbestand wird gerade von … verwendet“. Bitten Sie die Kollegin oder den Kollegen, das Programm zu
+> schließen, und wählen Sie dann „Ja“ (erneut versuchen). Auf dem Terminal Server reicht es nicht, die Sitzung nur
+> zu trennen – das Programm muss beendet bzw. die Sitzung abgemeldet werden.
+
+## Die Rechnungsliste
+
+Nach dem Start sehen Sie die Liste aller Rechnungen, die neuesten oben.
+
+![Rechnungsliste](bilder/b01-rechnungsliste.png)
+*Abb. 1: Rechnungsliste mit Entwürfen, finalisierten und versendeten Rechnungen, einem Storno und einer Korrektur*{.bild}
+
+### Spalten
+
+- **Art**: Rechnung, Storno oder Korrektur. Bei Stornos und Korrekturen steht dahinter die Ursprungsrechnung
+  („Storno zu RE-2026-0104“).
+- **Betrag**: Rechnungsbetrag brutto.
+- **Status**: Entwurf, Finalisiert oder Versendet. Ist eine Rechnung storniert oder korrigiert worden, steht das
+  dahinter: „storniert“, „teilweise korrigiert“ oder „vollständig korrigiert“.
+- **Versendet am**: Datum, an dem Sie die Rechnung als versendet markiert haben.
+
+### Filter und Suche
+
+Mit **Status** und **Firma** schränken Sie die Liste ein, z. B. auf alle noch nicht versendeten Rechnungen.
+Unter **Suche** finden Sie Rechnungen über die Rechnungsnummer oder den Namen des Empfängers.
+
+### Schaltflächen
+
+| Schaltfläche | Wirkung |
+|---|---|
+| Neue Rechnung | Öffnet eine leere Rechnungsmaske. |
+| Öffnen | Entwurf bearbeiten bzw. bei finalisierten Rechnungen die PDF anzeigen. Doppelklick auf eine Zeile wirkt genauso. |
+| Duplizieren | Legt einen neuen Entwurf als Kopie an – ohne Rechnungsnummer und mit heutigem Datum. Ideal für wiederkehrende Rechnungen. |
+| Stornieren | Storniert eine finalisierte Rechnung vollständig (siehe Kapitel „Storno und Rechnungskorrektur“). |
+| Rechnungskorrektur | Erstattet einen Teil einer finalisierten Rechnung. |
+| Korrektur Altrechnung… | Korrektur zu einer Rechnung, die nicht mit diesem Programm geschrieben wurde. |
+| Als versendet markieren | Vermerkt, dass die Rechnung verschickt wurde (mit Datum). |
+| Entwurf löschen | Löscht einen Entwurf. Finalisierte Rechnungen lassen sich nicht löschen. |
+| PDF öffnen | Zeigt die abgelegte PDF einer finalisierten Rechnung. |
+| Unverändert? | Prüft, ob die abgelegte PDF noch genau der finalisierten Fassung entspricht. |
+| Ablage öffnen | Öffnet den Ordner mit allen abgelegten Rechnungen im Explorer. |
+
+Schaltflächen, die für die gewählte Zeile nicht passen, sind ausgegraut – z. B. „Stornieren“ bei einem Entwurf.
+
+## Empfänger verwalten
+
+Häufige Kunden legen Sie einmal im Reiter **Empfänger** an und übernehmen sie dann in jede Rechnung.
+
+![Empfänger](bilder/b02-empfaenger.png)
+*Abb. 2: Empfänger-Stamm*{.bild}
+
+- **Neuer Empfänger**, Felder ausfüllen, **Speichern**.
+- **Land** als zweistelliger Ländercode: DE, AT, CH, FR … (Großbritannien ist **GB**, nicht UK).
+- Die **USt-IdNr.** des Kunden ist Pflicht bei Reverse Charge und bei innergemeinschaftlichen Lieferungen.
+- **Löschen** entfernt den Kunden nur aus dem Stamm. Bereits geschriebene Rechnungen behalten ihre Anschrift.
+
+Kunden lassen sich auch direkt in der Rechnungsmaske anlegen: Ist dort „Im Empfänger-Stamm speichern/aktualisieren“
+angehakt, wird der Empfänger beim Speichern der Rechnung in den Stamm übernommen bzw. aktualisiert.
+
+## Eine Rechnung schreiben
+
+### Das Beispiel
+
+In diesem Kapitel schreiben wir folgende Rechnung der Muster Etiketten GmbH an die Kunde AG:
+
+| Pos. | Leistung | Menge | Einzelpreis brutto | USt | Gesamt |
+|---|---|---|---|---|---|
+| 1 | Etiketten 50 × 30 mm | 25 Tsd. Stk | 12,50 € je 1000 Stück | 19 % | 312,50 € |
+| 2 | Fachbuch | 3 Stk | 24,99 € | 7 % | 74,97 € |
+| 3 | Montage vor Ort | 2,5 Std | 89,25 € | 19 % | 223,13 € |
+| | **Gesamtbetrag** | | | | **610,60 €** |
+
+### Schritt für Schritt
+
+Klicken Sie in der Rechnungsliste auf **Neue Rechnung**. Links erfassen Sie die Rechnung, rechts sehen Sie laufend
+die Summen, die offenen Hinweise und eine Vorschau der fertigen Rechnung.
+
+![Rechnungsmaske](bilder/b03-rechnungsmaske.png)
+*Abb. 3: Rechnungsmaske mit dem Beispiel – rechts Summen, Prüfstatus und Vorschau*{.bild}
+
+1. **Rechnung**
+   - **Absendefirma**: die Firma der Gruppe, die die Rechnung stellt. Danach richten sich Briefbogen und Layout.
+   - **Rechnungsnummer**: von Ihnen vergeben, z. B. RE-2026-0105. Jede Nummer darf je Absendefirma nur einmal
+     vorkommen; das Programm warnt sofort, wenn sie schon vergeben ist. Im Entwurf darf die Nummer noch fehlen.
+   - **Rechnungsdatum** und optional **Fällig am**.
+2. **Empfänger**
+   - Unter **Aus Stamm** den Kunden auswählen – die Anschrift wird übernommen und kann für diese Rechnung noch
+     angepasst werden.
+   - **Ansprechpartner** erscheint als „z. Hd.“ im Anschriftfeld.
+   - **Abweichende Lieferanschrift** nur anhaken, wenn die Ware an eine andere Adresse geht.
+3. **Leistung und Referenzen**
+   - **Leistungsdatum** (Tag der Lieferung/Leistung) oder **Leistungszeitraum** (von – bis). Eins von beiden ist Pflicht.
+   - **Bestellnr.** und **Referenz** des Kunden, falls vorhanden. Sie erscheinen im Infoblock der Rechnung.
+4. **Positionen** (höchstens drei)
+   - **Bezeichnung** und optional eine mehrzeilige **Beschreibung**.
+   - Rechts neben der Bezeichnung bietet eine Auswahlliste **frühere Positionen** an. Ein Klick übernimmt
+     Bezeichnung, Beschreibung, Einheit, Preis und Steuer.
+   - **Menge**, **Einheit** und **Preis**. Der Preis ist immer der **Bruttopreis** (inkl. Umsatzsteuer).
+   - Bei der Einheit **Tsd. Stk** gilt der Preis **je 1000 Stück**: 25 Tsd. Stk zu 12,50 € ergeben 312,50 €.
+   - **Umsatzsteuer**: „Steuerpflichtig“ mit 19 % oder 7 %, oder ein steuerfreier Fall (siehe Kapitel „Steuerfälle“).
+   - **Leeren** löscht die Position.
+5. **Zahlungsbedingungen und Freitext**, z. B. „Zahlbar innerhalb von 14 Tagen ohne Abzug.“ Auch hier schlägt das
+   Programm zuletzt verwendete Texte vor.
+6. **Speichern** – die Rechnung ist jetzt ein Entwurf in der Liste.
+
+Weitere Einheiten: Stk, Std, Tag, kg, m, m², l und pauschal. Mengen und Preise geben Sie mit Komma ein (2,5 oder
+1.234,56).
+
+### Wie gerechnet wird
+
+Alle Preise sind brutto. Das Programm rechnet für jeden Steuersatz die enthaltene Umsatzsteuer heraus:
+
+| | Beispiel |
+|---|---|
+| Gesamtbetrag (Summe aller Positionen) | 610,60 € |
+| darin enthalten 19 % USt (aus 535,63 €) | 85,52 € |
+| darin enthalten 7 % USt (aus 74,97 €) | 4,90 € |
+| Nettobetrag | 520,18 € |
+
+> **Rundungsdifferenz:** Bei manchen Bruttobeträgen geht die Rückrechnung auf den Cent nicht genau auf. Beispiel
+> 1,22 € brutto bei 19 %: Netto 1,03 € plus 19 % ergibt 1,23 €. Dann zeigt die Rechnung „Nettobetrag 1,03 €,
+> zzgl. 19 % USt 0,20 €, Summe 1,23 €, Rundungsdifferenz −0,01 €, Zahlbetrag 1,22 €“. Der Kunde zahlt immer genau
+> den Bruttobetrag, den Sie erfasst haben. Das ist so gewollt und korrekt.
+
+## Prüfen, Vorschau und Finalisieren
+
+### Hinweise
+
+Oben rechts zeigt die Maske, ob die Rechnung vollständig ist. Solange dort Hinweise in Rot stehen, lässt sich die
+Rechnung nicht finalisieren. Speichern als Entwurf geht trotzdem jederzeit.
+
+![Hinweise](bilder/b04-hinweise.png)
+*Abb. 4: Entwurf mit einem offenen Hinweis – die Rechnungsnummer fehlt noch*{.bild}
+
+Stehen dort keine Hinweise mehr, erscheint in Grün **„Bereit zum Finalisieren“**.
+
+### Vorschau
+
+Die Vorschau zeigt die Rechnung so, wie sie gedruckt wird – auf dem Briefbogen der Absendefirma und mit dem
+Wasserzeichen „ENTWURF“. Sie aktualisiert sich kurz nach jeder Eingabe. **Vorschau extern öffnen** zeigt sie im
+PDF-Programm, z. B. zum Ausdrucken eines Entwurfs.
+
+Passt der Inhalt nicht auf die Seite (z. B. bei sehr langen Beschreibungen), erscheint ein Hinweis. Kürzen Sie dann
+die Texte. Die Rechnung ist immer einseitig.
+
+### Finalisieren
+
+Klicken Sie auf **Finalisieren…** und bestätigen Sie die Rückfrage. Das Programm
+
+1. speichert die Rechnung und prüft sie ein letztes Mal,
+2. erzeugt die E-Rechnung (PDF/A-3 mit eingebettetem ZUGFeRD-XML),
+3. legt sie schreibgeschützt in der Ablage ab, z. B. `Ablage\Etiketten\2026\RE-2026-0105.pdf`,
+4. sperrt die Rechnung gegen jede Änderung.
+
+> **Finalisieren ist endgültig.** Eine finalisierte Rechnung lässt sich weder ändern noch löschen
+> (Grundsätze ordnungsmäßiger Buchführung, GoBD). Fehler korrigieren Sie per Storno oder Rechnungskorrektur.
+
+![Fertige Rechnung](bilder/b05-rechnung-pdf.png)
+*Abb. 5: Die fertige Rechnung als PDF – ohne Wasserzeichen, mit eingebettetem XML*{.bild}
+
+## Steuerfälle
+
+Die Steuer wählen Sie **je Position** im Feld **Umsatzsteuer**. Bei allen steuerfreien Fällen erscheint zusätzlich das
+Feld **Hinweis (Pflicht)** mit einem vorbelegten Text, der auf der Rechnung gedruckt wird. Sie können ihn anpassen.
+
+| Auswahl | Steuer | Pflichtangaben | Vorbelegter Hinweis |
+|---|---|---|---|
+| Steuerpflichtig | 19 % oder 7 % | – | – |
+| Steuerfrei | 0 % | Befreiungsgrund | Steuerfrei gemäß § 4 UStG |
+| Reverse Charge (§ 13b UStG) | 0 % | USt-IdNr. des Kunden | Steuerschuldnerschaft des Leistungsempfängers (§ 13b UStG) |
+| Innergemeinschaftliche Lieferung | 0 % | USt-IdNr. des Kunden, Lieferland in einem anderen EU-Staat | Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1b i. V. m. § 6a UStG) |
+| Ausfuhr (Drittland) | 0 % | Lieferland außerhalb der EU | Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1a i. V. m. § 6 UStG) |
+| Nicht steuerbar | – | Handelsregisternummer der Absendefirma | Nicht im Inland steuerbare Leistung |
+
+Regeln:
+
+- 19 % und 7 % dürfen in einer Rechnung gemischt werden, ebenso steuerpflichtige und steuerfreie Positionen.
+- „Nicht steuerbar“ lässt sich mit keiner anderen Auswahl in derselben Rechnung kombinieren.
+- Welcher Fall zutrifft, entscheidet die Buchhaltung bzw. die Steuerberatung – das Programm prüft nur die
+  formalen Pflichtangaben.
+
+### Beispiel: Reverse Charge
+
+Die Muster Service GmbH berechnet einer deutschen Baufirma eine Bauleistung für pauschal 1.500,00 €.
+Wählen Sie bei der Position **Reverse Charge (§ 13b UStG)** und tragen Sie beim Empfänger dessen **USt-IdNr.** ein.
+Die Rechnung weist keine Umsatzsteuer aus und trägt den Hinweis „Steuerschuldnerschaft des Leistungsempfängers“
+(siehe Abb. 4).
+
+### Beispiel: Innergemeinschaftliche Lieferung
+
+10 Tsd. Etiketten zu 9,90 € gehen an einen Kunden in Österreich. Beim Empfänger stehen Land **AT** und die
+österreichische USt-IdNr. (z. B. ATU12345678). Wählen Sie **Innergemeinschaftliche Lieferung**. Als Lieferland gilt
+die Anschrift des Empfängers; geht die Ware woandershin, haken Sie **Abweichende Lieferanschrift** an. Auch die
+Absendefirma braucht dafür eine USt-IdNr. – das ist in der Einrichtung hinterlegt.
+
+## Nach dem Finalisieren
+
+- **Versenden**: Mit **PDF öffnen** die Rechnung anzeigen oder über **Ablage öffnen** die Datei im Explorer suchen und
+  per E-Mail verschicken. Es wird **nur die PDF** verschickt – die XML-Daten stecken darin.
+- **Als versendet markieren**: Danach steht in der Liste „Versendet“ mit Datum. So sehen Sie jederzeit, welche
+  Rechnungen noch nicht verschickt sind (Filter „Finalisiert (nicht versendet)“).
+- **Duplizieren**: Für wiederkehrende Rechnungen die letzte Rechnung duplizieren, neue Nummer und Leistungsdatum
+  eintragen, finalisieren.
+- **Unverändert?**: Prüft per digitalem Fingerabdruck (SHA-256), ob die abgelegte Datei noch genau die finalisierte
+  ist. Meldet das Programm eine Abweichung, wurde die Datei verändert oder gelöscht – bitte die Einrichtung informieren.
+
+## Storno und Rechnungskorrektur
+
+Eine finalisierte Rechnung wird nie geändert. Stattdessen schreiben Sie einen Korrekturbeleg, der sich auf die
+Ursprungsrechnung bezieht:
+
+| Situation | Aktion in der Liste | Ergebnis |
+|---|---|---|
+| Die ganze Rechnung war falsch (falscher Kunde, doppelt gestellt …) | **Stornieren** | Stornorechnung über den vollen Betrag. Danach ggf. eine neue, richtige Rechnung schreiben. |
+| Ein Teil wird erstattet (Reklamation, Preisnachlass, geringere Menge) | **Rechnungskorrektur** | Rechnungskorrektur über den erstatteten Teil. |
+| Die Rechnung stammt aus dem alten Programm | **Korrektur Altrechnung…** | Rechnungskorrektur mit von Hand eingetragenem Bezug. |
+| Es soll **mehr** berechnet werden | **Neue Rechnung** | Normale neue Rechnung, im Freitext z. B. „Nachberechnung zu Rechnung RE-2026-0101“. |
+
+Stornos und Korrekturen bekommen eine **eigene Nummer** (z. B. ST-2026-0001 bzw. KO-2026-0001) und werden wie eine
+Rechnung finalisiert und versendet. Die Beträge stehen positiv auf dem Beleg; die Überschrift macht klar, dass es sich
+um eine Erstattung handelt. Der Begriff „Gutschrift“ wird bewusst nicht verwendet – er bedeutet im Steuerrecht etwas
+anderes (Abrechnung durch den Kunden).
+
+Vorbelegt ist der Hinweis „Den Betrag erstatten wir Ihnen auf Ihr Konto bzw. verrechnen ihn mit offenen Rechnungen.“
+Sie können ihn ändern. Zahlungsziel und Freitext der Ursprungsrechnung werden nicht übernommen.
+
+### Stornieren
+
+1. Rechnung in der Liste markieren, **Stornieren**, Rückfrage bestätigen.
+2. Es öffnet sich der Entwurf einer **Stornorechnung** mit allen Positionen der Ursprungsrechnung. Positionen,
+   Absendefirma und Bezug sind gesperrt.
+3. Eigene **Rechnungsnummer** eintragen, ggf. den Hinweistext anpassen, **Finalisieren…**.
+
+![Storno](bilder/b06-storno.png)
+*Abb. 6: Entwurf einer Stornorechnung (hier zu Rechnung RE-2026-0102) – Positionen und Bezug sind gesperrt*{.bild}
+
+![Storno als PDF](bilder/b09-storno-pdf.png)
+*Abb. 7: Die fertige Stornorechnung*{.bild}
+
+In der Liste steht die Ursprungsrechnung danach als **storniert**. Weitere Korrekturen sind nicht mehr möglich.
+
+### Rechnungskorrektur (teilweise Erstattung)
+
+Beispiel: Der Kunde reklamiert 2 Tsd. der 25 Tsd. Etiketten aus Rechnung RE-2026-0101.
+
+1. Rechnung RE-2026-0101 markieren, **Rechnungskorrektur**, Rückfrage bestätigen.
+2. Der Entwurf enthält zunächst alle Positionen. Oben steht, welcher Betrag noch korrigiert werden kann.
+3. Positionen auf das anpassen, was erstattet wird: Etiketten auf **2** Tsd. Stk ändern, Beschreibung z. B.
+   „Reklamation: 2 Tsd. fehlerhaft gedruckt“, die übrigen Positionen mit **Leeren** entfernen.
+4. Nummer eintragen, **Finalisieren…**. Der Korrekturbetrag ist 25,00 €.
+
+![Rechnungskorrektur](bilder/b07-teilkorrektur.png)
+*Abb. 8: Entwurf einer Rechnungskorrektur (hier zu Rechnung SV-2026-0040) mit Anzeige des noch nicht korrigierten Betrags*{.bild}
+
+![Korrektur als PDF](bilder/b10-korrektur-pdf.png)
+*Abb. 9: Die fertige Rechnungskorrektur*{.bild}
+
+Das Programm achtet darauf, dass nicht mehr erstattet wird, als berechnet wurde:
+
+- Je Steuersatz darf die Summe aller Korrekturen den Betrag der Ursprungsrechnung nicht übersteigen.
+- Es sind nur Steuersätze erlaubt, die auch in der Ursprungsrechnung vorkommen.
+- Nach einer Teilkorrektur ist kein Storno mehr möglich – den Rest gleichen Sie mit einer weiteren
+  Rechnungskorrektur aus.
+
+In der Liste steht die Ursprungsrechnung als **teilweise korrigiert** bzw. **vollständig korrigiert**.
+
+### Korrektur zu einer Altrechnung
+
+Für Rechnungen aus dem bisherigen Programm gibt es keine Ursprungsrechnung im System. Mit **Korrektur Altrechnung…**
+öffnet sich eine leere Rechnungskorrektur. Tragen Sie **Zu Rechnung Nr.** und das Datum der Altrechnung, den
+Empfänger und die zu erstattenden Positionen von Hand ein. Eine Betragsprüfung findet hier nicht statt – bitte
+sorgfältig mit der Altrechnung abgleichen.
+
+![Altrechnung](bilder/b08-altrechnung.png)
+*Abb. 10: Leere Korrektur zu einer Altrechnung – Nummer und Datum der Ursprungsrechnung sind frei einzugeben*{.bild}
+
+## Häufige Meldungen
+
+| Meldung | Was zu tun ist |
+|---|---|
+| Die Rechnungsnummer fehlt. | Nummer eintragen. Im Entwurf darf sie fehlen, zum Finalisieren nicht. |
+| Die Rechnungsnummer „…“ ist für diese Absendefirma bereits vergeben. | Andere Nummer wählen. In der Liste nach der Nummer suchen. |
+| Leistungsdatum oder Leistungszeitraum angeben. | Unter „Leistung und Referenzen“ ein Datum bzw. Beginn und Ende eintragen. |
+| Reverse Charge / Innergemeinschaftliche Lieferung: Die USt-IdNr. des Empfängers ist Pflicht. | USt-IdNr. beim Empfänger eintragen. |
+| Innergemeinschaftliche Lieferung: Das Lieferland muss ein anderer EU-Staat sein. | Ländercode des Empfängers bzw. der Lieferanschrift prüfen – bei Lieferungen innerhalb Deutschlands ist der Fall „Steuerpflichtig“. |
+| Ländercode ist ungültig. | Zweistelligen Code verwenden, z. B. AT, CH, GB (nicht UK). |
+| Der Inhalt reicht bis … mm und überschreitet den unteren Rand. | Beschreibungen, Zahlungsbedingungen oder Freitext kürzen. |
+| Die Korrektur übersteigt den noch nicht korrigierten Betrag von Rechnung … | Menge oder Preis der Korrektur verringern. Der mögliche Restbetrag steht oben in der Maske. |
+| Rechnung … ist bereits storniert. | Die Rechnung ist schon vollständig storniert; keine weitere Korrektur nötig. |
+| Der Briefbogen der Absendefirma ist für PDF/A-3 nicht geeignet. | Die Einrichtung muss den Briefbogen austauschen (siehe Anleitung „Einrichtung“). |
+| Der Datenbestand wird gerade von … verwendet. | Jemand anderes arbeitet mit dem Programm. Warten bzw. bitten, das Programm zu schließen, dann „Ja“. |
+| Der Datenordner ist nicht erreichbar. | Netzlaufwerk prüfen (VPN, Anmeldung). Mit „Ja“ lassen sich die Speicherorte neu wählen – im Zweifel die Einrichtung fragen. |
+| Die eingebettete Vorschau ist auf diesem Rechner nicht verfügbar. | **Vorschau extern öffnen** verwenden; alles andere funktioniert normal. |

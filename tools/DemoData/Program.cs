@@ -76,6 +76,7 @@ invoices.UpdateDraft(teilInvoice with
 Check(workflow.Finalize(teil));
 // Entwürfe
 invoices.CreateDraft(Pick("rundung_122", "RE-2026-0103", etiketten));
+invoices.CreateDraft(Pick("gemischt_tsd", "RE-2026-0105", etiketten)); // Beispiel der Bedienungsanleitung
 invoices.CreateDraft(Pick("reverse_charge", null, service));
 
 Console.WriteLine($"Demodaten angelegt in {settings.DataDirectory}");

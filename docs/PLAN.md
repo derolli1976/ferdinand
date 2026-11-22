@@ -538,3 +538,19 @@ mit einer neu angelegten Datenbank.
 - „Stornieren“, „Rechnungskorrektur“ und „Korrektur Altrechnung…“ legen den Entwurf sofort an (wie „Duplizieren“).
   Bricht man die Maske ab, bleibt ein Entwurf in der Liste. Er zählt nirgends mit und lässt sich löschen.
 - Ein eigener Nummernkreis für Stornos/Korrekturen (z. B. „ST-…“) wird nicht erzwungen.
+
+---
+
+## 16. Anleitungen (2026-11-23)
+
+Die Kurzanleitung aus Phase 6 ist vorgezogen. Entscheidung: zwei Dokumente als Markdown mit PDF-Fassung.
+
+- `docs/anleitung/bedienung.md`: für alle, die Rechnungen schreiben. Überblick, Rechnungsliste, Empfänger,
+  Rechnung schreiben (Beispiel), Prüfen/Vorschau/Finalisieren, Steuerfälle mit Beispielen, nach dem Finalisieren,
+  Storno und Rechnungskorrektur, häufige Meldungen.
+- `docs/anleitung/einrichtung.md`: Voraussetzungen und Installation, Speicherorte (auch für alle Benutzer),
+  Sperre und Datensicherung, Absendefirmen, Briefbogen (Prüfregeln), Layout-Editor, technische Hinweise.
+- `tools/DocBuild`: erzeugt die PDFs (Markdown → HTML → PDF über Microsoft Edge) nach `artifacts/anleitung/`
+  und rendert Beispiel-PDFs als Bild. `tools/DocBuild/screenshots.ps1` erzeugt alle Bildschirmfotos per
+  UI-Automation neu (fiktive Demodaten). Anleitung dazu: `docs/anleitung/README.md`.
+- Nach Änderungen an der Oberfläche: Bildschirmfotos neu erzeugen und Texte prüfen.
