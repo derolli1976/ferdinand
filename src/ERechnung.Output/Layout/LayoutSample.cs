@@ -4,7 +4,8 @@ namespace ERechnung.Output.Layout;
 
 /// <summary>
 /// Beispielrechnung für den Layout-Editor: der ungünstigste Fall (alle Felder belegt, 3 Positionen mit
-/// mehrzeiligen Beschreibungen, gemischte Steuersätze mit Rundungszeile, Steuerhinweis, lange Texte).
+/// mehrzeiligen Beschreibungen und großen Beträgen, gemischte Steuersätze mit Rundungszeile, abweichende
+/// Lieferanschrift, lange Texte).
 /// Passt sie auf die Seite, passt jede übliche Rechnung.
 /// </summary>
 public static class LayoutSample
@@ -33,15 +34,23 @@ public static class LayoutSample
             },
             VatId = "ATU12345678",
         },
+        DeliveryAddress = new Address
+        {
+            Name = "Beispielkunde Handels- und Vertriebsgesellschaft mbH, Zentrallager Süd",
+            Street = "Industriestraße 45",
+            Postcode = "4020",
+            City = "Linz",
+            CountryCode = "AT",
+        },
         PaymentTerms = "Zahlbar innerhalb von 14 Tagen ohne Abzug. Bei Zahlung innerhalb von 7 Tagen gewähren wir 2 % Skonto " +
                        "auf den Rechnungsbetrag.",
         FreeText = "Vielen Dank für Ihren Auftrag. Bitte geben Sie bei Zahlung die Rechnungsnummer an.\n" +
                    "Es gelten unsere Allgemeinen Geschäftsbedingungen.",
         Lines =
         [
-            Line("Haftetiketten 50 × 30 mm, weiß, permanent haftend", 25, "TSD", 12.50m, 19m,
+            Line("Haftetiketten 50 × 30 mm, weiß, permanent haftend", 1000, "TSD", 12.49m, 19m,
                 "Material: Papier matt, Kern 76 mm, Rollenbreite 55 mm\nDruck 4-farbig, Motiv „Frühjahr 2026“\nLieferung in 10 Kartons"),
-            Line("Montage und Einweisung vor Ort", 6.5m, "HUR", 89.90m, 19m,
+            Line("Etikettendruckanlage mit Montage und Einweisung vor Ort", 6.5m, "STD", 99_999.99m, 19m,
                 "Einrichtung der Etikettendrucker in Halle 2\nEinweisung von drei Mitarbeitenden"),
             Line("Fachbuch Etikettentechnik", 2, "STK", 49.95m, 7m,
                 "2. Auflage, gebunden\nISBN 978-3-00-000000-0"),

@@ -27,6 +27,9 @@ public sealed record RenderResult(byte[] Pdf, IReadOnlyList<string> Warnings, bo
     /// <summary>Blöcke überlappen sich – darf nicht finalisiert werden.</summary>
     public bool Overlap { get; init; }
 
+    /// <summary>Meldungen zu überlappenden Blöcken (Teilmenge von <see cref="Blocking"/>, ohne Überlauf).</summary>
+    public IReadOnlyList<string> Overlaps { get; init; } = [];
+
     /// <summary>Unterkante des Inhalts in mm.</summary>
     public double ContentBottomMm => Extents.ContentBottom;
 }
@@ -74,8 +77,9 @@ public static class InvoicePdfRenderer
             extents = new BlockExtents(senderBottom, addressBottom, infoBottom, bottom);
             if (request.Draft) DrawWatermark(g, page);
         }
-        var blocking = CheckOverlaps(request.Layout, extents).ToList();
-        var overlap = blocking.Count > 0;
+        var overlaps = CheckOverlaps(request.Layout, extents).ToList();
+        var blocking = new List<string>(overlaps);
+        var overlap = overlaps.Count > 0;
 
         var bottomMm = extents.ContentBottom;
         var overflow = bottomMm > request.Layout.BodyBottom;
@@ -86,7 +90,7 @@ public static class InvoicePdfRenderer
 
         using var output = new MemoryStream();
         doc.Save(output);
-        return new RenderResult(output.ToArray(), warnings, overflow, extents) { Blocking = blocking, Overlap = overlap };
+        return new RenderResult(output.ToArray(), warnings, overflow, extents) { Blocking = blocking, Overlap = overlap, Overlaps = overlaps };
     }
 
     /// <summary>Hinweise, wenn sich Blöcke mit ihrer tatsächlichen Höhe überlappen.</summary>
@@ -189,13 +193,15 @@ public static class InvoicePdfRenderer
         double cDesc = width - cPos - cQty - cTax - cPrice - cTotal;
         double xPos = x, xDesc = x + cPos, xQty = xDesc + cDesc, xTax = xQty + cQty, xPrice = xTax + cTax, xTotal = xPrice + cPrice;
 
-        var headerHeight = w.LineHeight(w.Bold);
-        w.Text("Pos.", w.Bold, xPos, y, cPos);
-        w.Text("Bezeichnung", w.Bold, xDesc, y, cDesc);
-        w.Text("Menge", w.Bold, xQty, y, cQty - 2, XStringAlignment.Far);
-        w.Text("USt", w.Bold, xTax, y, cTax, XStringAlignment.Far);
-        w.Text("Einzelpreis", w.Bold, xPrice, y, cPrice, XStringAlignment.Far);
-        w.Text("Gesamt", w.Bold, xTotal, y, cTotal, XStringAlignment.Far);
+        // Zeilenhöhe = höchste Zelle (bei großer Schrift können auch die Zahlenspalten umbrechen)
+        var headerHeight = Max(
+            w.LineHeight(w.Bold),
+            w.Text("Pos.", w.Bold, xPos, y, cPos),
+            w.Text("Bezeichnung", w.Bold, xDesc, y, cDesc),
+            w.Text("Menge", w.Bold, xQty, y, cQty - 2, XStringAlignment.Far),
+            w.Text("USt", w.Bold, xTax, y, cTax, XStringAlignment.Far),
+            w.Text("Einzelpreis", w.Bold, xPrice, y, cPrice, XStringAlignment.Far),
+            w.Text("Gesamt", w.Bold, xTotal, y, cTotal, XStringAlignment.Far));
         y += headerHeight + 1;
         w.Line(x, y, x + width, y, 0.6);
         y += 1.5;
@@ -207,19 +213,28 @@ public static class InvoicePdfRenderer
             var unit = Units.Find(line.UnitKey);
             var rowTop = y;
 
-            w.Text($"{i + 1}", w.Regular, xPos, y, cPos);
-            w.Text($"{Qty(line.Quantity)} {unit?.Label}", w.Regular, xQty, y, cQty - 2, XStringAlignment.Far);
-            w.Text(line.TaxCategory == TaxCategory.S ? $"{line.TaxRate.ToString("0.##", De)} %" : "0 %", w.Regular, xTax, y, cTax, XStringAlignment.Far);
-            w.Text(Price(line.GrossUnitPrice), w.Regular, xPrice, y, cPrice, XStringAlignment.Far);
-            w.Text(Euro(lc.Gross), w.Regular, xTotal, y, cTotal, XStringAlignment.Far);
+            var cells = Max(
+                w.LineHeight(w.Regular),
+                w.Text($"{i + 1}", w.Regular, xPos, y, cPos),
+                w.Text($"{Qty(line.Quantity)} {unit?.Label}", w.Regular, xQty, y, cQty - 2, XStringAlignment.Far),
+                w.Text(line.TaxCategory == TaxCategory.S ? $"{line.TaxRate.ToString("0.##", De)} %" : "0 %", w.Regular, xTax, y, cTax, XStringAlignment.Far),
+                w.Text(Price(line.GrossUnitPrice), w.Regular, xPrice, y, cPrice, XStringAlignment.Far),
+                w.Text(Euro(lc.Gross), w.Regular, xTotal, y, cTotal, XStringAlignment.Far));
 
             var descY = rowTop + w.Text(line.Name, w.Bold, xDesc, rowTop, cDesc - 2);
             if (!string.IsNullOrWhiteSpace(line.Description))
                 descY += w.Text(line.Description.Trim(), w.Regular, xDesc, descY, cDesc - 2);
 
-            y = Math.Max(descY, rowTop + w.LineHeight(w.Regular)) + 1.5;
+            y = Math.Max(descY, rowTop + cells) + 1.5;
             w.Line(x, y, x + width, y, 0.25);
             y += 1.5;
+        }
+
+        // Abweichende Lieferanschrift direkt unter den Positionen (Entscheidung 2)
+        if (DeliveryLine(inv, r.Sender) is { } delivery)
+        {
+            y += 1;
+            y += w.Text(delivery, w.Regular, x, y, width);
         }
 
         // Summenblock (rechtsbündig)
@@ -232,8 +247,7 @@ public static class InvoicePdfRenderer
         {
             if (lineAbove) { w.Line(tx, y, x + width, y, 0.4); y += 1; }
             var f = bold ? w.Bold : w.Regular;
-            w.Text(label, f, tx, y, labelW);
-            y += w.Text(Euro(amount), f, tx + labelW, y, cTotal, XStringAlignment.Far) + 0.5;
+            y += Max(w.Text(label, f, tx, y, labelW), w.Text(Euro(amount), f, tx + labelW, y, cTotal, XStringAlignment.Far)) + 0.5;
         }
 
         if (calc.RoundingAmount == 0m)
@@ -280,6 +294,31 @@ public static class InvoicePdfRenderer
             new XRect(center.X - 400, center.Y - 60, 800, 120), XStringFormats.Center);
         g.Restore(state);
     }
+
+    /// <summary>
+    /// „Lieferanschrift: Name, Straße, PLZ Ort[, Land]“, wenn eine Lieferanschrift angegeben ist und von der
+    /// Rechnungsanschrift abweicht; sonst <c>null</c>. Das Land steht wie im Anschriftfeld nur bei Abweichung vom
+    /// Land der Absendefirma.
+    /// </summary>
+    internal static string? DeliveryLine(Invoice inv, SenderCompany sender)
+    {
+        if (inv.DeliveryAddress is not { } d) return null;
+        var a = inv.Recipient.Address;
+        static bool Same(string? x, string? y) => string.Equals((x ?? "").Trim(), (y ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+        if (Same(d.Name, a.Name) && Same(d.Street, a.Street) && Same(d.Postcode, a.Postcode) && Same(d.City, a.City)
+            && Same(d.CountryCode, a.CountryCode)) return null;
+
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(d.Name)) parts.Add(d.Name.Trim());
+        if (!string.IsNullOrWhiteSpace(d.Street)) parts.Add(d.Street.Trim());
+        var place = $"{d.Postcode} {d.City}".Trim();
+        if (place.Length > 0) parts.Add(place);
+        if (!string.IsNullOrWhiteSpace(d.CountryCode) && !Same(d.CountryCode, sender.Address.CountryCode))
+            parts.Add(Countries.GermanName(d.CountryCode.Trim().ToUpperInvariant()));
+        return parts.Count == 0 ? null : "Lieferanschrift: " + string.Join(", ", parts);
+    }
+
+    private static double Max(params double[] values) => values.Max();
 
     // ------------------------------------------------------------------ Formatierung
 

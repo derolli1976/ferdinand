@@ -19,13 +19,22 @@ internal sealed class FakeUi : IUiService
     public void Info(string message) => Messages.Add("INFO: " + message);
     public void Error(string message) => Messages.Add("ERROR: " + message);
     public bool Confirm(string message) { Messages.Add("CONFIRM: " + message); return ConfirmAnswer; }
+    /// <summary>Antwort auf Ja/Nein/Abbrechen (<c>null</c> = Abbrechen).</summary>
+    public bool? AskAnswer { get; set; }
+    public bool? AskYesNoCancel(string message) { Messages.Add("ASK: " + message); return AskAnswer; }
+    /// <summary>Simuliert einen Fehler beim Öffnen einer Datei (z. B. kein PDF-Programm).</summary>
+    public bool FailOpenFile { get; set; }
     public bool? ShowEditor(InvoiceEditorViewModel editor) { OpenedEditors.Add(editor); return false; }
     public List<LayoutEditorViewModel> OpenedLayoutEditors { get; } = [];
     public string? PickFile { get; set; }
 
     public bool? ShowLayoutEditor(LayoutEditorViewModel editor) { OpenedLayoutEditors.Add(editor); return false; }
     public string? PickPdfFile() => PickFile;
-    public void OpenFile(string path) => OpenedFiles.Add(path);
+    public void OpenFile(string path)
+    {
+        if (FailOpenFile) throw new System.ComponentModel.Win32Exception("Keine Anwendung zugeordnet.");
+        OpenedFiles.Add(path);
+    }
     public void OpenFolder(string path) { }
 }
 
@@ -235,8 +244,10 @@ public sealed class ViewModelTests : IDisposable
 
         var vm = NewEditor();
         FillValid(vm, "RE-9");
+        vm.CheckNumber(); // entprellt durch das Fenster
         Assert.Contains(vm.Issues, i => i.Contains("bereits vergeben"));
         vm.Number = "RE-10";
+        vm.CheckNumber();
         Assert.DoesNotContain(vm.Issues, i => i.Contains("bereits vergeben"));
     }
 
@@ -413,7 +424,7 @@ public sealed class ViewModelTests : IDisposable
 
         vm.FinalizeInvoiceCommand.Execute(null);
 
-        Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR: Die Rechnung kann noch nicht finalisiert werden") && m.Contains("Informationsblock"));
+        Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR: Rechnung RE-1 kann noch nicht finalisiert werden") && m.Contains("Informationsblock"));
         Assert.Equal(InvoiceStatus.Draft, _services.Invoices.Get(vm.InvoiceId!.Value)!.Status);
     }
 

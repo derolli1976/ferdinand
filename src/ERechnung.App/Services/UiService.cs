@@ -21,6 +21,13 @@ public sealed class UiService : IUiService
 
     public bool Confirm(string message) => Show(message, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
+    public bool? AskYesNoCancel(string message) => Show(message, MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch
+    {
+        MessageBoxResult.Yes => true,
+        MessageBoxResult.No => false,
+        _ => null,
+    };
+
     public bool? ShowEditor(InvoiceEditorViewModel editor) =>
         new InvoiceEditorWindow(editor) { Owner = Owner }.ShowDialog();
 

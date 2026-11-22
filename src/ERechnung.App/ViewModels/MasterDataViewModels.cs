@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ERechnung.App.Services;
@@ -17,6 +18,7 @@ public sealed partial class SendersViewModel : ObservableObject
     {
         _services = services;
         _ui = ui;
+        _guard = new UnsavedChanges(ui, () => IsDirty, v => IsDirty = v, () => ShortName);
         Load();
     }
 
@@ -25,7 +27,39 @@ public sealed partial class SendersViewModel : ObservableObject
 
     public ObservableCollection<SenderCompany> Items { get; } = [];
 
-    [ObservableProperty] public partial SenderCompany? Selected { get; set; }
+    /// <summary>Auswahl; bei ungespeicherten Änderungen wird vorher gefragt (Ja = speichern, Nein = verwerfen, Abbrechen = bleiben).</summary>
+    public SenderCompany? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (ReferenceEquals(_selected, value)) return;
+            if (!_reloading && !_guard.ConfirmLeave(TrySave)) { _guard.Revert(() => OnPropertyChanged(nameof(Selected))); return; }
+            // Nach dem Speichern ist die Liste neu geladen – das gewünschte Element dort wiederfinden
+            if (value is not null && !Items.Contains(value)) value = Items.FirstOrDefault(s => s.Id == value.Id) ?? value;
+            if (!SetProperty(ref _selected, value)) return;
+            OnSelectedChanged(value);
+        }
+    }
+    private SenderCompany? _selected;
+    private bool _reloading;
+    private readonly UnsavedChanges _guard;
+
+    /// <summary>Bearbeitungsfelder wurden seit dem Laden geändert.</summary>
+    [ObservableProperty] public partial bool IsDirty { get; set; }
+
+    private static readonly HashSet<string> EditFields =
+    [
+        nameof(ShortName), nameof(Name), nameof(Street), nameof(Postcode), nameof(City), nameof(CountryCode), nameof(VatId),
+        nameof(TaxNumber), nameof(CommercialRegister), nameof(Iban), nameof(Bic), nameof(BankName), nameof(ContactName),
+        nameof(ContactPhone), nameof(ContactEmail), nameof(ElectronicAddress),
+    ];
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is { } name && EditFields.Contains(name) && !_guard.Filling) IsDirty = true;
+    }
 
     // Bearbeitungsfelder
     [ObservableProperty] public partial string ShortName { get; set; } = "";
@@ -49,7 +83,7 @@ public sealed partial class SendersViewModel : ObservableObject
     public bool IsEditing => Selected is not null || _isNew;
     private bool _isNew;
 
-    partial void OnSelectedChanged(SenderCompany? value)
+    private void OnSelectedChanged(SenderCompany? value)
     {
         _isNew = false;
         Fill(value ?? new SenderCompany());
@@ -58,20 +92,31 @@ public sealed partial class SendersViewModel : ObservableObject
 
     private void Load(long? selectId = null)
     {
-        Items.Clear();
-        foreach (var s in _services.Senders.List()) Items.Add(s);
-        Selected = Items.FirstOrDefault(s => s.Id == selectId) ?? Items.FirstOrDefault();
+        _reloading = true;
+        try
+        {
+            Items.Clear();
+            foreach (var s in _services.Senders.List()) Items.Add(s);
+            Selected = Items.FirstOrDefault(s => s.Id == selectId) ?? Items.FirstOrDefault();
+        }
+        finally { _reloading = false; }
     }
 
     private void Fill(SenderCompany s)
     {
+        using var _ = _guard.Fill();
         ShortName = s.ShortName; Name = s.Address.Name; Street = s.Address.Street; Postcode = s.Address.Postcode;
         City = s.Address.City; CountryCode = s.Address.CountryCode; VatId = s.VatId ?? ""; TaxNumber = s.TaxNumber ?? "";
         CommercialRegister = s.CommercialRegister ?? ""; Iban = s.Iban; Bic = s.Bic ?? ""; BankName = s.BankName ?? "";
         ContactName = s.ContactName ?? ""; ContactPhone = s.ContactPhone ?? ""; ContactEmail = s.ContactEmail ?? "";
         ElectronicAddress = s.ElectronicAddress ?? "";
-        var t = s.Id == 0 ? null : _services.Senders.GetTemplate(s.Id);
-        TemplateInfo = t is null ? "Kein Briefbogen hinterlegt (Rechnung wird auf weißem Papier erzeugt)." : $"Briefbogen: {t.Value.FileName}";
+        TemplateInfo = TemplateText(s.Id);
+    }
+
+    private string TemplateText(long senderId)
+    {
+        var t = senderId == 0 ? null : _services.Senders.GetTemplate(senderId);
+        return t is null ? "Kein Briefbogen hinterlegt (Rechnung wird auf weißem Papier erzeugt)." : $"Briefbogen: {t.Value.FileName}";
     }
 
     private SenderCompany ToModel() => new()
@@ -96,6 +141,7 @@ public sealed partial class SendersViewModel : ObservableObject
     [RelayCommand]
     private void New()
     {
+        if (!_guard.ConfirmLeave(TrySave)) return;
         Selected = null;
         _isNew = true;
         Fill(new SenderCompany());
@@ -104,7 +150,10 @@ public sealed partial class SendersViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Save()
+    private void Save() => TrySave();
+
+    /// <summary>Speichert die Firma; <c>false</c> bei Eingabefehlern.</summary>
+    public bool TrySave()
     {
         var model = ToModel();
         var problems = new List<string>();
@@ -114,14 +163,19 @@ public sealed partial class SendersViewModel : ObservableObject
         if (!IsoCountries.IsValid(model.Address.CountryCode)) problems.Add("Ländercode ist ungültig (z. B. DE).");
         if (model.VatId is null && model.TaxNumber is null) problems.Add("USt-IdNr. oder Steuernummer angeben.");
         if (model.VatId is not null && !VatIdFormat.IsValid(model.VatId)) problems.Add(VatIdHint);
-        if (problems.Count > 0) { _ui.Error("Nicht gespeichert:\n• " + string.Join("\n• ", problems)); return; }
+        if (problems.Count > 0) { _ui.Error("Nicht gespeichert:\n• " + string.Join("\n• ", problems)); return false; }
 
         long id;
         if (model.Id == 0) id = _services.Senders.Insert(model);
         else { _services.Senders.Update(model); id = model.Id; }
+        IsDirty = false;
         Load(id);
         Changed?.Invoke(this, EventArgs.Empty);
+        return true;
     }
+
+    /// <summary>Größte zulässige Briefbogen-Datei (vor dem Einlesen geprüft).</summary>
+    public const long MaxTemplateBytes = 5 * 1024 * 1024;
 
     [RelayCommand]
     private void UploadTemplate()
@@ -130,15 +184,25 @@ public sealed partial class SendersViewModel : ObservableObject
         var file = _ui.PickPdfFile();
         if (file is null) return;
 
+        var name = Path.GetFileName(file);
         byte[] pdf;
-        try { pdf = File.ReadAllBytes(file); }
+        try
+        {
+            var size = new FileInfo(file).Length;
+            if (size > MaxTemplateBytes)
+            {
+                _ui.Error($"Der Briefbogen „{name}“ ist zu groß ({(size / 1024d / 1024d).ToString("0.0", De.Culture)} MB). " +
+                          "Erlaubt sind höchstens 5 MB – bitte die PDF-Datei verkleinern (z. B. Bilder mit geringerer Auflösung).");
+                return;
+            }
+            pdf = File.ReadAllBytes(file);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _ui.Error($"Die Datei konnte nicht gelesen werden:\n{ex.Message}");
             return;
         }
 
-        var name = Path.GetFileName(file);
         var result = _services.Workflow.SaveTemplate(Selected.Id, name, pdf);
         if (!result.Accepted)
         {
@@ -159,7 +223,7 @@ public sealed partial class SendersViewModel : ObservableObject
         if (!_ui.Confirm($"Briefbogen von „{Selected.ShortName}“ entfernen?\n\nNeue Rechnungen werden dann auf weißem Papier erzeugt. " +
                          "Bereits finalisierte Rechnungen bleiben unverändert.")) return;
         _services.Senders.RemoveTemplate(Selected.Id);
-        Fill(Selected);
+        TemplateInfo = TemplateText(Selected.Id); // Bearbeitungsfelder nicht zurücksetzen
     }
 
     [RelayCommand]
@@ -180,13 +244,57 @@ public sealed partial class RecipientsViewModel : ObservableObject
     {
         _services = services;
         _ui = ui;
+        _guard = new UnsavedChanges(ui, () => IsDirty, v => IsDirty = v, () => Name);
         Load();
     }
 
     public ObservableCollection<Recipient> Items { get; } = [];
 
-    [ObservableProperty] public partial string Search { get; set; } = "";
-    [ObservableProperty] public partial Recipient? Selected { get; set; }
+    /// <summary>Suche; bei ungespeicherten Änderungen wird vorher gefragt.</summary>
+    public string Search
+    {
+        get => _search;
+        set
+        {
+            value ??= "";
+            if (_search == value) return;
+            if (!_guard.ConfirmLeave(TrySave)) { _guard.Revert(() => OnPropertyChanged(nameof(Search))); return; }
+            if (SetProperty(ref _search, value)) Load();
+        }
+    }
+    private string _search = "";
+
+    /// <summary>Auswahl; bei ungespeicherten Änderungen wird vorher gefragt (Ja = speichern, Nein = verwerfen, Abbrechen = bleiben).</summary>
+    public Recipient? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (ReferenceEquals(_selected, value)) return;
+            if (!_reloading && !_guard.ConfirmLeave(TrySave)) { _guard.Revert(() => OnPropertyChanged(nameof(Selected))); return; }
+            if (value is not null && !Items.Contains(value)) value = Items.FirstOrDefault(r => r.Id == value.Id) ?? value;
+            if (!SetProperty(ref _selected, value)) return;
+            OnSelectedChanged(value);
+        }
+    }
+    private Recipient? _selected;
+    private bool _reloading;
+    private readonly UnsavedChanges _guard;
+
+    /// <summary>Bearbeitungsfelder wurden seit dem Laden geändert.</summary>
+    [ObservableProperty] public partial bool IsDirty { get; set; }
+
+    private static readonly HashSet<string> EditFields =
+    [
+        nameof(Name), nameof(Line2), nameof(Street), nameof(Postcode), nameof(City), nameof(CountryCode), nameof(VatId),
+        nameof(DefaultContact), nameof(Email),
+    ];
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is { } name && EditFields.Contains(name) && !_guard.Filling) IsDirty = true;
+    }
 
     [ObservableProperty] public partial string Name { get; set; } = "";
     [ObservableProperty] public partial string Line2 { get; set; } = "";
@@ -200,11 +308,10 @@ public sealed partial class RecipientsViewModel : ObservableObject
 
     private bool _isNew;
 
-    partial void OnSearchChanged(string value) => Load();
-
-    partial void OnSelectedChanged(Recipient? value)
+    private void OnSelectedChanged(Recipient? value)
     {
         _isNew = false;
+        using var _ = _guard.Fill();
         var r = value ?? new Recipient();
         Name = r.Address.Name; Line2 = r.Address.Line2 ?? ""; Street = r.Address.Street; Postcode = r.Address.Postcode;
         City = r.Address.City; CountryCode = r.Address.CountryCode; VatId = r.VatId ?? "";
@@ -213,24 +320,34 @@ public sealed partial class RecipientsViewModel : ObservableObject
 
     public void Load(long? selectId = null)
     {
-        Items.Clear();
-        foreach (var r in _services.Recipients.Search(Search, 1000)) Items.Add(r);
-        Selected = Items.FirstOrDefault(r => r.Id == selectId);
+        _reloading = true;
+        try
+        {
+            Items.Clear();
+            foreach (var r in _services.Recipients.Search(Search, 1000)) Items.Add(r);
+            Selected = Items.FirstOrDefault(r => r.Id == selectId);
+        }
+        finally { _reloading = false; }
+        if (Selected is null && !_isNew) IsDirty = false; // Felder gehören zu keinem Datensatz mehr
     }
 
     [RelayCommand]
     private void New()
     {
+        if (!_guard.ConfirmLeave(TrySave)) return;
         Selected = null;
         _isNew = true;
     }
 
     [RelayCommand]
-    private void Save()
+    private void Save() => TrySave();
+
+    /// <summary>Speichert den Empfänger; <c>false</c> bei Eingabefehlern.</summary>
+    public bool TrySave()
     {
-        if (string.IsNullOrWhiteSpace(Name)) { _ui.Error("Name fehlt."); return; }
-        if (!IsoCountries.IsValid(CountryCode.Trim().ToUpperInvariant())) { _ui.Error("Ländercode ist ungültig (z. B. DE)."); return; }
-        if (!string.IsNullOrWhiteSpace(VatId) && !VatIdFormat.IsValid(VatId)) { _ui.Error(SendersViewModel.VatIdHint); return; }
+        if (string.IsNullOrWhiteSpace(Name)) { _ui.Error("Name fehlt."); return false; }
+        if (!IsoCountries.IsValid(CountryCode.Trim().ToUpperInvariant())) { _ui.Error("Ländercode ist ungültig (z. B. DE)."); return false; }
+        if (!string.IsNullOrWhiteSpace(VatId) && !VatIdFormat.IsValid(VatId)) { _ui.Error(SendersViewModel.VatIdHint); return false; }
         var model = new Recipient
         {
             Id = _isNew ? 0 : Selected?.Id ?? 0,
@@ -244,7 +361,10 @@ public sealed partial class RecipientsViewModel : ObservableObject
         long id;
         if (model.Id == 0) id = _services.Recipients.Insert(model);
         else { _services.Recipients.Update(model); id = model.Id; }
+        IsDirty = false;
+        _isNew = false;
         Load(id);
+        return true;
     }
 
     [RelayCommand]
@@ -253,10 +373,62 @@ public sealed partial class RecipientsViewModel : ObservableObject
         if (Selected is null) return;
         if (!_ui.Confirm($"Empfänger „{Selected.Address.Name}“ aus dem Stamm löschen?\n\nBestehende Rechnungen behalten ihre Empfängerdaten.")) return;
         _services.Recipients.Delete(Selected.Id);
+        IsDirty = false; // gelöschter Datensatz – nichts mehr zu speichern
         Load();
     }
 
     // Steuerzeichen (z. B. aus Word kopiert) still bereinigen – im XML nicht zulässig
     private static string Text(string? s) => (TextCleaner.Clean(s) ?? "").Trim();
     private static string? Blank(string? s) => Text(s) is { Length: > 0 } t ? t : null;
+}
+
+/// <summary>
+/// Rückfrage bei ungespeicherten Stammdaten (wie in der Rechnungsmaske): Ja = speichern, Nein = verwerfen,
+/// Abbrechen = beim Datensatz bleiben.
+/// </summary>
+internal sealed class UnsavedChanges(IUiService ui, Func<bool> isDirty, Action<bool> setDirty, Func<string> label)
+{
+    /// <summary>Felder werden gerade aus einem Datensatz gefüllt (zählt nicht als Änderung).</summary>
+    public bool Filling { get; private set; }
+
+    public IDisposable Fill()
+    {
+        Filling = true;
+        return new Scope(this);
+    }
+
+    private void EndFill()
+    {
+        Filling = false;
+        setDirty(false);
+    }
+
+    /// <summary><c>true</c>, wenn der aktuelle Datensatz verlassen werden darf.</summary>
+    public bool ConfirmLeave(Func<bool> save)
+    {
+        if (!isDirty()) return true;
+        var name = label().Trim();
+        var subject = name.Length > 0 ? $"an „{name}“ " : "";
+        switch (ui.AskYesNoCancel($"Die Änderungen {subject}sind noch nicht gespeichert. Jetzt speichern?"))
+        {
+            case true: return save();
+            case false: setDirty(false); return true;
+            default: return false;
+        }
+    }
+
+    /// <summary>
+    /// Auswahl/Suche in der Oberfläche auf den bisherigen Wert zurücksetzen. Verzögert, weil WPF eine Änderung
+    /// während der eigenen Aktualisierung (z. B. der ListBox-Auswahl) nicht übernimmt.
+    /// </summary>
+    public void Revert(Action notify)
+    {
+        if (SynchronizationContext.Current is { } context) context.Post(_ => notify(), null);
+        else notify();
+    }
+
+    private sealed class Scope(UnsavedChanges owner) : IDisposable
+    {
+        public void Dispose() => owner.EndFill();
+    }
 }

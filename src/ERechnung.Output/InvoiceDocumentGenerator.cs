@@ -17,9 +17,30 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
 {
     public InvoiceDocumentGenerator() : this(new ZugferdCsharpWriter()) { }
 
-    /// <summary>Vorschau, standardmäßig mit Wasserzeichen „ENTWURF“ (kein PDF/A, kein XML).</summary>
-    public RenderResult Preview(Invoice invoice, SenderCompany sender, byte[]? templatePdf, LayoutConfig layout, bool watermark = true) =>
-        InvoicePdfRenderer.Render(new RenderRequest(invoice, sender, InvoiceCalculator.Calculate(invoice.Lines), templatePdf, layout, Draft: watermark));
+    /// <summary>Zahlungsbedingung, wenn weder Fälligkeit noch Zahlungsbedingung angegeben sind (BR-CO-25).</summary>
+    public const string DefaultPaymentTerms = "Zahlbar sofort ohne Abzug.";
+
+    /// <summary>
+    /// Vorschau, standardmäßig mit Wasserzeichen „ENTWURF“ (kein PDF/A, kein XML). Wie das endgültige Dokument
+    /// bereinigt (keine Links/Aktionen des Briefbogens) und mit Standard-Zahlungsbedingung.
+    /// </summary>
+    public RenderResult Preview(Invoice invoice, SenderCompany sender, byte[]? templatePdf, LayoutConfig layout, bool watermark = true)
+    {
+        var calc = InvoiceCalculator.Calculate(invoice.Lines);
+        var render = InvoicePdfRenderer.Render(new RenderRequest(WithPaymentTerms(invoice, calc), sender, calc, templatePdf, layout, Draft: watermark));
+        return render with { Pdf = PdfASanitizer.Sanitize(render.Pdf, out _) };
+    }
+
+    /// <summary>
+    /// BR-CO-25: Bei einem Zahlbetrag &gt; 0 muss eine Fälligkeit (BT-9) oder eine Zahlungsbedingung (BT-20) angegeben
+    /// sein. Fehlt beides, wird „Zahlbar sofort ohne Abzug.“ bzw. bei Korrekturen der Erstattungshinweis gedruckt
+    /// und ins XML geschrieben. Die gespeicherte Rechnung bleibt unverändert.
+    /// </summary>
+    public static Invoice WithPaymentTerms(Invoice invoice, InvoiceCalculation calc)
+    {
+        if (calc.DuePayable <= 0m || invoice.DueDate is not null || !string.IsNullOrWhiteSpace(invoice.PaymentTerms)) return invoice;
+        return invoice with { PaymentTerms = invoice.Kind == InvoiceKind.Correction ? CorrectionTexts.RefundNote : DefaultPaymentTerms };
+    }
 
     /// <summary>
     /// Erzeugt das endgültige Dokument. Vorher muss die Rechnung mit dem <c>InvoiceValidator</c> geprüft sein.
@@ -27,6 +48,7 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
     public FinalDocument CreateFinal(Invoice invoice, SenderCompany sender, byte[]? templatePdf, LayoutConfig layout)
     {
         var calc = InvoiceCalculator.Calculate(invoice.Lines);
+        invoice = WithPaymentTerms(invoice, calc); // PDF und XML mit derselben Zahlungsbedingung
         var render = InvoicePdfRenderer.Render(new RenderRequest(invoice, sender, calc, templatePdf, layout, Draft: false));
         // Überlappung und Überlauf: Inhalt wäre überdeckt bzw. abgeschnitten – nicht ablegen
         if (render.Blocking.Count > 0)

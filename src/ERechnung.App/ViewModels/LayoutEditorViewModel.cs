@@ -15,8 +15,12 @@ public enum LayoutBlock { SenderLine, Address, Info, Body }
 /// <summary>Daten für die Vorschau im Layout-Editor.</summary>
 public enum LayoutPreviewData { WorstCase, LatestInvoice }
 
-/// <summary>Ergebnis einer Vorschau: PDF und gemessene Blockhöhen.</summary>
-public sealed record LayoutPreview(byte[] Pdf, BlockExtents Extents, IReadOnlyList<string> Warnings);
+/// <summary>Ergebnis einer Vorschau: PDF, gemessene Blockhöhen, Hinweise und (als Fehler) überlappende Blöcke.</summary>
+public sealed record LayoutPreview(byte[] Pdf, BlockExtents Extents, IReadOnlyList<string> Warnings)
+{
+    /// <summary>Überlappende Blöcke – Teilmenge von <see cref="Warnings"/>, verhindern das Speichern.</summary>
+    public IReadOnlyList<string> Overlaps { get; init; } = [];
+}
 
 /// <summary>
 /// Layout-Editor einer Absendefirma: Blockpositionen in mm (Zahlenfelder und Ziehen mit der Maus),
@@ -79,7 +83,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
     /// <summary>Befund der Briefbogen-Prüfung.</summary>
     public ObservableCollection<string> TemplateNotes { get; } = [];
-    /// <summary>Eingabefehler (verhindern Speichern) und Hinweise aus der letzten Vorschau.</summary>
+    /// <summary>Eingabefehler und Überlappungen (verhindern Speichern) sowie Hinweise aus der letzten Vorschau.</summary>
     public ObservableCollection<string> Problems { get; } = [];
     public bool HasProblems => Problems.Count > 0;
 
@@ -313,14 +317,19 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
     // ------------------------------------------------------------------ Vorschau und Prüfung
 
-    private IReadOnlyList<string> _renderWarnings = [];
+    private LayoutPreview? _lastPreview;
 
     private void Revalidate()
     {
         Problems.Clear();
         foreach (var p in InputProblems()) Problems.Add(p);
         foreach (var p in ToLayout().Validate()) Problems.Add(p);
-        foreach (var w in _renderWarnings) Problems.Add("Hinweis: " + w);
+        if (_lastPreview is { } preview)
+        {
+            // Überlappung ist ein Fehler (Inhalt wäre verdeckt), Überlauf und Briefbogen-Befunde bleiben Hinweise
+            foreach (var o in preview.Overlaps) Problems.Add(o);
+            foreach (var w in preview.Warnings.Except(preview.Overlaps)) Problems.Add("Hinweis: " + w);
+        }
         OnPropertyChanged(nameof(HasProblems));
     }
 
@@ -335,14 +344,14 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             ? _latest
             : LayoutSample.WorstCase(Sender.Id, DateOnly.FromDateTime(DateTime.Today));
         var r = _services.Workflow.Preview(invoice, Sender, _template, layout, watermark: false);
-        return new LayoutPreview(r.Pdf, r.Extents, r.Warnings);
+        return new LayoutPreview(r.Pdf, r.Extents, r.Warnings) { Overlaps = r.Overlaps };
     }
 
     /// <summary>Ergebnis einer Vorschau übernehmen (UI-Thread).</summary>
     public void ApplyPreview(LayoutPreview preview)
     {
         Extents = preview.Extents;
-        _renderWarnings = preview.Warnings;
+        _lastPreview = preview;
         Revalidate();
     }
 
@@ -363,6 +372,8 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         var layout = ToLayout();
         var problems = InputProblems();
         problems.AddRange(layout.Validate());
+        // Mit der Beispielrechnung (ungünstigster Fall) prüfen – unabhängig davon, was die Vorschau gerade zeigt
+        if (problems.Count == 0) problems.AddRange(WorstCaseOverlaps(layout));
         if (problems.Count > 0)
         {
             _ui.Error("Layout nicht gespeichert:\n• " + string.Join("\n• ", problems));
@@ -371,6 +382,13 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         _services.Workflow.SaveLayout(Sender.Id, layout);
         IsDirty = false;
         return true;
+    }
+
+    /// <summary>Überlappende Blöcke mit der Beispielrechnung; ist die Vorschau nicht möglich, entscheidet das Finalisieren.</summary>
+    private IReadOnlyList<string> WorstCaseOverlaps(LayoutConfig layout)
+    {
+        try { return RenderPreview(layout, LayoutPreviewData.WorstCase).Overlaps; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return []; }
     }
 
     [RelayCommand]
