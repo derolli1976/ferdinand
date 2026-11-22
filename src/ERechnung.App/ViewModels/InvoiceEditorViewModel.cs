@@ -3,6 +3,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ERechnung.App.Services;
+using ERechnung.Application;
 using ERechnung.Core.Calculation;
 using ERechnung.Core.Model;
 using ERechnung.Core.Validation;
@@ -23,7 +24,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
 {
     private static readonly HashSet<string> DerivedProperties =
     [
-        nameof(IsDirty), nameof(Title), nameof(HasIssues), nameof(IsCorrectionText), nameof(StatusText),
+        nameof(IsDirty), nameof(Title), nameof(HasIssues), nameof(HasWarnings), nameof(IsCorrectionText), nameof(StatusText),
     ];
 
     private readonly AppServices _services;
@@ -62,6 +63,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         }
         _loading = false;
         IsDirty = false;
+        CheckNumber(recalculate: false);
         Recalculate();
     }
 
@@ -79,7 +81,13 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
 
     public ObservableCollection<LineViewModel> Lines { get; }
     public ObservableCollection<TotalRow> Totals { get; } = [];
+    /// <summary>Fehler – verhindern das Finalisieren.</summary>
     public ObservableCollection<string> Issues { get; } = [];
+    /// <summary>Hinweise (<see cref="IssueSeverity.Warning"/>) – blockieren nicht, werden vor dem Finalisieren bestätigt.</summary>
+    public ObservableCollection<string> Warnings { get; } = [];
+
+    /// <summary>Zusätzliche Prüfungen (nur für Tests, z. B. um einen Hinweis zu erzeugen).</summary>
+    internal Func<Invoice, IEnumerable<ValidationIssue>>? ExtraChecks { get; set; }
 
     // ------------------------------------------------------------------ Kopf
 
@@ -165,8 +173,12 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
 
     public string Title => InvoiceId is null ? "Neue Rechnung" : $"{IsCorrectionText} {Number}".TrimEnd() + " (Entwurf)";
     public bool HasIssues => Issues.Count > 0;
+    public bool HasWarnings => Warnings.Count > 0;
     public string IsCorrectionText => CorrectionTexts.Title(IsCorrection ? InvoiceKind.Correction : InvoiceKind.Invoice, IsCancellation);
-    public string StatusText => HasIssues ? $"{Issues.Count} Hinweis(e) – noch nicht finalisierbar" : "Bereit zum Finalisieren";
+    public string StatusText =>
+        HasIssues ? $"{Issues.Count} Fehler – noch nicht finalisierbar"
+        : HasWarnings ? $"Bereit zum Finalisieren – {Warnings.Count} Hinweis(e) prüfen"
+        : "Bereit zum Finalisieren";
 
     /// <summary>Die Vorschau sollte neu erzeugt werden (Fenster entprellt).</summary>
     public event EventHandler? PreviewRequested;
@@ -176,14 +188,24 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     partial void OnSelectedSenderChanged(SenderCompany? value)
     {
         (_template, _layout) = value is null ? (null, LayoutConfig.Default) : _services.Workflow.LoadTemplate(value.Id);
-        UpdateNumberTaken();
+        CheckNumber(recalculate: false);
     }
 
-    partial void OnNumberChanged(string value) => UpdateNumberTaken();
+    // Nicht bei jedem Tastendruck die Datenbank fragen: Das Fenster ruft CheckNumber entprellt auf (mit der Vorschau)
+    partial void OnNumberChanged(string value) => _numberTaken = false;
 
-    private void UpdateNumberTaken() =>
-        _numberTaken = SelectedSender is not null && !string.IsNullOrWhiteSpace(Number)
-                       && _services.Invoices.NumberExists(SelectedSender.Id, Number);
+    /// <summary>
+    /// Prüft, ob die Rechnungsnummer für die Absendefirma schon vergeben ist (Datenbankabfrage). Wird entprellt
+    /// nach Eingaben, beim Wechsel der Absendefirma und vor dem Finalisieren aufgerufen.
+    /// </summary>
+    public void CheckNumber(bool recalculate = true)
+    {
+        var taken = SelectedSender is not null && !string.IsNullOrWhiteSpace(Number)
+                    && _services.Invoices.NumberExists(SelectedSender.Id, Number);
+        if (taken == _numberTaken) return;
+        _numberTaken = taken;
+        if (recalculate && !_loading) Recalculate();
+    }
 
     partial void OnSelectedRecipientChanged(Recipient? oldValue, Recipient? newValue)
     {
@@ -249,10 +271,12 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             foreach (var line in Lines) line.LineTotal = "";
             Totals.Clear();
             Issues.Clear();
+            Warnings.Clear();
             foreach (var e in errors) Issues.Add(e);
             Issues.Add(AmountTooLarge);
         }
         OnPropertyChanged(nameof(HasIssues));
+        OnPropertyChanged(nameof(HasWarnings));
         OnPropertyChanged(nameof(StatusText));
     }
 
@@ -282,24 +306,35 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
 
         // erst vollständig prüfen, dann übernehmen – eine OverflowException darf keine halbe Liste hinterlassen
         var issues = new List<string>(errors);
+        var warnings = new List<string>();
         if (errors.Count == 0)
         {
+            var checks = new List<ValidationIssue>();
             if (SelectedSender is null) issues.Add("Bitte eine Absendefirma wählen.");
-            else issues.AddRange(InvoiceValidator.Validate(invoice, SelectedSender).Select(i => i.Message));
-            if (_numberTaken) issues.Add($"Die Rechnungsnummer „{Number.Trim()}“ ist für diese Absendefirma bereits vergeben.");
-            if (IsLinkedCorrection)
-                issues.AddRange(CorrectionRules.Validate(invoice, _original, _priorCorrections).Select(i => i.Message));
+            else checks.AddRange(InvoiceValidator.Validate(invoice, SelectedSender));
+            if (_numberTaken) checks.Add(new("Number", $"Die Rechnungsnummer „{Number.Trim()}“ ist für diese Absendefirma bereits vergeben."));
+            if (IsLinkedCorrection) checks.AddRange(CorrectionRules.Validate(invoice, _original, _priorCorrections));
+            if (ExtraChecks is { } extra) checks.AddRange(extra(invoice));
+            // Fehler blockieren, Hinweise nur anzeigen
+            issues.AddRange(checks.Where(i => i.IsError).Select(i => i.Message));
+            warnings.AddRange(checks.Where(i => i.IsWarning).Select(i => i.Message));
         }
         // Überlauf/Überlappung aus der letzten Vorschau – verhindern das Finalisieren
         issues.AddRange(_layoutProblems);
 
         Issues.Clear();
         foreach (var issue in issues) Issues.Add(issue);
+        Warnings.Clear();
+        foreach (var warning in warnings) Warnings.Add(warning);
     }
+
+    /// <summary>Meldung bei leerem Rechnungsdatum (früher still durch heute ersetzt).</summary>
+    public const string InvoiceDateMissing = "Rechnungsdatum fehlt.";
 
     public Invoice BuildInvoice(List<string> errors)
     {
         // Alle Texte still von Steuerzeichen bereinigen (z. B. U+000B aus Word) – im XML nicht zulässig
+        if (InvoiceDate is null) errors.Add(InvoiceDateMissing);
         Address? delivery = HasDeliveryAddress
             ? new Address { Name = Text(DeliveryName), Street = Text(DeliveryStreet), Postcode = Text(DeliveryPostcode), City = Text(DeliveryCity), CountryCode = Text(DeliveryCountry).ToUpperInvariant() }
             : null;
@@ -324,6 +359,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             },
             DeliveryAddress = delivery,
             Number = Blank(Number),
+            // leer → Fehler (siehe oben); der Platzhalter dient nur Vorschau und Summen
             InvoiceDate = De.ToDateOnly(InvoiceDate) ?? DateOnly.FromDateTime(DateTime.Today),
             ServiceDate = UseServicePeriod ? null : De.ToDateOnly(ServiceDate),
             ServicePeriodStart = UseServicePeriod ? De.ToDateOnly(ServicePeriodStart) : null,
@@ -399,28 +435,48 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private void FinalizeInvoice()
     {
         if (!TrySave()) return;
+        CheckNumber(recalculate: false);
         CheckLayoutNow();
         Recalculate();
+        var label = $"{IsCorrectionText} {Number.Trim()}".TrimEnd();
         if (HasIssues)
         {
-            _ui.Error("Die Rechnung kann noch nicht finalisiert werden:\n• " + string.Join("\n• ", Issues));
+            _ui.Error($"{label} kann noch nicht finalisiert werden:\n• " + string.Join("\n• ", Issues));
             return;
         }
-        if (!_ui.Confirm($"{IsCorrectionText} {Number} jetzt finalisieren?\n\n" +
+        var hints = HasWarnings ? "\n\nBitte die Hinweise prüfen:\n• " + string.Join("\n• ", Warnings) : "";
+        if (!_ui.Confirm($"{label} jetzt finalisieren?{hints}\n\n" +
                          "Dabei wird die E-Rechnung (PDF/A-3 mit ZUGFeRD-XML) erzeugt und schreibgeschützt abgelegt. " +
                          "Danach kann sie nicht mehr geändert werden – Änderungen nur noch per Rechnungskorrektur."))
             return;
 
-        var result = _services.Workflow.Finalize(InvoiceId!.Value);
+        FinalizeResult result;
+        try
+        {
+            result = _services.Workflow.Finalize(InvoiceId!.Value);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // z. B. Netzlaufwerk weg während des Sperrens – ob die Rechnung finalisiert ist, zeigt die Rechnungsliste
+            _ui.Error($"{label} konnte nicht finalisiert werden: {ex.Message}\n\nBitte den Status in der Rechnungsliste prüfen.");
+            return;
+        }
         if (!result.Success)
         {
-            _ui.Error("Nicht finalisiert:\n• " + string.Join("\n• ", result.Issues.Select(i => i.Message)));
+            _ui.Error($"{label} konnte nicht finalisiert werden:\n• " + string.Join("\n• ", result.Issues.Select(i => i.Message)));
             return;
         }
 
+        // Ab hier ist die Rechnung finalisiert: der Editor schließt in jedem Fall
         var warnings = result.Warnings.Count > 0 ? "\n\nHinweise:\n• " + string.Join("\n• ", result.Warnings) : "";
         if (_ui.Confirm($"Finalisiert und abgelegt:\n{result.PdfPath}{warnings}\n\nPDF jetzt öffnen?"))
-            _ui.OpenFile(result.PdfPath!);
+        {
+            try { _ui.OpenFile(result.PdfPath!); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                _ui.Error($"Die PDF-Datei konnte nicht geöffnet werden: {ex.Message}\n\nSie liegt in der Ablage:\n{result.PdfPath}");
+            }
+        }
         CloseRequested?.Invoke(this, true);
     }
 
@@ -455,9 +511,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             : _services.Workflow.Preview(snapshot);
         if (!writeFile) return new PreviewResult(null, result.Blocking);
 
-        var dir = Path.Combine(Path.GetTempPath(), "ERechnung");
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, $"vorschau-{Guid.NewGuid():N}.pdf");
+        var path = PreviewFiles.NewPath();
         File.WriteAllBytes(path, result.Pdf);
         return new PreviewResult(path, result.Blocking);
     }

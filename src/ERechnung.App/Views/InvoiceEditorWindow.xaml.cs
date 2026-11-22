@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Threading;
+using ERechnung.App.Services;
 using ERechnung.App.ViewModels;
 using Microsoft.Web.WebView2.Core;
 
@@ -15,6 +16,7 @@ public partial class InvoiceEditorWindow : Window
     private bool _pending;
     private string? _currentPreview;
     private bool _closingConfirmed;
+    private bool _closed;
 
     public InvoiceEditorWindow(InvoiceEditorViewModel vm)
     {
@@ -24,9 +26,21 @@ public partial class InvoiceEditorWindow : Window
 
         vm.PreviewRequested += (_, _) => { _debounce.Stop(); _debounce.Start(); };
         vm.CloseRequested += (_, saved) => { _closingConfirmed = true; DialogResult = saved; };
-        _debounce.Tick += async (_, _) => { _debounce.Stop(); await RefreshPreviewAsync(); };
+        _debounce.Tick += async (_, _) =>
+        {
+            _debounce.Stop();
+            vm.CheckNumber(); // Rechnungsnummer nicht bei jedem Tastendruck in der Datenbank prüfen
+            await RefreshPreviewAsync();
+        };
         Loaded += async (_, _) => { await InitWebViewAsync(); await RefreshPreviewAsync(); };
-        Closed += (_, _) => DeletePreviewFile(_currentPreview);
+        Closed += (_, _) =>
+        {
+            // Reihenfolge: keine neue Vorschau mehr anstoßen, WebView2 freigeben (gibt die Datei frei), dann löschen
+            _closed = true;
+            _debounce.Stop();
+            Preview.Dispose();
+            DeletePreviewFile(_currentPreview);
+        };
     }
 
     private async Task InitWebViewAsync()
@@ -37,6 +51,8 @@ public partial class InvoiceEditorWindow : Window
             var userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ERechnung", "WebView2");
             var env = await CoreWebView2Environment.CreateAsync(null, userData);
             await Preview.EnsureCoreWebView2Async(env);
+            if (_closed) return;
+            Harden(Preview.CoreWebView2);
             _webViewReady = true;
         }
         catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or InvalidOperationException or System.Runtime.InteropServices.COMException)
@@ -46,8 +62,34 @@ public partial class InvoiceEditorWindow : Window
         }
     }
 
+    /// <summary>
+    /// Die Vorschau zeigt nur eigene PDF-Dateien: keine Entwicklertools, Kontextmenüs, Statusleiste, Downloads,
+    /// neuen Fenster und keine Navigation außer zu den Vorschaudateien.
+    /// </summary>
+    private static void Harden(CoreWebView2 web)
+    {
+        var settings = web.Settings;
+        settings.AreDevToolsEnabled = false;
+        settings.AreDefaultContextMenusEnabled = false;
+        settings.IsStatusBarEnabled = false;
+        settings.AreHostObjectsAllowed = false;
+        settings.IsWebMessageEnabled = false;
+        settings.IsGeneralAutofillEnabled = false;
+        settings.IsPasswordAutosaveEnabled = false;
+        // Der eingebaute PDF-Betrachter zeigt die Vorschau auch ohne Skripte (geprüft mit WebView2-Runtime 2026-11)
+        settings.IsScriptEnabled = false;
+        web.NavigationStarting += (_, e) =>
+        {
+            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || !(PreviewFiles.IsPreviewUri(uri) || e.Uri == "about:blank"))
+                e.Cancel = true;
+        };
+        web.NewWindowRequested += (_, e) => e.Handled = true;
+        web.DownloadStarting += (_, e) => { e.Cancel = true; e.Handled = true; };
+    }
+
     private async Task RefreshPreviewAsync()
     {
+        if (_closed) return;
         if (_rendering) { _pending = true; return; }
 
         var snapshot = _vm.PreviewSnapshot();
@@ -60,6 +102,12 @@ public partial class InvoiceEditorWindow : Window
         {
             // Auch ohne WebView2 rendern: Überlauf/Überlappung müssen in den Prüfmeldungen erscheinen
             var result = await Task.Run(() => _vm.RenderPreview(snapshot, writeFile: webView));
+            if (_closed)
+            {
+                // Fenster wurde während des Renderns geschlossen: Datei nicht mehr anzeigen, sondern löschen
+                DeletePreviewFile(result?.Path);
+                return;
+            }
             if (result is not null)
             {
                 _vm.ApplyLayoutProblems(result.LayoutProblems);

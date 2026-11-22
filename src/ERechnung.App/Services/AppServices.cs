@@ -33,6 +33,8 @@ public interface IUiService
     void Info(string message);
     void Error(string message);
     bool Confirm(string message);
+    /// <summary>Frage mit Ja/Nein/Abbrechen: <c>true</c> = Ja, <c>false</c> = Nein, <c>null</c> = Abbrechen.</summary>
+    bool? AskYesNoCancel(string message);
     /// <summary>Öffnet die Rechnungsmaske; <c>true</c>, wenn gespeichert/finalisiert wurde.</summary>
     bool? ShowEditor(ViewModels.InvoiceEditorViewModel editor);
     /// <summary>Öffnet den Layout-Editor; <c>true</c>, wenn gespeichert wurde.</summary>

@@ -25,6 +25,9 @@ public partial class App : System.Windows.Application
         FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
             new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(de.IetfLanguageTag)));
 
+        // Vorschau-PDFs (Kundendaten) aus früheren Sitzungen entfernen – auch extern geöffnete; Fehler ignorieren
+        PreviewFiles.DeleteOld(PreviewFiles.MaxAge);
+
         DispatcherUnhandledException += (_, args) =>
         {
             MessageBox.Show($"Unerwarteter Fehler:\n\n{args.Exception.Message}", "E-Rechnung", MessageBoxButton.OK, MessageBoxImage.Error);

@@ -107,6 +107,12 @@ public static class Samples
         yield return ("nicht_steuerbar_O", Invoice("T-09", Line("Entschädigung", 1, "PAU", 250m, cat: TaxCategory.O)));
         yield return ("gemischt_S_E", Invoice("T-10", Line("Etiketten", 2, "TSD", 12.50m), Line("Schulung", 1, "PAU", 300m, cat: TaxCategory.E)));
         yield return ("kleinstpreis", Invoice("T-11", Line("Kleinteil", 12_500, "STK", 0.0279m)));
+        // Phase 5b: ohne Fälligkeit und Zahlungsbedingung („Zahlbar sofort“, BR-CO-25), abweichende Lieferanschrift
+        yield return ("sofort_lieferanschrift", Invoice("T-13", Line("Etiketten", 4, "TSD", 12.50m)) with
+        {
+            PaymentTerms = null, DueDate = null,
+            DeliveryAddress = new Address { Name = "Kunde AG Zentrallager", Street = "Hafenstraße 1", Postcode = "20457", City = "Hamburg", CountryCode = "DE" },
+        });
         yield return ("kg_bruch", Invoice("T-12", Line("Granulat", 2.345m, "KG", 9.99m), Line("Nieten", 99_999, "STK", 0.0013m), Line("Granulat fein", 0.333m, "KG", 1234.56m, 7)));
         yield return ("zeitraum", Invoice("T-13", Line("Wartung", 1, "PAU", 595m, description: "Monatliche Wartung")) with
         {

@@ -11,6 +11,10 @@
         <SolidColorBrush x:Key="Muted" Color="#666666" />
         <SolidColorBrush x:Key="ErrorBrush" Color="#B00020" />
         <SolidColorBrush x:Key="OkBrush" Color="#1B7F3A" />
+        <!-- Hinweise (nicht blockierend): gelb/bernsteinfarben -->
+        <SolidColorBrush x:Key="WarningBrush" Color="#7A4F00" />
+        <SolidColorBrush x:Key="WarningBackground" Color="#FFF6D6" />
+        <SolidColorBrush x:Key="WarningBorder" Color="#E8B931" />
 
         <Style TargetType="TextBox">
             <Setter Property="Margin" Value="0,2,6,2" />

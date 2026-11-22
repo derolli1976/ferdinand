@@ -219,6 +219,9 @@
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{StaticResource OkBrush}" />
                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasWarnings}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding HasIssues}" Value="True">
                                         <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
                                     </DataTrigger>
@@ -236,6 +239,23 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <!-- Hinweise: blockieren das Finalisieren nicht, werden in der Bestätigung noch einmal genannt -->
+                    <Border Background="{StaticResource WarningBackground}" BorderBrush="{StaticResource WarningBorder}" BorderThickness="1"
+                            Padding="6,4" Margin="0,4,0,0" Visibility="{Binding HasWarnings, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Text="Hinweise (bitte prüfen)" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" />
+                            <ItemsControl ItemsSource="{Binding Warnings}" MaxHeight="90">
+                                <ItemsControl.Template>
+                                    <ControlTemplate><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter /></ScrollViewer></ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
                 <Border Grid.Column="1" BorderBrush="#DDD" BorderThickness="1" Padding="8" Margin="8,0,0,0">
                     <ItemsControl ItemsSource="{Binding Totals}">
