@@ -25,8 +25,8 @@ winget install JRSoftware.InnoSetup GitHub.cli   # optional
 ## 2. Repo holen und vorbereiten
 
 ```powershell
-git clone https://github.com/derolli1976/e-rechnung.git
-cd e-rechnung
+git clone https://github.com/derolli1976/ferdinand.git
+cd ferdinand
 git remote rename origin github                  # Remote heißt auf dem Hauptrechner "github"
 powershell -ExecutionPolicy Bypass -File tools/validator/get-mustang.ps1
 dotnet build Ferdinand.slnx
@@ -38,10 +38,14 @@ Falls auch der eigene Git-Server genutzt werden soll: `git remote add origin htt
 Ist das Repo schon vom eigenen Git-Server geklont (Remote `origin`), GitHub ergänzen und `master` darauf umstellen:
 
 ```powershell
-git remote add github https://github.com/derolli1976/e-rechnung.git
+git remote add github https://github.com/derolli1976/ferdinand.git
 git fetch github
 git branch -u github/master master
 ```
+
+Das GitHub-Repository hieß bis 2026-11-23 `e-rechnung` (die alte Adresse leitet weiter). Bestehende Klone auf
+die neue Adresse umstellen: `git remote set-url github https://github.com/derolli1976/ferdinand.git`. Der eigene
+Git-Server (`origin`) heißt weiterhin `e-rechnung`.
 
 ## 3. Claude Code einrichten
 
