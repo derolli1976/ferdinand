@@ -105,6 +105,9 @@ function MainWindow() {
 }
 function StopApp() { Get-Process Ferdinand -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 1 }
 
+# Rechnungsnummern der Demodaten enthalten das aktuelle Jahr (DemoSeeder)
+$y = (Get-Date).Year
+
 # ---------------------------------------------------------------- Vorbereitung
 StopApp
 if ($Publish) {
@@ -170,9 +173,9 @@ Shot $about 'e04-ueber.png'
 CloseWin $about
 
 # ---------------------------------------------------------------- Bedienung: Rechnungsmaske
-SelectRow $main 'RE-2026-0105'
+SelectRow $main "RE-$y-0105"
 Click $main 'Öffnen'
-$editor = Find $A::RootElement 'Rechnung RE-2026-0105 (Entwurf)' $CT::Window
+$editor = Find $A::RootElement "Rechnung RE-$y-0105 (Entwurf)" $CT::Window
 Resize $editor 1900 1250
 Start-Sleep -Seconds 6
 Shot $editor 'b03-rechnungsmaske.png'
@@ -186,16 +189,16 @@ Start-Sleep -Seconds 6
 Shot $editor 'b04-hinweise.png'
 CloseWin $editor
 
-SelectRow $main 'SV-2026-0041'         # Entwurf der Service GmbH mit Nettopreisen
+SelectRow $main "SV-$y-0041"         # Entwurf der Service GmbH mit Nettopreisen
 Click $main 'Öffnen'
-$editor = Find $A::RootElement 'Rechnung SV-2026-0041 (Entwurf)' $CT::Window
+$editor = Find $A::RootElement "Rechnung SV-$y-0041 (Entwurf)" $CT::Window
 Resize $editor 1900 1250
 Start-Sleep -Seconds 6
 Shot $editor 'b11-nettopreise.png'
 CloseWin $editor
 
 # ---------------------------------------------------------------- Bedienung: Storno, Korrektur, Altrechnung
-SelectRow $main 'RE-2026-0102'
+SelectRow $main "RE-$y-0102"
 Click $main 'Stornieren'
 ConfirmYes $main
 $editor = Find $A::RootElement 'Stornorechnung (Entwurf)' $CT::Window
@@ -204,7 +207,7 @@ Start-Sleep -Seconds 6
 Shot $editor 'b06-storno.png'
 CloseWin $editor
 
-SelectRow $main 'SV-2026-0040'
+SelectRow $main "SV-$y-0040"
 Click $main 'Rechnungskorrektur'
 ConfirmYes $main
 $editor = Find $A::RootElement 'Rechnungskorrektur (Entwurf)' $CT::Window
@@ -244,6 +247,19 @@ Resize $senders 1600 1250
 Shot $senders 'e06-absendefirmen-gesperrt.png'
 CloseWin $senders
 StopApp
+
+# ---------------------------------------------------------------- Bedienung: Demo-Modus (eigener, temporärer Datenbestand)
+Start-Process $exe -ArgumentList '--demo'
+Start-Sleep -Seconds 6
+$main = MainWindow
+$box = Find $main 'Ferdinand (Demo)' $CT::Window
+[Native]::SetForegroundWindow([IntPtr]$box.Current.NativeWindowHandle) | Out-Null
+Start-Sleep -Milliseconds 400
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')     # Starthinweis bestätigen
+Resize $main 1800 1100
+Shot $main 'b13-demo-modus.png'
+CloseWin $main                         # regulär beenden: der Demo-Ordner wird gelöscht
+Start-Sleep -Seconds 2
 }
 finally {
     StopApp
@@ -256,7 +272,7 @@ finally {
 
 # ---------------------------------------------------------------- Beispiel-PDFs als Bild
 $ablage = Join-Path $data 'Ablage'
-foreach ($pair in @(@('RE-2026-0101.pdf', 'b05-rechnung-pdf.png'), @('ST-2026-0001.pdf', 'b09-storno-pdf.png'), @('KO-2026-0001.pdf', 'b10-korrektur-pdf.png'), @('SV-2026-0040.pdf', 'b12-netto-pdf.png'))) {
+foreach ($pair in @(@("RE-$y-0101.pdf", 'b05-rechnung-pdf.png'), @("ST-$y-0001.pdf", 'b09-storno-pdf.png'), @("KO-$y-0001.pdf", 'b10-korrektur-pdf.png'), @("SV-$y-0040.pdf", 'b12-netto-pdf.png'))) {
     $pdf = Get-ChildItem -Recurse $ablage -Filter $pair[0] | Select-Object -First 1
     & dotnet run --project (Join-Path $Repo 'tools\DocBuild') -- render $pdf.FullName (Join-Path $out $pair[1]) 1100 | Out-Null
     Write-Host "  $($pair[1])"

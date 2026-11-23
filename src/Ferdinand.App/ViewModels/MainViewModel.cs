@@ -70,6 +70,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string VersionText => AppInfo.Title;
 
+    /// <summary>Demo-Modus: Hinweisband im Hauptfenster, „Speicherorte“ gesperrt (Plan Abschnitt 25).</summary>
+    public bool IsDemo => _services.Settings.IsDemo;
+    private bool CanEditSettings() => !IsDemo;
+
+    public const string DemoBanner =
+        "DEMO-MODUS – fiktive Beispieldaten. Alle Änderungen werden beim Beenden verworfen; erzeugte PDFs tragen das Wasserzeichen „DEMO“.";
+
     public IReadOnlyList<Option<InvoiceStatus?>> StatusOptions { get; } =
     [
         new(null, "Alle"), new(InvoiceStatus.Draft, "Entwürfe"), new(InvoiceStatus.Finalized, "Finalisiert (nicht versendet)"),
@@ -371,7 +378,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (StatusFilter?.Value is not null) parts.Add("Status: " + StatusFilter.Label);
         if (SenderFilter?.Value is not null) parts.Add("Firma: " + SenderFilter.Label);
         if (!string.IsNullOrWhiteSpace(Search)) parts.Add($"Suche: „{Search.Trim()}“");
-        return new InvoiceListInfo("Rechnungsliste", parts.Count == 0 ? "Alle Rechnungen" : string.Join(" · ", parts), DateTime.Now);
+        return new InvoiceListInfo("Rechnungsliste", parts.Count == 0 ? "Alle Rechnungen" : string.Join(" · ", parts), DateTime.Now, IsDemo);
     }
 
     private string DefaultListFileName(string extension) => $"Rechnungsliste_{DateTime.Today:yyyy-MM-dd}.{extension}";
@@ -474,8 +481,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ------------------------------------------------------------------ Speicherorte
 
-    /// <summary>Speicherorte ändern; gespeichert wird pro Benutzer, wirksam nach einem Neustart.</summary>
-    [RelayCommand]
+    /// <summary>Speicherorte ändern; gespeichert wird pro Benutzer, wirksam nach einem Neustart. Im Demo-Modus gesperrt.</summary>
+    [RelayCommand(CanExecute = nameof(CanEditSettings))]
     private void EditSettings()
     {
         var result = _ui.EditSettings(_services.Settings);

@@ -11,8 +11,12 @@ public sealed record InvoiceListEntry(
     decimal Net, decimal Tax, decimal Gross, string Status, string Correction, DateOnly? SentAt);
 
 /// <summary>Kopfangaben der Liste: Titel, Filterbeschreibung, Erstellungszeitpunkt.</summary>
-public sealed record InvoiceListInfo(string Title, string Filter, DateTime CreatedAt)
+/// <param name="Demo">Demo-Modus: Titel mit „DEMO“, in der PDF zusätzlich das Wasserzeichen.</param>
+public sealed record InvoiceListInfo(string Title, string Filter, DateTime CreatedAt, bool Demo = false)
 {
+    /// <summary>Überschrift in PDF und Excel.</summary>
+    public string Heading => Demo ? $"{Title} – DEMO (fiktive Daten)" : Title;
+
     public string Stand => "Stand: " + CreatedAt.ToString("dd.MM.yyyy HH:mm", InvoiceListFormat.Culture) + " Uhr";
 }
 

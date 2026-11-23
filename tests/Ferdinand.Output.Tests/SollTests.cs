@@ -174,4 +174,22 @@ public class SollTests
         // brutto mit Rundung: Netto, 2× USt, Summe, Rundung, Zahlbetrag – netto: Netto, 2× USt, Gesamtbetrag
         Assert.True(n.Extents.ContentBottom < g.Extents.ContentBottom - 5, $"{n.Extents.ContentBottom} / {g.Extents.ContentBottom}");
     }
+
+    // ------------------------------------------------------------------ Phase 12 Demo-Wasserzeichen
+
+    [Fact]
+    public void DemoWatermark_IsDrawn_WithoutLayoutWarnings()
+    {
+        var inv = Simple();
+        var calc = InvoiceCalculator.Calculate(inv);
+        var plain = InvoicePdfRenderer.Render(new RenderRequest(inv, Sender(), calc, null, LayoutConfig.Default, Draft: false));
+        var demo = InvoicePdfRenderer.Render(new RenderRequest(inv, Sender(), calc, null, LayoutConfig.Default, Draft: false, Demo: true));
+        Assert.Empty(demo.Warnings);
+        Assert.Equal(plain.Extents, demo.Extents);
+        Assert.True(demo.Pdf.Length > plain.Pdf.Length);
+
+        var generator = new InvoiceDocumentGenerator { Demo = true };
+        Assert.True(generator.Preview(inv, Sender(), null, LayoutConfig.Default).Pdf.Length
+                    > new InvoiceDocumentGenerator().Preview(inv, Sender(), null, LayoutConfig.Default).Pdf.Length);
+    }
 }

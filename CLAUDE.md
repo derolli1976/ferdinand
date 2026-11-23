@@ -28,6 +28,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - Release **v0.3.0** veröffentlicht (Phasen 7–10; PLAN 23.2).
 - **Phase 11** (Brutto- oder Nettoeinzelpreise je Absendefirma, Schema 5, Version 0.4.0; PLAN 24) ist umgesetzt.
   Nach Schema 5 lehnt 0.3.0 die Datenbank ab – Release nur mit Update aller Benutzer. Lizenz: MIT (`LICENSE`).
+- **Phase 12** (Demo-Modus `Ferdinand.exe --demo`: temporäre Demodaten aus `DemoSeeder`, Wasserzeichen „DEMO“;
+  PLAN 25) ist umgesetzt – kommt mit Phase 11 in 0.4.0 (noch nicht veröffentlicht).
 - **Phase 6** (Test auf Terminal Server inkl. `Windows.Data.Pdf`, AppLocker, Signatur, Betriebsdoku/NTFS/Snapshots,
   PLAN 17.4) ist vom Nutzer **aufgeschoben** – nicht von sich aus starten, nur wenn er sie wieder aufgreift.
 - Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen
@@ -39,7 +41,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 dotnet build Ferdinand.slnx
 dotnet test Ferdinand.slnx
 dotnet publish src/Ferdinand.App -c Release -r win-x64 --self-contained -o artifacts/app
-dotnet run --project tools/DemoData -- <Ordner>     # fiktive Demodaten
+dotnet run --project tools/DemoData -- <Ordner>     # fiktive Demodaten (DemoSeeder)
+artifacts/app/Ferdinand.exe --demo                  # Demo-Modus (temporär, nichts bleibt erhalten)
 dotnet run --project tools/DocBuild                 # Anleitungen als PDF
 ```
 

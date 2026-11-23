@@ -12,6 +12,13 @@ public sealed record AppSettings
     /// <summary>Ablage der finalisierten Rechnungen; leer = &lt;DataDirectory&gt;\Ablage.</summary>
     public string? ArchiveDirectory { get; init; }
 
+    /// <summary>
+    /// Demo-Modus (<c>Ferdinand.exe --demo</c>, <see cref="Demo.DemoSession"/>): temporärer Datenordner, Wasserzeichen
+    /// „DEMO“, „Speicherorte“ gesperrt. Wird nie gespeichert.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsDemo { get; init; }
+
     public string DatabasePath => Path.Combine(DataDirectory, "ferdinand.db");
     public string EffectiveArchiveDirectory => string.IsNullOrWhiteSpace(ArchiveDirectory) ? Path.Combine(DataDirectory, "Ablage") : ArchiveDirectory;
     public bool IsConfigured => !string.IsNullOrWhiteSpace(DataDirectory);

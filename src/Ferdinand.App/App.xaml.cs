@@ -7,12 +7,23 @@ using Ferdinand.App.Services;
 using Ferdinand.App.ViewModels;
 using Ferdinand.App.Views;
 using Ferdinand.Application;
+using Ferdinand.Application.Demo;
 
 namespace Ferdinand.App;
 
 public partial class App : System.Windows.Application
 {
     private SessionLock? _sessionLock;
+    private DemoSession? _demo;
+
+    /// <summary>Startparameter des Demo-Modus (Plan Abschnitt 25).</summary>
+    public const string DemoArgument = "--demo";
+
+    public const string DemoStartMessage =
+        "Ferdinand läuft im Demo-Modus mit fiktiven Beispieldaten.\n\n" +
+        "Sie können alles ausprobieren – Rechnungen schreiben, finalisieren, stornieren, korrigieren und exportieren. " +
+        "Ihre echten Daten und Einstellungen werden dabei nicht verwendet.\n\n" +
+        "Alle Änderungen werden beim Beenden verworfen. Erzeugte PDFs tragen das Wasserzeichen „DEMO“.";
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -42,6 +53,12 @@ public partial class App : System.Windows.Application
             MessageBox.Show($"Unerwarteter Fehler:\n\n{args.Exception.Message}", AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
         };
+
+        if (e.Args.Any(a => string.Equals(a, DemoArgument, StringComparison.OrdinalIgnoreCase)))
+        {
+            StartDemo(splash);
+            return;
+        }
 
         var store = new SettingsStore();
         var settings = store.Load(out var settingsError);
@@ -117,17 +134,54 @@ public partial class App : System.Windows.Application
             MessageBox.Show(resetMessage, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
+        ShowMainWindow(services, store, splash);
+    }
+
+    private MainWindow ShowMainWindow(AppServices services, SettingsStore store, SplashWindow splash)
+    {
         var ui = new UiService();
         var window = new MainWindow { DataContext = new MainViewModel(services, ui, store), Title = AppInfo.Title };
         splash.CloseAfter(window);
         MainWindow = window;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         window.Show();
+        return window;
+    }
+
+    /// <summary>
+    /// Demo-Modus: frischer temporärer Datenordner mit Demodaten; echte Einstellungen und Daten bleiben unberührt.
+    /// Beim Beenden wird der Ordner gelöscht (<see cref="OnExit"/>).
+    /// </summary>
+    private void StartDemo(SplashWindow splash)
+    {
+        AppServices services;
+        try
+        {
+            _demo = DemoSession.Start(DateOnly.FromDateTime(DateTime.Today));
+            services = new AppServices(_demo.Settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                                       or Microsoft.Data.Sqlite.SqliteException)
+        {
+            _demo?.Dispose();
+            _demo = null;
+            splash.CloseNow();
+            MessageBox.Show("Der Demo-Modus konnte nicht gestartet werden:\n\n" + ex.Message, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown();
+            return;
+        }
+
+        DemoTitles.Register();
+        var window = ShowMainWindow(services, new SettingsStore(), splash);
+        window.Dispatcher.BeginInvoke(() =>
+                MessageBox.Show(window, DemoStartMessage, AppInfo.Name + DemoTitles.Suffix, MessageBoxButton.OK, MessageBoxImage.Information),
+            DispatcherPriority.ApplicationIdle);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         _sessionLock?.Dispose();
+        _demo?.Dispose();
         base.OnExit(e);
     }
 }

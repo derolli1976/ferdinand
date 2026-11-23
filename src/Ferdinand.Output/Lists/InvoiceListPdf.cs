@@ -34,7 +34,7 @@ public static class InvoiceListPdf
         var pages = Math.Max(1, (int)Math.Ceiling((entries.Count + 2) / (double)rowsPerPage));
 
         using var doc = new PdfDocument();
-        doc.Info.Title = info.Title;
+        doc.Info.Title = info.Heading;
         doc.Info.Creator = "Ferdinand";
 
         var index = 0;
@@ -44,8 +44,9 @@ public static class InvoiceListPdf
             page.Size = PageSize.A4;
             page.Orientation = PageOrientation.Landscape;
             using var g = XGraphics.FromPdfPage(page);
+            if (info.Demo) DrawDemoWatermark(g, page);
 
-            Draw(g, info.Title, title, Margin, headTop, 200);
+            Draw(g, info.Heading, title, Margin, headTop, 200);
             Draw(g, info.Filter + " · " + info.Stand, small, Margin, headTop + 7, 273);
 
             var y = tableTop;
@@ -114,5 +115,16 @@ public static class InvoiceListPdf
         var cut = text.Length;
         while (cut > 0 && g.MeasureString(text[..cut] + "…", font).Width > widthPt) cut--;
         return text[..cut] + "…";
+    }
+
+    /// <summary>Demo-Modus: großes, helles „DEMO“ unter der Tabelle.</summary>
+    private static void DrawDemoWatermark(XGraphics g, PdfPage page)
+    {
+        var state = g.Save();
+        var center = new XPoint(page.Width.Point / 2, page.Height.Point / 2);
+        g.RotateAtTransform(-25, center);
+        g.DrawString("DEMO", new XFont(Family, 160, XFontStyleEx.Bold), new XSolidBrush(XColor.FromArgb(255, 252, 226, 205)),
+            new XRect(center.X - 400, center.Y - 100, 800, 200), XStringFormats.Center);
+        g.Restore(state);
     }
 }

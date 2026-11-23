@@ -78,4 +78,21 @@ public class InvoiceListTests
         var longName = Entry("RE-L", 1m) with { Recipient = new string('X', 300) + "\nzweite Zeile" };
         Assert.NotEmpty(InvoiceListPdf.Create([longName], Info));
     }
+
+    // ---- Phase 12: Demo-Modus ----
+
+    [Fact]
+    public void Demo_HeadingInExcel_AndPdfStillValid()
+    {
+        var demo = Info with { Demo = true };
+        Assert.Equal("Rechnungsliste – DEMO (fiktive Daten)", demo.Heading);
+        using var doc = SpreadsheetDocument.Open(new MemoryStream(InvoiceListExcel.Create(Sample, demo)), false);
+        var a1 = doc.WorkbookPart!.WorksheetParts.Single().Worksheet!.Descendants<Cell>().First(c => c.CellReference!.Value == "A1");
+        Assert.Equal(demo.Heading, a1.InlineString?.InnerText);
+
+        var plain = InvoiceListPdf.Create(Sample, Info);
+        var marked = InvoiceListPdf.Create(Sample, demo);
+        Assert.Equal(1, PdfReader.Open(new MemoryStream(marked), PdfDocumentOpenMode.Import).PageCount);
+        Assert.True(marked.Length > plain.Length); // zusätzliches Wasserzeichen
+    }
 }

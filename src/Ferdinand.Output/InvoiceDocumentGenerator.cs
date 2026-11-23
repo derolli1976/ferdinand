@@ -17,6 +17,9 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
 {
     public InvoiceDocumentGenerator() : this(new ZugferdCsharpWriter()) { }
 
+    /// <summary>Demo-Modus: Alle erzeugten PDFs (Vorschau und endgültig) tragen das Wasserzeichen „DEMO“.</summary>
+    public bool Demo { get; init; }
+
     /// <summary>Zahlungsbedingung, wenn weder Fälligkeit noch Zahlungsbedingung angegeben sind (BR-CO-25).</summary>
     public const string DefaultPaymentTerms = "Zahlbar sofort ohne Abzug.";
 
@@ -27,7 +30,7 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
     public RenderResult Preview(Invoice invoice, SenderCompany sender, byte[]? templatePdf, LayoutConfig layout, bool watermark = true)
     {
         var calc = InvoiceCalculator.Calculate(invoice);
-        var render = InvoicePdfRenderer.Render(new RenderRequest(WithPaymentTerms(invoice, calc), sender, calc, templatePdf, layout, Draft: watermark));
+        var render = InvoicePdfRenderer.Render(new RenderRequest(WithPaymentTerms(invoice, calc), sender, calc, templatePdf, layout, Draft: watermark, Demo));
         return render with { Pdf = PdfASanitizer.Sanitize(render.Pdf, out _) };
     }
 
@@ -49,7 +52,7 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
     {
         var calc = InvoiceCalculator.Calculate(invoice);
         invoice = WithPaymentTerms(invoice, calc); // PDF und XML mit derselben Zahlungsbedingung
-        var render = InvoicePdfRenderer.Render(new RenderRequest(invoice, sender, calc, templatePdf, layout, Draft: false));
+        var render = InvoicePdfRenderer.Render(new RenderRequest(invoice, sender, calc, templatePdf, layout, Draft: false, Demo));
         // Überlappung und Überlauf: Inhalt wäre überdeckt bzw. abgeschnitten – nicht ablegen
         if (render.Blocking.Count > 0)
             throw new DocumentGenerationException(string.Join(Environment.NewLine, render.Blocking));

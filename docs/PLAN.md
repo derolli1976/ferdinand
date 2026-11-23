@@ -3,7 +3,7 @@
 Einfaches Werkzeug zur Erfassung von Rechnungen (max. 3 Positionen, einseitig) und Erzeugung von
 ZUGFeRD-Rechnungen (PDF/A-3 mit eingebettetem XML, Profil **EN 16931 / Comfort**) für eine Firmengruppe.
 
-Stand: 2026-11-23 · Status: freigegeben, Entscheidungen siehe Abschnitt 9 · Phasen 0–5 umgesetzt (Abschnitte 10–15) · Review und Phase 5b siehe Abschnitt 17 · Phasen 7–11 siehe Abschnitte 20–24
+Stand: 2026-11-23 · Status: freigegeben, Entscheidungen siehe Abschnitt 9 · Phasen 0–5 umgesetzt (Abschnitte 10–15) · Review und Phase 5b siehe Abschnitt 17 · Phasen 7–12 siehe Abschnitte 20–25
 
 ---
 
@@ -1033,4 +1033,45 @@ unverändert.
 - `spike/` (nicht in der Solution) an die Umbenennungen angepasst, baut wieder.
 - Gesamt **570 Tests**, alle grün (neu u. a.: Nettorechnung mit EN-Regeln im Sweep, Korrekturregeln, Migration v4→v5
   mit Sperre, Preisart bei Duplikat/Korrektur/Altkorrektur, Vorschläge je Preisart, Maske und Absendefirmen, XML).
+
+---
+
+## 25. Phase 12 – Demo-Modus (2026-11-23)
+
+Anlass: Das Werkzeug soll sich ohne Einrichtung und ohne Risiko für echte Daten ausprobieren und vorführen lassen.
+
+Entscheidungen (2026-11-23, Rückfragen 1–8; Nr. 1 abweichend von der Empfehlung):
+
+1. Start **nur per Parameter** `Ferdinand.exe --demo` – keine Startmenü-Verknüpfung im Installer.
+2. Daten in `%TEMP%\Ferdinand\Demo-<zufällig>` (Datenbank und Ablage); beim Beenden gelöscht, Reste abgestürzter
+   Sitzungen räumt der nächste Demo-Start weg. Echte Einstellungen, Datenordner und Sitzungssperre bleiben unberührt.
+3. Inhalt = die bisherigen Demodaten samt Muster-Briefbögen (eingebettet); Datumswerte **relativ zu heute**,
+   Rechnungsnummern mit dem aktuellen Jahr.
+4. Hinweis: gelbes, festes Band im Hauptfenster, „(Demo)“ im Titel aller Fenster, kurzer Hinweis beim Start.
+5. Wasserzeichen „DEMO“ auf **allen** PDFs der Demo (Vorschau, finalisiert, Druck, Rechnungsliste); Excel-Liste mit
+   „– DEMO (fiktive Daten)“ im Titel.
+6. „Speicherorte…“ gesperrt; keine Admin-PIN voreingestellt; alles andere normal.
+7. Demodaten als `DemoSeeder` im ausgelieferten Projekt `Ferdinand.Application` – genutzt von App, `tools/DemoData`
+   (Bildschirmfotos) und Tests.
+8. Mit Phase 11 zusammen in **0.4.0**.
+
+### 25.1 Stand Phase 12 (2026-11-23)
+
+- `Ferdinand.Application.Demo`: `DemoSeeder` (Firmen, Kunden, Rechnungen, `Template()` aus eingebetteten Ressourcen
+  `assets/vorlagen/briefbogen-muster-*.pdf`) und `DemoSession` (Ordner anlegen, `SessionLock` halten, befüllen;
+  `Dispose` löscht auch schreibgeschützte Ablagedateien; `CleanupStale` löscht nur Ordner ohne gehaltene Sperre).
+- `AppSettings.IsDemo` (`[JsonIgnore]`, wird nie gespeichert). `App.OnStartup` verzweigt bei `--demo` vor dem Laden
+  der Einstellungen; `OnExit` beendet die Demo-Sitzung. `DemoTitles` hängt „(Demo)“ an alle Fenstertitel – bei
+  gebundenen Titeln (Rechnungsmaske) über eine neue Bindung mit `StringFormat`.
+- Wasserzeichen: `RenderRequest.Demo` / `InvoiceDocumentGenerator.Demo` zeichnen „DEMO“ und „Demo-Modus – keine
+  gültige Rechnung“ **deckend und unter dem Inhalt** (keine Transparenz → PDF/A-tauglich; Mustang prüft Demo-PDFs
+  als gültig). `InvoiceListInfo.Demo` für PDF- und Excel-Liste.
+- Demodaten-Änderungen gegenüber Phase 11: Die innergemeinschaftliche Lieferung (RE-…-0102) geht jetzt an den
+  Stammkunden „Beispiel Handels GmbH“ (Wien) statt an eine „Kunde AG“ mit österreichischer Anschrift; alle Rechnungen
+  sind mit ihrem Stammkunden verknüpft. `Samples.cs` bleibt als feste Testfälle in den Tests.
+- `screenshots.ps1`: Nummern mit `$y = (Get-Date).Year`, neues Bild `b13-demo-modus.png` (Demo regulär beendet →
+  Ordner gelöscht, geprüft). Anleitungen: Bedienung „Ausprobieren im Demo-Modus“ (Abb. 13), Einrichtung
+  „Demo-Modus für Schulung und Vorführung“; README.
+- Gesamt **580 Tests**, alle grün (neu: Demodaten in allen Zuständen, Sitzung/Aufräumen, `IsDemo` nicht gespeichert,
+  Demo-PDFs mit Mustang, Hauptfenster/Export im Demo-Modus, Wasserzeichen in Renderer und Liste).
 

@@ -28,7 +28,7 @@ public static class InvoiceListExcel
 
             var sheetPart = workbookPart.AddNewPart<WorksheetPart>();
             var data = new SheetData();
-            data.Append(Row(1, Text("A", 1, info.Title, StyleTitle)));
+            data.Append(Row(1, Text("A", 1, info.Heading, StyleTitle)));
             data.Append(Row(2, Text("A", 2, info.Filter + " · " + info.Stand, StyleText)));
             data.Append(Row(HeaderRow, InvoiceListFormat.Headers.Select((h, i) => Text(Col(i), HeaderRow, h, StyleHeader)).ToArray()));
 

@@ -41,6 +41,9 @@ einstellbar – Brutto- oder Nettoeinzelpreisen.
 - **Briefbogen je Absendefirma** mit Prüfung auf PDF/A-Tauglichkeit und **Layout-Editor** (Blockpositionen in mm,
   Drag & Drop, Live-Vorschau).
 - **Stammdaten**: Absendefirmen, Empfänger, Vorschläge aus früheren Positionen und Texten.
+- **Demo-Modus** (`Ferdinand.exe --demo`): startet mit fiktiven Beispieldaten in einem temporären Ordner, der beim
+  Beenden gelöscht wird – zum Ausprobieren und Vorführen, ohne echte Daten zu berühren. Hinweisband, „(Demo)“ im
+  Titel und Wasserzeichen „DEMO“ auf allen PDFs.
 - **Für Terminal Server geeignet**: Datenbank (SQLite) und Ablage auf einem Netzlaufwerk; eine Sitzungssperre
   sorgt dafür, dass immer nur eine Person gleichzeitig arbeitet (Einzelplatzbetrieb).
 
@@ -72,7 +75,10 @@ dotnet test Ferdinand.slnx
 # lauffähiger Ordner ohne .NET-Installation
 dotnet publish src/Ferdinand.App -c Release -r win-x64 --self-contained -o artifacts/app
 
-# fiktive Demodaten anlegen und beim ersten Start als Datenordner wählen
+# Demo-Modus: fiktive Daten in einem temporären Ordner, nichts bleibt erhalten
+artifacts/app/Ferdinand.exe --demo
+
+# fiktive Demodaten dauerhaft anlegen und beim ersten Start als Datenordner wählen
 dotnet run --project tools/DemoData -- <Ordner>
 ```
 
@@ -138,7 +144,7 @@ beiden PDFs fehlt.
 | `src/Ferdinand.Application` | Abläufe: Prüfen, Vorschau, Finalisieren, Ablage, Einstellungen, Sitzungssperre |
 | `src/Ferdinand.App` | WPF-Oberfläche (MVVM) |
 | `tests/…` | Unit- und Integrationstests (xUnit, Mustang) |
-| `tools/DemoData` | legt einen Datenordner mit fiktiven Demodaten an |
+| `tools/DemoData` | legt einen Datenordner mit den fiktiven Demodaten an (dieselben wie im Demo-Modus, `DemoSeeder`) |
 | `tools/DocBuild` | erzeugt die Anleitungen als PDF (für Installer und Hilfe-Menü) und die Bildschirmfotos |
 | `tools/MockLetterhead` | erzeugt die fiktiven Muster-Briefbögen unter `assets/vorlagen/` |
 | `spike/` | Technik-Spike aus Phase 0 |

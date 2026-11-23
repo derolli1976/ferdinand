@@ -1,6 +1,7 @@
 ﻿<Window x:Class="Ferdinand.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Ferdinand.App.ViewModels"
         Style="{StaticResource FerdinandWindow}"
         Title="Ferdinand" Width="1240" Height="780" MinWidth="900" MinHeight="500"
         WindowStartupLocation="CenterScreen">
@@ -73,6 +74,14 @@
                 <MenuItem Header="_Über Ferdinand…" Command="{Binding AboutCommand}" />
             </MenuItem>
         </Menu>
+
+        <!-- ============================================================ Demo-Modus (Plan Abschnitt 25) -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource WarningBackground}" BorderBrush="{StaticResource WarningBorder}"
+                BorderThickness="0,0,0,2" Padding="16,7" Visibility="{Binding IsDemo, Converter={StaticResource BoolToVis}}"
+                AutomationProperties.Name="Demo-Modus">
+            <TextBlock Foreground="{StaticResource WarningBrush}" FontWeight="SemiBold" TextWrapping="Wrap"
+                       Text="{x:Static vm:MainViewModel.DemoBanner}" />
+        </Border>
 
         <!-- ============================================================ Werkzeugleiste -->
         <Border DockPanel.Dock="Top" Background="{StaticResource CardBackground}" BorderBrush="{StaticResource BorderLight}"

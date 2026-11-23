@@ -18,7 +18,8 @@ public sealed class AppServices
         Senders = new SenderRepository(Database);
         Recipients = new RecipientRepository(Database);
         Invoices = new InvoiceRepository(Database);
-        Workflow = new InvoiceWorkflow(Database, settings.EffectiveArchiveDirectory);
+        Workflow = new InvoiceWorkflow(Database, settings.EffectiveArchiveDirectory,
+            new Ferdinand.Output.InvoiceDocumentGenerator { Demo = settings.IsDemo });
         AdminLock = new AdminLock(new SettingsRepository(Database));
     }
 

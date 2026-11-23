@@ -8,9 +8,10 @@ using PdfSharp.Pdf.IO;
 
 namespace Ferdinand.Output.Pdf;
 
+/// <param name="Demo">Demo-Modus: Wasserzeichen „DEMO“ unter dem Inhalt (auch auf finalisierten Rechnungen).</param>
 public sealed record RenderRequest(
     Invoice Invoice, SenderCompany Sender, InvoiceCalculation Calculation,
-    byte[]? TemplatePdf, LayoutConfig Layout, bool Draft);
+    byte[]? TemplatePdf, LayoutConfig Layout, bool Draft, bool Demo = false);
 
 /// <summary>Tatsächliche Unterkanten der gezeichneten Blöcke in mm (für den Layout-Editor und Überlappungsprüfung).</summary>
 public sealed record BlockExtents(double SenderLineBottom, double AddressBottom, double InfoBottom, double ContentBottom);
@@ -71,6 +72,8 @@ public static class InvoicePdfRenderer
         BlockExtents extents;
         using (var g = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append))
         {
+            // unter dem Inhalt und deckend (ohne Transparenz) – bleibt PDF/A-tauglich und verdeckt keinen Text
+            if (request.Demo) DrawDemoWatermark(g, page);
             var w = new PageWriter(g, request.Layout);
             var (senderBottom, addressBottom, infoBottom) = DrawHeader(w, request);
             var bottom = DrawBody(w, request);
@@ -293,6 +296,23 @@ public static class InvoicePdfRenderer
             y += w.Text(inv.FreeText.Trim(), w.Regular, x, y, width);
         }
         return y;
+    }
+
+    /// <summary>Text des Demo-Wasserzeichens.</summary>
+    public const string DemoWatermark = "DEMO";
+
+    private static void DrawDemoWatermark(XGraphics g, PdfPage page)
+    {
+        var state = g.Save();
+        var center = new XPoint(page.Width.Point / 2, page.Height.Point * 0.62);
+        g.RotateAtTransform(-40, center);
+        var font = new XFont("Arial", 150, XFontStyleEx.Bold);
+        g.DrawString(DemoWatermark, font, new XSolidBrush(XColor.FromArgb(255, 252, 226, 205)),
+            new XRect(center.X - 400, center.Y - 90, 800, 180), XStringFormats.Center);
+        var small = new XFont("Arial", 16, XFontStyleEx.Bold);
+        g.DrawString("Demo-Modus – keine gültige Rechnung", small, new XSolidBrush(XColor.FromArgb(255, 240, 190, 160)),
+            new XRect(center.X - 400, center.Y + 70, 800, 30), XStringFormats.Center);
+        g.Restore(state);
     }
 
     private static void DrawWatermark(XGraphics g, PdfPage page)

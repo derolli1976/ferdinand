@@ -32,6 +32,9 @@ mit der **Versionsnummer**; sie steht auch in der Titelleiste (z. B. „Ferdinan
 **Hilfe → Über Ferdinand…**. Geben Sie sie bei Rückfragen bitte mit an. Beim ersten Start fragt das Programm
 einmalig nach den Speicherorten; das erledigt in der Regel die Einrichtung.
 
+> **Erst einmal ausprobieren?** Mit dem **Demo-Modus** arbeiten Sie gefahrlos mit erfundenen Beispieldaten – siehe
+> Kapitel „Ausprobieren im Demo-Modus“.
+
 > **Es arbeitet immer nur eine Person gleichzeitig.** Ist das Programm schon bei jemand anderem geöffnet, erscheint
 > „Der Datenbestand wird gerade von … verwendet“. Bitten Sie die Kollegin oder den Kollegen, das Programm zu
 > schließen, und wählen Sie dann „Ja“ (erneut versuchen). Auf dem Terminal Server reicht es nicht, die Sitzung nur
@@ -449,6 +452,42 @@ sorgfältig mit der Altrechnung abgleichen.
 
 ![Altrechnung](bilder/b08-altrechnung.png)
 *Abb. 12: Leere Korrektur zu einer Altrechnung – Nummer und Datum der Ursprungsrechnung sind frei einzugeben*{.bild}
+
+## Ausprobieren im Demo-Modus
+
+Im Demo-Modus lässt sich Ferdinand gefahrlos kennenlernen oder vorführen. Er startet mit erfundenen Beispieldaten –
+genau denen aus den Bildern dieser Anleitung: die Muster Etiketten GmbH (Bruttopreise) und die Muster Service GmbH
+(Nettopreise) mit Briefbogen, drei Kunden und Rechnungen in allen Zuständen (Entwürfe, finalisiert, versendet, ein
+Storno, eine Teilkorrektur).
+
+**Starten:** Ferdinand mit dem Zusatz `--demo` aufrufen, z. B. über **Windows-Taste + R**:
+
+```
+"%LOCALAPPDATA%\Programs\Ferdinand\Ferdinand.exe" --demo
+```
+
+(bei einer Installation „Für alle Benutzer“: `"C:\Program Files\Ferdinand\Ferdinand.exe" --demo`). Wer den
+Demo-Modus öfter braucht, legt sich eine Verknüpfung mit diesem Ziel an.
+
+![Demo-Modus](bilder/b13-demo-modus.png)
+*Abb. 13: Hauptfenster im Demo-Modus – gelbes Hinweisband, „(Demo)“ im Titel*{.bild}
+
+Was im Demo-Modus gilt:
+
+- Ein gelbes Band im Hauptfenster und „(Demo)“ in allen Fenstertiteln zeigen den Modus an; beim Start erscheint ein
+  kurzer Hinweis.
+- **Alles funktioniert wie gewohnt**: Rechnungen schreiben, finalisieren, drucken, stornieren und korrigieren,
+  Stammdaten und Layout ändern, die Rechnungsliste exportieren.
+- **Die Daten bleiben nicht erhalten.** Datenbank und Ablage liegen in einem temporären Ordner, der beim Beenden
+  gelöscht wird. Jeder Start beginnt wieder mit denselben Beispieldaten (Datumsangaben passend zum heutigen Tag).
+  Dateien, die Sie selbst speichern (z. B. eine exportierte Rechnungsliste), bleiben natürlich erhalten; Vorschau- und
+  Druckkopien entfernt das Programm wie üblich nach einiger Zeit.
+- **Ihre echten Daten und Einstellungen werden nicht berührt.** Der Demo-Modus läuft auch, während jemand anderes
+  mit dem echten Datenbestand arbeitet. **Datei → Speicherorte…** ist gesperrt.
+- Alle erzeugten PDFs – Vorschau, finalisierte Rechnungen, Ausdrucke, die Rechnungsliste – tragen das Wasserzeichen
+  **„DEMO“**; die exportierte Excel-Liste heißt „Rechnungsliste – DEMO (fiktive Daten)“. Eine Demo-Rechnung lässt sich
+  so nicht mit einer echten verwechseln.
+- Eine Admin-PIN ist nicht gesetzt. Wer im Demo-Modus eine festlegt, legt sie nur für diese Demo fest.
 
 ## Häufige Meldungen
 

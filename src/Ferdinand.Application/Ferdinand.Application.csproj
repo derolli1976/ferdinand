@@ -13,6 +13,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Fiktive Muster-Briefbögen für den Demo-Modus (erzeugt mit tools/MockLetterhead) -->
+    <EmbeddedResource Include="..\..\assets\vorlagen\briefbogen-muster-*.pdf" LogicalName="Ferdinand.Demo.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Ferdinand.Integration.Tests" />
   </ItemGroup>
 

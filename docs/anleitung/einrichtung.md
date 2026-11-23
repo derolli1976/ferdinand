@@ -279,6 +279,19 @@ ab und gibt die Bearbeitung bis zum Beenden des Programms frei.
 - Die Sperre schützt vor versehentlichen Änderungen in Ferdinand, **nicht** vor Absicht: Wer Schreibrechte auf den
   Datenordner hat, kann die Datenbank mit anderen Programmen bearbeiten. Dagegen helfen nur die Dateirechte.
 
+## Demo-Modus für Schulung und Vorführung
+
+`Ferdinand.exe --demo` startet das Programm mit erfundenen Beispieldaten (Bedienungsanleitung, Kapitel „Ausprobieren
+im Demo-Modus“). Für die Einrichtung wichtig:
+
+- Datenbank und Ablage der Demo liegen in `%TEMP%\Ferdinand\Demo-<zufällig>` und werden beim Beenden gelöscht; Reste
+  nach einem Absturz räumt der nächste Demo-Start weg. Selbst gespeicherte Exporte bleiben erhalten; Vorschau- und
+  Druckkopien landen wie sonst in `%TEMP%\Ferdinand` und werden nach einiger Zeit entfernt. Speicherorte, Datenordner, Sitzungssperre und Admin-PIN des
+  echten Datenbestands werden nicht verwendet.
+- Briefbögen und Beispieldaten sind im Programm enthalten; es wird nichts zusätzlich installiert. Der Installer legt
+  keine eigene Verknüpfung an – bei Bedarf eine Verknüpfung auf `Ferdinand.exe` mit dem Zusatz `--demo` anlegen.
+- Alle PDFs der Demo tragen das Wasserzeichen „DEMO“.
+
 ## Technische Hinweise
 
 | Datei / Ordner | Bedeutung |

@@ -9,9 +9,4 @@
     <ProjectReference Include="..\..\src\Ferdinand.Application\Ferdinand.Application.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- gemeinsame, fiktive Testrechnungen -->
-    <Compile Include="..\..\tests\Ferdinand.Output.Tests\Samples.cs" Link="Samples.cs" />
-  </ItemGroup>
-
 </Project>
