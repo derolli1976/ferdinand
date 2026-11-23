@@ -10,14 +10,15 @@ Hauptrechner. Alles, was dafür nötig ist, steht hier oder liegt im Repo – es
 | Git für Windows | Repo, Git Bash (nutzt Claude Code) | Standardoptionen |
 | VS Code | Editor | |
 | .NET 10 SDK (x64) | Bauen und Testen | Systemweit installieren, dann ist kein `DOTNET_ROOT` nötig |
-| Java 17 oder neuer (z. B. Temurin) | Integrationstests (Mustang) | `java -version` muss ≥ 17 zeigen |
-| Inno Setup 6 | nur für den Installer lokal | optional, sonst baut ihn die Release-Action |
+| Java 17 oder neuer (z. B. Temurin oder Microsoft OpenJDK) | Integrationstests (Mustang) | `java -version` muss ≥ 17 zeigen |
+| PowerShell 7 (`pwsh`) | Skripte wie auf dem Hauptrechner und in der Release-Action | Die Skripte im Repo laufen dank UTF-8-BOM auch unter Windows PowerShell 5.1. winget installiert `pwsh` evtl. als App-Paket (`%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe`), nicht unter `C:\Program Files\PowerShell\7` |
+| Inno Setup 6 | nur für den Installer lokal | optional, sonst baut ihn die Release-Action. winget installiert es evtl. benutzerlokal: `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
 | GitHub CLI `gh` | Releases, PRs | optional, danach `gh auth login` |
 
 Kurz per `winget` (PowerShell):
 
 ```powershell
-winget install Git.Git Microsoft.VisualStudioCode Microsoft.DotNet.SDK.10 EclipseAdoptium.Temurin.17.JDK
+winget install Git.Git Microsoft.VisualStudioCode Microsoft.DotNet.SDK.10 EclipseAdoptium.Temurin.17.JDK Microsoft.PowerShell
 winget install JRSoftware.InnoSetup GitHub.cli   # optional
 ```
 
@@ -33,6 +34,14 @@ dotnet test ERechnung.slnx                       # alle Tests müssen grün sein
 ```
 
 Falls auch der eigene Git-Server genutzt werden soll: `git remote add origin https://git.wohldamm.app/oliver/e-rechnung.git`.
+
+Ist das Repo schon vom eigenen Git-Server geklont (Remote `origin`), GitHub ergänzen und `master` darauf umstellen:
+
+```powershell
+git remote add github https://github.com/derolli1976/e-rechnung.git
+git fetch github
+git branch -u github/master master
+```
 
 ## 3. Claude Code einrichten
 

@@ -17,7 +17,6 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - Release **v0.2.0 „Ferdinand“** veröffentlicht (Umbenennung, Menü, neue UI, Installer, Hilfe-PDFs; PLAN 19).
 - **Phase 6** (Test auf Terminal Server inkl. `Windows.Data.Pdf`, AppLocker, Signatur, Betriebsdoku/NTFS/Snapshots,
   PLAN 17.4) ist vom Nutzer **aufgeschoben** – nicht von sich aus starten, nur wenn er sie wieder aufgreift.
-- Offen: Speicherorte im laufenden Programm ändern.
 - Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen
   (dort stehen alle Entscheidungen und der Stand jeder Phase). Neue Stände dort fortschreiben.
 
