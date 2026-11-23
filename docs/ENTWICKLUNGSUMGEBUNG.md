@@ -1,0 +1,89 @@
+# Entwicklungsumgebung auf einem neuen Rechner einrichten
+
+Schritt für Schritt, damit Claude Code auf einem weiteren Rechner (z. B. Laptop) genauso arbeitet wie auf dem
+Hauptrechner. Alles, was dafür nötig ist, steht hier oder liegt im Repo – es muss nichts kopiert werden.
+
+## 1. Programme installieren
+
+| Programm | Wofür | Hinweis |
+|---|---|---|
+| Git für Windows | Repo, Git Bash (nutzt Claude Code) | Standardoptionen |
+| VS Code | Editor | |
+| .NET 10 SDK (x64) | Bauen und Testen | Systemweit installieren, dann ist kein `DOTNET_ROOT` nötig |
+| Java 17 oder neuer (z. B. Temurin) | Integrationstests (Mustang) | `java -version` muss ≥ 17 zeigen |
+| Inno Setup 6 | nur für den Installer lokal | optional, sonst baut ihn die Release-Action |
+| GitHub CLI `gh` | Releases, PRs | optional, danach `gh auth login` |
+
+Kurz per `winget` (PowerShell):
+
+```powershell
+winget install Git.Git Microsoft.VisualStudioCode Microsoft.DotNet.SDK.10 EclipseAdoptium.Temurin.17.JDK
+winget install JRSoftware.InnoSetup GitHub.cli   # optional
+```
+
+## 2. Repo holen und vorbereiten
+
+```powershell
+git clone https://github.com/derolli1976/e-rechnung.git
+cd e-rechnung
+git remote rename origin github                  # Remote heißt auf dem Hauptrechner "github"
+powershell -ExecutionPolicy Bypass -File tools/validator/get-mustang.ps1
+dotnet build ERechnung.slnx
+dotnet test ERechnung.slnx                       # alle Tests müssen grün sein
+```
+
+Falls auch der eigene Git-Server genutzt werden soll: `git remote add origin https://git.wohldamm.app/oliver/e-rechnung.git`.
+
+## 3. Claude Code einrichten
+
+1. In VS Code die Erweiterung **Claude Code** (Anthropic) installieren.
+2. Claude Code öffnen und **mit demselben Konto anmelden**. Die Anthropic-Skills (pdf, docx, xlsx, deep-research …)
+   kommen dadurch automatisch mit.
+3. Den Repo-Ordner in VS Code öffnen und dem Ordner vertrauen, wenn Claude Code danach fragt.
+   Das Repo bringt `CLAUDE.md` (Arbeitsweise, Projektstand, Fallstricke) und `.claude/settings.json` mit. Darin stehen:
+   - der Plugin-Marktplatz **ecc** und die Plugins `ecc`, `headroom-large-file-and-log-reader`, `security-guidance`
+     – Claude Code bietet an, sie zu installieren; zustimmen,
+   - die Abschaltung von GateGuard für dieses Projekt.
+4. Mit `/plugin` prüfen, ob die Plugins installiert und aktiv sind. Falls nicht, von Hand:
+
+   ```
+   /plugin marketplace add affaan-m/ECC
+   /plugin install ecc@ecc
+   /plugin install headroom-large-file-and-log-reader@anthropic-plugin-directory
+   /plugin install security-guidance@anthropic-plugin-directory
+   /plugin install claude-code-setup@anthropic-plugin-directory
+   ```
+
+   `claude-code-setup` ist nicht projektbezogen, auf dem Hauptrechner aber global aktiv.
+
+## 4. Persönliche Einstellungen (global)
+
+Diese gelten für alle Projekte und gehören deshalb nicht ins Repo. Mit `/config` setzen oder die Datei
+`%USERPROFILE%\.claude\settings.json` anlegen bzw. ergänzen:
+
+```json
+{
+  "model": "opus",
+  "advisorModel": "opus",
+  "effortLevel": "xhigh",
+  "theme": "dark",
+  "autoUpdatesChannel": "latest"
+}
+```
+
+Damit lokale Claude-Dateien in keinem Repo versehentlich eingecheckt werden, in `%USERPROFILE%\.config\git\ignore`
+die Zeile `**/.claude/settings.local.json` eintragen (für dieses Repo regelt das schon die `.gitignore`).
+
+## 5. Prüfen
+
+In Claude Code fragen: „Wie ist der Projektstand?“ – die Antwort sollte auf Deutsch kommen und sich auf `CLAUDE.md`
+und `docs/PLAN.md` beziehen. Mit `/memory` sieht man, welche Anweisungsdateien geladen sind.
+
+## Was nicht mitwandert
+
+- Das automatische Gedächtnis von Claude (`%USERPROFILE%\.claude\projects\…\memory`) ist pro Rechner.
+  Alles Wichtige steht deshalb in `CLAUDE.md` und `docs/PLAN.md` – neue Erkenntnisse dort festhalten, nicht nur im
+  Gedächtnis.
+- Anmeldedaten (`.credentials.json`) nie kopieren, sondern auf jedem Rechner neu anmelden.
+- Testläufe für Bildschirmfotos (`tools/DocBuild/screenshots.ps1`) setzen das Netzlaufwerk bzw. die echten
+  Benutzereinstellungen voraus und sind auf dem Laptop eventuell nicht möglich.

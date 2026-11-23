@@ -1,0 +1,59 @@
+# CLAUDE.md – Ferdinand (ZUGFeRD-Rechnungstool)
+
+Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbeitet wird.
+
+## Zusammenarbeit
+
+- Immer **Deutsch** – in Antworten, Doku (`docs/PLAN.md`, `docs/anleitung`) und Commit-Nachrichten.
+- Arbeit in **Phasen**: nach jeder Phase kurzer Bericht, dann auf ausdrückliche Freigabe („Phase X starten“) warten.
+- Vor einer Phase oder bei offenen Entscheidungen: **nummerierte Rückfragen, jeweils mit eigener Empfehlung**.
+  Der Nutzer antwortet knapp per Nummer („1. … 2. …“).
+- Fachlicher Rahmen: Firmengruppe, Einzelplatz auf Windows Terminal Server (Windows Server 2022), Daten auf
+  Netzlaufwerk, Bruttopreise, Einheit „1000 Stück“, max. 3 Positionen, einseitige Rechnungen.
+
+## Projektstand (Stand 2026-11-23)
+
+- Phasen 0–5 und Phase 5b (Review Fachlogik/Sicherheit, `docs/PLAN.md` Abschnitt 17) sind umgesetzt und committet.
+- Release **v0.2.0 „Ferdinand“** veröffentlicht (Umbenennung, Menü, neue UI, Installer, Hilfe-PDFs; PLAN 19).
+- **Phase 6** (Test auf Terminal Server inkl. `Windows.Data.Pdf`, AppLocker, Signatur, Betriebsdoku/NTFS/Snapshots,
+  PLAN 17.4) ist vom Nutzer **aufgeschoben** – nicht von sich aus starten, nur wenn er sie wieder aufgreift.
+- Offen: Speicherorte im laufenden Programm ändern.
+- Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen
+  (dort stehen alle Entscheidungen und der Stand jeder Phase). Neue Stände dort fortschreiben.
+
+## Bauen und testen
+
+```
+dotnet build ERechnung.slnx
+dotnet test ERechnung.slnx
+dotnet publish src/ERechnung.App -c Release -r win-x64 --self-contained -o artifacts/app
+dotnet run --project tools/DemoData -- <Ordner>     # fiktive Demodaten
+dotnet run --project tools/DocBuild                 # Anleitungen als PDF
+```
+
+- .NET 10 SDK; App-Projekt zielt auf `net10.0-windows10.0.19041.0` (für `Windows.Data.Pdf` im Layout-Editor).
+  `TreatWarningsAsErrors` ist an – Warnungen immer beheben.
+- Ist das SDK nur benutzerlokal installiert, vor `dotnet` in Bash `DOTNET_ROOT` und `PATH` auf den SDK-Ordner setzen;
+  die Debug-EXE startet dann ebenfalls nur mit gesetztem `DOTNET_ROOT` (zum Ausprobieren lieber `publish` nutzen).
+- Integrationstests brauchen **Java 17+** und die Mustang-CLI: `tools/validator/get-mustang.ps1` (Jar nicht eingecheckt).
+  Mustang meldet bei PDF/A-Fehlern trotzdem Gesamtstatus „valid“ → immer `isCompliant` und die Meldungen prüfen.
+- Installer: Inno Setup 6, `installer/Ferdinand.iss`; Release läuft über `.github/workflows/release.yml` (Tag `v*`).
+  Version für lokale Builds in `Directory.Build.props`.
+
+## Fallstricke
+
+- Nach UI-Änderungen Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern. Das Skript sichert die echten
+  Benutzereinstellungen und stellt sie danach wieder her.
+- UI-Sichtprüfung per PowerShell UI Automation + Screenshot; owned Windows hängen im UIA-Baum unter dem Hauptfenster.
+- UI-Tests per Maus (Drag & Drop): `SetProcessDpiAwarenessContext(-4)` (Per-Monitor-V2) setzen, sonst passen
+  UIA-Koordinaten und `SetCursorPos` bei Bildschirmskalierung nicht zusammen.
+- MessageBox-Schaltflächen sind per UIA nicht erreichbar → Fenster per `SetForegroundWindow` + `SendKeys "{ENTER}"`.
+- PowerShell-5-Skripte mit Umlauten oder „…“ als **UTF-8 mit BOM** speichern.
+- Worktree-Isolation des Agent-Tools scheitert hier (Laufwerksbuchstabe groß/klein) → Worktrees selbst neben dem
+  Repo anlegen (`<repo>-wt-*`), Mustang-Jar hineinkopieren und die Agents dort arbeiten lassen.
+- GateGuard (ECC-Plugin) ist für dieses Projekt abgeschaltet (`.claude/settings.json`).
+
+## Git
+
+- Commit nur auf Wunsch des Nutzers; Push nur zum Remote `github`.
+- Einrichtung eines neuen Rechners: `docs/ENTWICKLUNGSUMGEBUNG.md`.

@@ -487,3 +487,8 @@ spike/out/
 
 # Erzeugte Beispiel-PDFs der Integrationstests
 artifacts/
+
+# Claude Code: .claude/ wird eingecheckt (settings.json gilt für alle Rechner),
+# persönliche Einstellungen und Agent-Worktrees bleiben lokal
+.claude/settings.local.json
+.claude/worktrees/
