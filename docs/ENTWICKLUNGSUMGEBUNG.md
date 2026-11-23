@@ -65,6 +65,23 @@ git branch -u github/master master
 
    `claude-code-setup` ist nicht projektbezogen, auf dem Hauptrechner aber global aktiv.
 
+   **In der VS-Code-Erweiterung gibt es `/plugin` nicht** („/plugin isn't available in this environment“). Dann die
+   Kommandozeilenversion nehmen, die in der Erweiterung steckt – im Repo-Ordner in Git Bash (Versionsnummer im
+   Ordnernamen anpassen):
+
+   ```bash
+   C="$USERPROFILE/.vscode/extensions/anthropic.claude-code-<Version>-win32-x64/resources/native-binary/claude.exe"
+   "$C" plugin marketplace add affaan-m/ECC
+   "$C" plugin install ecc@ecc --scope project
+   "$C" plugin install headroom-large-file-and-log-reader@anthropic-plugin-directory --scope project
+   "$C" plugin install security-guidance@anthropic-plugin-directory --scope project
+   "$C" plugin install claude-code-setup@anthropic-plugin-directory          # global (Scope user)
+   "$C" plugin list                                                           # prüfen
+   ```
+
+   `--scope project` schreibt in `.claude/settings.json`, ordnet dort aber nur die Einträge um – diese Änderung mit
+   `git checkout -- .claude/settings.json` verwerfen. Danach VS Code neu starten.
+
 ## 4. Persönliche Einstellungen (global)
 
 Diese gelten für alle Projekte und gehören deshalb nicht ins Repo. Mit `/config` setzen oder die Datei
