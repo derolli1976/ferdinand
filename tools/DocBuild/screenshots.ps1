@@ -263,6 +263,8 @@ Start-Sleep -Seconds 2
 }
 finally {
     StopApp
+    # Vorgabe der Speicherorte für diesen Lauf wieder entfernen – sie darf nie in einen Installer gelangen
+    if (Test-Path $settingsFile) { Remove-Item $settingsFile }
     if (Test-Path $userSettings) { Remove-Item $userSettings }   # vom Startdialog-Lauf angelegt
     foreach ($file in $parked) {
         if (Test-Path $file) { Remove-Item $file }

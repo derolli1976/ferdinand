@@ -116,7 +116,9 @@ Type: files; Name: "{autodesktop}\E-Rechnung.lnk"
 Type: files; Name: "{app}\Hilfe\*.pdf"
 
 [Files]
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Einstellungsdateien aus dem Build-Ordner (z. B. vom Bildschirmfoto-Skript) nie mitliefern – sie hätten Vorrang vor
+; den Einstellungen der Benutzer und würden eine vorhandene Vorgabe im Programmordner überschreiben
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "ferdinand.settings.json,erechnung.settings.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#HelpDir}\Ferdinand-Bedienung.pdf"; DestDir: "{app}\Hilfe"; Flags: ignoreversion
 Source: "{#HelpDir}\Ferdinand-Einrichtung.pdf"; DestDir: "{app}\Hilfe"; Flags: ignoreversion
 ; Lizenz (MIT) – muss jeder Weitergabe des Programms beiliegen
