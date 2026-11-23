@@ -4,7 +4,8 @@
 
 Ferdinand ist ein Windows-Desktop-Programm zum Schreiben einfacher Rechnungen als **E-Rechnung im ZUGFeRD-Format**
 (Profil EN 16931 / Comfort): eine PDF/A-3-Datei mit eingebetteten XML-Rechnungsdaten. Gedacht für kleine
-Firmengruppen mit mehreren Absendefirmen, einseitige Rechnungen mit höchstens drei Positionen und Bruttopreisen.
+Firmengruppen mit mehreren Absendefirmen, einseitige Rechnungen mit höchstens drei Positionen und – je Absendefirma
+einstellbar – Brutto- oder Nettoeinzelpreisen.
 
 > ## ⚠️ Haftungsausschluss – keine Garantie
 >
@@ -22,12 +23,17 @@ Firmengruppen mit mehreren Absendefirmen, einseitige Rechnungen mit höchstens d
 
 ## Funktionen
 
-- **Rechnungen erfassen**: bis zu 3 Positionen mit mehrzeiliger Beschreibung, Bruttopreise, Einheiten nach
+- **Rechnungen erfassen**: bis zu 3 Positionen mit mehrzeiliger Beschreibung, Brutto- oder Nettopreise, Einheiten nach
   UN/ECE Rec. 20 (inkl. „1000 Stück“), Live-Berechnung, Live-Prüfung der Pflichtangaben und Live-Vorschau.
 - **Steuerfälle**: 19 % / 7 % (auch gemischt), steuerfrei, Reverse Charge (§ 13b UStG), innergemeinschaftliche
   Lieferung, Ausfuhr, nicht steuerbar – jeweils mit Pflichtangaben und Hinweistexten.
-- **Brutto-Rechnung, netto im XML**: Die Steuer wird je Satz aus dem Brutto herausgerechnet; Cent-Differenzen werden
-  über den Rundungsbetrag (BT-114) ausgeglichen, sodass der Zahlbetrag exakt dem erfassten Brutto entspricht.
+- **Brutto- oder Nettopreise je Absendefirma**:
+  - *Bruttopreise*: Die Steuer wird je Satz aus dem Brutto herausgerechnet; Cent-Differenzen werden über den
+    Rundungsbetrag (BT-114) ausgeglichen, sodass der Zahlbetrag exakt dem erfassten Brutto entspricht.
+  - *Nettopreise*: Die Steuer wird je Satz auf die Nettosumme aufgeschlagen („Nettobetrag – zzgl. USt –
+    Gesamtbetrag“), ohne Rundungsbetrag.
+  - Jede Rechnung speichert ihre Preisart; ein Wechsel der Einstellung ändert keine bestehenden Rechnungen, Korrekturen
+    und Stornos folgen der Ursprungsrechnung.
 - **Finalisieren**: PDF/A-3 mit ZUGFeRD-XML, schreibgeschützte Ablage `<Firma>\<Jahr>\<Nummer>.pdf`,
   SHA-256-Prüfsumme, Sperre der Rechnung in der Datenbank.
 - **Storno und Rechnungskorrektur** mit festem Bezug auf die Ursprungsrechnung (Typ 381), Betragsgrenze je
@@ -151,6 +157,12 @@ beiden PDFs fehlt.
 
 Hinweis: ZUGFeRD-csharp wird vom Maintainer ab 30.11.2026 nur noch als Legacy geführt; die Version ist hinter einer
 eigenen Schnittstelle (`IEInvoiceWriter`) gekapselt (siehe Plan, Abschnitt 9.3).
+
+## Lizenz
+
+Ferdinand steht unter der [MIT-Lizenz](LICENSE). Die Lizenz schließt – wie der Haftungsausschluss oben – jede
+Gewährleistung und Haftung aus. Für die verwendeten Bibliotheken gelten deren eigene Lizenzen (siehe „Verwendete
+Bibliotheken“); der Installer legt die Lizenz als `LICENSE.txt` in den Programmordner.
 
 ## Beispieldaten
 
