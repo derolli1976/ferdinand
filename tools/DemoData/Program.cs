@@ -34,7 +34,7 @@ senders.SetTemplate(etiketten, "briefbogen-muster-etiketten.pdf",
 senders.SetTemplate(service, "briefbogen-muster-service.pdf",
     File.ReadAllBytes(Path.Combine(repoRoot, "assets", "vorlagen", "briefbogen-muster-service.pdf")));
 
-recipients.Insert(new Recipient
+var kundeAg = recipients.Insert(new Recipient
 {
     Address = new Address { Name = "Kunde AG", Street = "Kundenweg 5", Postcode = "54321", City = "Kundenstadt" },
     VatId = "DE123456789", DefaultContact = "Frau Beispiel", ElectronicAddress = "einkauf@kunde.example",
@@ -50,8 +50,18 @@ recipients.Insert(new Recipient
     VatId = "CHE123456789",
 });
 
-Invoice Pick(string name, string? number, long senderId) =>
-    Samples.All().Single(c => c.Name == name).Invoice with { SenderId = senderId, Number = number };
+// Rechnungen an die (deutsche) Kunde AG mit deren Stammsatz verknüpfen, alle anderen ohne Kundennummer
+var kundeAgNumber = recipients.Get(kundeAg)!.CustomerNumber;
+Invoice Pick(string name, string? number, long senderId)
+{
+    var inv = Samples.All().Single(c => c.Name == name).Invoice with { SenderId = senderId, Number = number };
+    var isKundeAg = inv.Recipient.Address is { Name: "Kunde AG", CountryCode: "DE" };
+    return inv with
+    {
+        RecipientId = isKundeAg ? kundeAg : null,
+        Recipient = inv.Recipient with { CustomerNumber = isKundeAg ? kundeAgNumber : null },
+    };
+}
 
 // Finalisiert + versendet
 var a = invoices.CreateDraft(Pick("gemischt_tsd", "RE-2026-0101", etiketten));

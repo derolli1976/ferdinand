@@ -108,6 +108,12 @@ public partial class App : System.Windows.Application
                 AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
+        if (services.AdminLock.ApplyResetFile(settings.DataDirectory) is { } resetMessage)
+        {
+            splash.CloseNow();
+            MessageBox.Show(resetMessage, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
         var ui = new UiService();
         var window = new MainWindow { DataContext = new MainViewModel(services, ui, store), Title = AppInfo.Title };
         splash.CloseAfter(window);

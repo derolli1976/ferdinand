@@ -69,7 +69,9 @@ public sealed class ZugferdCsharpWriter : IEInvoiceWriter
         // --- Käufer (BG-7) ---
         var r = inv.Recipient;
         var a = r.Address;
-        d.SetBuyer(a.Name, a.Postcode, a.City, a.Street, Country(a.CountryCode), addressLine3: a.Line2);
+        // Kundennummer als Käuferkennung (BT-46)
+        d.SetBuyer(a.Name, a.Postcode, a.City, a.Street, Country(a.CountryCode),
+            id: string.IsNullOrWhiteSpace(r.CustomerNumber) ? null : r.CustomerNumber.Trim(), addressLine3: a.Line2);
         var contact = inv.ContactPerson ?? r.DefaultContact;
         if (!string.IsNullOrWhiteSpace(contact)) d.SetBuyerContact(contact);
         if (!notTaxable && !string.IsNullOrWhiteSpace(r.VatId))

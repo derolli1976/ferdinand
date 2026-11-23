@@ -23,6 +23,7 @@ public static class LayoutSample
         ContactPerson = "Frau Dr. Beispiel-Mustermann",
         Recipient = new Recipient
         {
+            CustomerNumber = "KD-2026-00012345",
             Address = new Address
             {
                 Name = "Beispielkunde Handels- und Vertriebsgesellschaft mbH",

@@ -1,7 +1,8 @@
 # Ferdinand – Einrichtung
 
 Diese Anleitung beschreibt, wie **Ferdinand** eingerichtet wird: Installation, Speicherorte, Absendefirmen,
-Briefbogen und Layout. Sie richtet sich an die Person, die das Programm für die Firmengruppe betreut.
+Briefbogen, Layout und die Sperre per Admin-PIN. Sie richtet sich an die Person, die das Programm für die
+Firmengruppe betreut.
 Die tägliche Arbeit mit Rechnungen beschreibt die **„Ferdinand – Bedienungsanleitung“** (im Programm: **Hilfe → Bedienungsanleitung**).
 
 Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
@@ -228,6 +229,34 @@ linken oberen Ecke der Seite.
 
 Das Layout wirkt auf alle neuen Rechnungen und Vorschauen der Firma. Finalisierte Rechnungen bleiben unverändert.
 
+## Admin-PIN: Firmenstammdaten sperren
+
+Damit Absendefirmen, Briefbogen und Layout nicht versehentlich geändert werden, lassen sie sich mit einer
+**Admin-PIN** sperren. Rechnungen schreiben und den **Empfänger-Stamm** pflegen können alle Benutzer weiterhin.
+
+1. **Stammdaten → Admin-PIN…** wählen.
+2. Die PIN zweimal eingeben (mindestens 4 Zeichen, Buchstaben und Ziffern erlaubt) und mit **OK** bestätigen.
+
+![Admin-PIN festlegen](bilder/e05-admin-pin.png)
+*Abb. 5: Admin-PIN festlegen*{.bild}
+
+Die PIN gilt für **alle Benutzer** dieses Datenordners; gespeichert wird sie nicht im Klartext, sondern nur als Prüfwert in der
+Datenbank. Wer die PIN festlegt, kann in derselben Sitzung weiterarbeiten – ab dem nächsten Start ist gesperrt.
+
+Im gesperrten Zustand zeigt **Stammdaten → Absendefirmen…** alle Daten nur zum Ansehen. **Entsperren…** fragt die PIN
+ab und gibt die Bearbeitung bis zum Beenden des Programms frei.
+
+![Absendefirmen gesperrt](bilder/e06-absendefirmen-gesperrt.png)
+*Abb. 6: Gesperrte Absendefirmen – Ändern erst nach „Entsperren…“*{.bild}
+
+- **PIN ändern oder entfernen**: wieder **Stammdaten → Admin-PIN…**. Zuerst die bisherige PIN eingeben, dann die neue.
+  Bleiben beide Felder der neuen PIN leer, wird die PIN nach einer Rückfrage entfernt – dann ist nichts mehr gesperrt.
+- **PIN vergessen**: Im **Datenordner** eine leere Datei `pin-reset` (oder `pin-reset.txt`) anlegen und Ferdinand
+  neu starten. Das Programm entfernt die PIN, löscht die Datei und meldet das. Danach eine neue PIN festlegen. Wer im
+  Datenordner Dateien anlegen kann, kann die Sperre also aufheben – legen Sie die Datei nur als Betreuer an.
+- Die Sperre schützt vor versehentlichen Änderungen in Ferdinand, **nicht** vor Absicht: Wer Schreibrechte auf den
+  Datenordner hat, kann die Datenbank mit anderen Programmen bearbeiten. Dagegen helfen nur die Dateirechte.
+
 ## Technische Hinweise
 
 | Datei / Ordner | Bedeutung |
@@ -236,6 +265,7 @@ Das Layout wirkt auf alle neuen Rechnungen und Vorschauen der Firma. Finalisiert
 | `<Datenordner>\erechnung.lock` | Sperrdatei (nur eine Person gleichzeitig) |
 | `<Ablage>\<Firma>\<Jahr>\<Nummer>.pdf` | finalisierte Rechnungen, schreibgeschützt |
 | `<Datenordner>\erechnung.db.v<N>.bak` | Kopie der Datenbank vor einer Umstellung durch ein Update |
+| `<Datenordner>\pin-reset` | Notfall-Freigabe: entfernt beim nächsten Start die Admin-PIN (wird danach gelöscht) |
 | `%LOCALAPPDATA%\Programs\Ferdinand` bzw. `C:\Program Files\Ferdinand` | Programmordner (nur für mich bzw. für alle Benutzer); darin `Hilfe\` mit den Anleitungen |
 | `C:\ProgramData\ERechnung\erechnung.settings.json` | Speicherorte für alle Benutzer des Rechners (optional) |
 | `%APPDATA%\ERechnung\settings.json` | Speicherorte des einzelnen Benutzers |

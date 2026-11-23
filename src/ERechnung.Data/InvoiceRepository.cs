@@ -243,7 +243,8 @@ public sealed class InvoiceRepository(Database db)
                 FROM invoices i
                 WHERE (@status IS NULL OR status = @status)
                   AND (@senderId IS NULL OR sender_id = @senderId)
-                  AND (@pattern IS NULL OR number LIKE @pattern OR json_extract(recipient, '$.Address.Name') LIKE @pattern)
+                  AND (@pattern IS NULL OR number LIKE @pattern OR json_extract(recipient, '$.Address.Name') LIKE @pattern
+                       OR json_extract(recipient, '$.CustomerNumber') LIKE @pattern)
                 ORDER BY invoice_date DESC, id DESC
                 LIMIT @limit;
                 """, new { status = status?.ToString(), senderId, pattern, limit })

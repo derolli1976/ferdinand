@@ -140,6 +140,18 @@ public class ZugferdWriterTests
     }
 
     [Fact]
+    public void CustomerNumber_IsWrittenAsBuyerIdentifierBT46()
+    {
+        var inv = Invoice("K-1", Line("x", 1, "STK", 1));
+        var withNumber = Xml(inv with { Recipient = inv.Recipient with { CustomerNumber = "10023" } });
+        var buyer = withNumber.Descendants(Ram + "BuyerTradeParty").Single();
+        Assert.Equal("10023", buyer.Element(Ram + "ID")?.Value);
+
+        var without = Xml(inv with { Recipient = inv.Recipient with { CustomerNumber = null } }).Descendants(Ram + "BuyerTradeParty").Single();
+        Assert.Null(without.Element(Ram + "ID"));
+    }
+
+    [Fact]
     public void MissingNumber_Throws() =>
         Assert.Throws<InvalidOperationException>(() => Xml(Invoice(" ", Line("x", 1, "STK", 1))));
 }

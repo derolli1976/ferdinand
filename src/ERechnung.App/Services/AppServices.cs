@@ -17,6 +17,7 @@ public sealed class AppServices
         Recipients = new RecipientRepository(Database);
         Invoices = new InvoiceRepository(Database);
         Workflow = new InvoiceWorkflow(Database, settings.EffectiveArchiveDirectory);
+        AdminLock = new AdminLock(new SettingsRepository(Database));
     }
 
     public AppSettings Settings { get; }
@@ -25,6 +26,8 @@ public sealed class AppServices
     public RecipientRepository Recipients { get; }
     public InvoiceRepository Invoices { get; }
     public InvoiceWorkflow Workflow { get; }
+    /// <summary>Admin-PIN für Firmenstammdaten, Briefbogen und Layout (Entsperrung gilt für diese Sitzung).</summary>
+    public AdminLock AdminLock { get; }
 }
 
 /// <summary>Dialoge und Systemaktionen – als Schnittstelle, damit ViewModels testbar bleiben.</summary>
@@ -49,6 +52,11 @@ public interface IUiService
     /// <summary>Dialog „Speicherorte“ mit den aktuellen Werten; <c>null</c> bei Abbruch.</summary>
     AppSettings? EditSettings(AppSettings current);
     void ShowAbout(ViewModels.AboutViewModel about);
+    /// <summary>
+    /// Fragt eine PIN ab (verdeckte Eingabe). Mit <paramref name="confirm"/> zusätzlich ein Feld zur Wiederholung –
+    /// stimmen beide nicht überein, meldet der Dialog das selbst. <c>null</c> bei Abbruch.
+    /// </summary>
+    string? AskPin(string title, string message, bool confirm = false);
 }
 
 /// <summary>Deutsche Zahlen- und Datumsformate für Eingabe und Anzeige.</summary>

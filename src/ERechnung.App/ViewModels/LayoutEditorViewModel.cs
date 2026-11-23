@@ -369,6 +369,8 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     /// <summary>Speichert; <c>false</c>, wenn Eingabefehler vorliegen.</summary>
     public bool TrySave()
     {
+        // Der Layout-Editor ist nur aus dem entsperrten Fenster „Absendefirmen“ erreichbar – trotzdem absichern
+        if (!_services.AdminLock.IsUnlocked) { _ui.Error(SendersViewModel.LockedHint); return false; }
         var layout = ToLayout();
         var problems = InputProblems();
         problems.AddRange(layout.Validate());

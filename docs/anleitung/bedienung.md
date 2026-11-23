@@ -65,7 +65,8 @@ aber noch nicht versendet; Stornos und Korrekturen sind abgezogen), die Speicher
 ### Filter und Suche
 
 Mit **Status** und **Firma** schränken Sie die Liste ein, z. B. auf alle noch nicht versendeten Rechnungen. Im
-Suchfeld finden Sie Rechnungen über die Rechnungsnummer oder den Namen des Empfängers; das **×** leert die Suche.
+Suchfeld finden Sie Rechnungen über die Rechnungsnummer, den Namen des Empfängers oder seine Kundennummer; das **×**
+leert die Suche.
 Mit **F5** laden Sie die Liste neu.
 
 ### Werkzeugleiste und Menü
@@ -89,7 +90,8 @@ markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen au�
 | | Unverändert prüfen | Prüft, ob die abgelegte PDF noch genau der finalisierten Fassung entspricht. |
 | | Entwurf löschen (Entf) | Löscht einen Entwurf. Finalisierte Rechnungen lassen sich nicht löschen. |
 | | Aktualisieren (F5) | Lädt die Liste neu. |
-| Stammdaten | Absendefirmen… / Empfänger… | Öffnet die Stammdaten in einem eigenen Fenster. |
+| Stammdaten | Absendefirmen… / Empfänger… | Öffnet die Stammdaten in einem eigenen Fenster. Absendefirmen sind ggf. durch die Admin-PIN gesperrt (siehe Anleitung „Einrichtung“). |
+| | Admin-PIN… | Nur für die Einrichtung: PIN festlegen, ändern oder entfernen. |
 | Hilfe | Bedienungsanleitung (F1) / Einrichtung | Öffnet die Anleitungen als PDF. |
 | | Über Ferdinand… | Version, Speicherorte, Haftungsausschluss und verwendete Bibliotheken. |
 
@@ -103,6 +105,11 @@ Häufige Kunden legen Sie einmal unter **Stammdaten → Empfänger…** an und �
 *Abb. 2: Empfänger-Stamm*{.bild}
 
 - **Neuer Empfänger**, Felder ausfüllen, **Speichern** (unten rechts).
+- Jeder Kunde hat eine **Kundennummer**. Bleibt das Feld leer, vergibt das Programm beim Speichern die nächste freie
+  Nummer (10001, 10002 …). Sie können auch eine eigene Nummer eintragen oder eine vorhandene ändern, z. B. „K-0815“
+  (höchstens 20 Zeichen). Jede Nummer gibt es nur einmal; Groß- und Kleinschreibung zählen dabei nicht.
+- Die Kundennummer steht auf der Rechnung im Infoblock und in der E-Rechnung als Kennung des Käufers. Die Suche
+  findet Kunden über den Namen oder die Kundennummer.
 - **Land** als zweistelliger Ländercode: DE, AT, CH, FR … (Großbritannien ist **GB**, nicht UK).
 - Die **USt-IdNr.** des Kunden ist Pflicht bei Reverse Charge und bei innergemeinschaftlichen Lieferungen. Sie
   beginnt immer mit dem Länderkürzel (z. B. ATU12345678); Leerzeichen entfernt das Programm beim Speichern.
@@ -112,7 +119,9 @@ Häufige Kunden legen Sie einmal unter **Stammdaten → Empfänger…** an und �
 - **Löschen** entfernt den Kunden nur aus dem Stamm. Bereits geschriebene Rechnungen behalten ihre Anschrift.
 
 Kunden lassen sich auch direkt in der Rechnungsmaske anlegen: Ist dort „Im Empfänger-Stamm speichern/aktualisieren“
-angehakt, wird der Empfänger beim Speichern der Rechnung in den Stamm übernommen bzw. aktualisiert.
+angehakt, wird der Empfänger beim Speichern der Rechnung in den Stamm übernommen bzw. aktualisiert. Welcher Kunde
+aktualisiert wird, richtet sich nach der **Kundennummer**, nicht nach dem Namen – ein korrigierter Tippfehler im Namen
+legt also keinen zweiten Kunden an (Einzelheiten im nächsten Kapitel).
 
 ## Eine Rechnung schreiben
 
@@ -143,7 +152,16 @@ die Summen, die offenen Hinweise und eine Vorschau der fertigen Rechnung.
    - **Rechnungsdatum** (Pflicht) und optional **Fällig am**.
 2. **Empfänger**
    - Unter **Aus Stamm** den Kunden auswählen – die Anschrift wird übernommen und kann für diese Rechnung noch
-     angepasst werden.
+     angepasst werden. Alternativ die **Kundennummer** eintippen: Beim Verlassen des Feldes wird der Kunde mit
+     dieser Nummer übernommen.
+   - Die Rechnung ist mit diesem Kunden **verknüpft**. Beim Speichern werden Änderungen an Name oder Anschrift in
+     seinen Stammsatz übernommen (Kundennummer bleibt gleich). Weicht der Name deutlich vom bisherigen ab (mehr als
+     ein Tippfehler), fragt das Programm nach: **Ja** benennt den Kunden um, **Nein** legt einen neuen Kunden mit
+     eigener Kundennummer an, **Abbrechen** speichert nicht.
+   - Für einen **anderen, neuen Kunden** – z. B. nach „Duplizieren“ – zuerst **Neuer Kunde** klicken. Das löst die
+     Verknüpfung und leert die Empfängerfelder. Die Kundennummer wird beim Speichern automatisch vergeben; eine eigene
+     Nummer können Sie vorher eintragen.
+   - Die Nummer eines vorhandenen Kunden ändern Sie unter **Stammdaten → Empfänger…**, nicht in der Rechnungsmaske.
    - **Ansprechpartner** erscheint als „z. Hd.“ im Anschriftfeld. Wählen Sie einen anderen Kunden, wird der
      Ansprechpartner des vorigen Kunden ersetzt und eine Lieferanschrift zurückgesetzt.
    - **Abweichende Lieferanschrift** nur anhaken, wenn die Ware an eine andere Adresse geht. Sie muss vollständig

@@ -4,7 +4,22 @@
         Style="{StaticResource FerdinandWindow}"
         Title="Absendefirmen" Width="1080" Height="820" MinWidth="820" MinHeight="520"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <!-- Gesperrt (Admin-PIN): alle Felder nur lesbar -->
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="IsReadOnly" Value="{Binding DataContext.IsLocked, RelativeSource={RelativeSource AncestorType=Window}}" />
+        </Style>
+    </Window.Resources>
     <DockPanel Margin="16">
+        <Border DockPanel.Dock="Top" Margin="0,0,0,12" Padding="12,8" CornerRadius="3" BorderThickness="1"
+                Background="{StaticResource WarningBackground}" BorderBrush="{StaticResource WarningBorder}"
+                Visibility="{Binding IsLocked, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Entsperren…" Command="{Binding UnlockCommand}" Margin="8,0,0,0" />
+                <TextBlock Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           Text="Gesperrt: Firmenstammdaten, Briefbogen und Layout lassen sich nur nach Eingabe der Admin-PIN ändern." />
+            </DockPanel>
+        </Border>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
             <Button DockPanel.Dock="Right" Content="Schließen" IsCancel="True" Margin="0,2,0,2" />
             <Button DockPanel.Dock="Right" Content="Speichern" Style="{StaticResource Primary}" Command="{Binding SaveCommand}" />

@@ -207,6 +207,29 @@ Resize $editor 1900 1250
 Start-Sleep -Seconds 5
 Shot $editor 'b08-altrechnung.png'
 CloseWin $editor
+
+# ---------------------------------------------------------------- Einrichtung: Admin-PIN, gesperrte Absendefirmen
+Menu $main 'Stammdaten' 'Admin-PIN…'
+$pin = Find $A::RootElement 'Admin-PIN festlegen' $CT::Window
+foreach ($field in @('PIN', 'PIN wiederholen')) {
+    $box = Find $pin $field $CT::Edit
+    $box.SetFocus()
+    [System.Windows.Forms.SendKeys]::SendWait('4711')
+}
+Shot $pin 'e05-admin-pin.png'
+Click $pin 'OK'
+Start-Sleep -Milliseconds 800
+ConfirmYes $main                       # Hinweis „Admin-PIN ist festgelegt“ bestätigen
+StopApp
+
+Start-Process $exe                     # neue Sitzung: jetzt gesperrt
+Start-Sleep -Seconds 4
+$main = MainWindow
+Menu $main 'Stammdaten' 'Absendefirmen…'
+$senders = Find $A::RootElement 'Absendefirmen' $CT::Window
+Resize $senders 1600 1250
+Shot $senders 'e06-absendefirmen-gesperrt.png'
+CloseWin $senders
 StopApp
 }
 finally {

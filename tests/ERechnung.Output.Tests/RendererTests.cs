@@ -52,6 +52,16 @@ public class RendererTests
     }
 
     [Fact]
+    public void CustomerNumber_AddsOneLineToInfoBlock()
+    {
+        var inv = All().First().Invoice;
+        var without = Render(inv with { Recipient = inv.Recipient with { CustomerNumber = null } });
+        var with = Render(inv with { Recipient = inv.Recipient with { CustomerNumber = "10023" } });
+        Assert.True(with.Extents.InfoBottom > without.Extents.InfoBottom + 2);
+        Assert.Empty(with.Warnings);
+    }
+
+    [Fact]
     public void InfoBlockOverlappingBody_IsWarned()
     {
         var layout = LayoutConfig.Default with { Body = LayoutConfig.Default.Body with { Y = 55 } };

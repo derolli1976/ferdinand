@@ -59,27 +59,65 @@
                             <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="60" /><ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
-                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Text="Aus Stamm" Style="{StaticResource FieldLabel}" />
                         <ComboBox Grid.Column="1" Grid.ColumnSpan="3" ItemsSource="{Binding Recipients}" SelectedItem="{Binding SelectedRecipient}"
-                                  DisplayMemberPath="Address.Name" IsTextSearchEnabled="True" ToolTip="Gespeicherten Empfänger übernehmen (Tippen zum Suchen)" />
-                        <TextBlock Grid.Row="1" Text="Name" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding RecipientName, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Grid.Row="2" Text="Zusatz" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding RecipientLine2, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Grid.Row="3" Text="Straße" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding RecipientStreet, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Grid.Row="4" Text="PLZ / Land / Ort" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding RecipientPostcode, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBox Grid.Row="4" Grid.Column="2" Text="{Binding RecipientCountry, UpdateSourceTrigger=PropertyChanged}" ToolTip="Land (ISO, z. B. DE, AT, CH)" />
-                        <TextBox Grid.Row="4" Grid.Column="3" Text="{Binding RecipientCity, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Grid.Row="5" Text="Ansprechpartner" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding ContactPerson, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Grid.Row="6" Text="USt-IdNr. / E-Mail" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding RecipientVatId, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBox Grid.Row="6" Grid.Column="2" Grid.ColumnSpan="2" Text="{Binding RecipientEmail, UpdateSourceTrigger=PropertyChanged}" ToolTip="Rechnungs-E-Mail des Empfängers" />
-                        <StackPanel Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal">
+                                  IsTextSearchEnabled="True" TextSearch.TextPath="Address.Name" IsEnabled="{Binding CanChangeRecipient}"
+                                  AutomationProperties.Name="Empfänger aus Stamm"
+                                  ToolTip="Gespeicherten Empfänger übernehmen (Tippen zum Suchen)">
+                            <ComboBox.ItemContainerStyle>
+                                <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Address.Name}" />
+                                </Style>
+                            </ComboBox.ItemContainerStyle>
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock>
+                                        <Run Text="{Binding CustomerNumber, Mode=OneWay}" Foreground="{StaticResource Muted}" /><Run Text="  " /><Run Text="{Binding Address.Name, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Grid.Row="1" Text="Kundennummer" Style="{StaticResource FieldLabel}" />
+                        <Grid Grid.Row="1" Grid.Column="1">
+                            <TextBox x:Name="CustomerNumberBox" Text="{Binding RecipientCustomerNumber, UpdateSourceTrigger=LostFocus}"
+                                     IsEnabled="{Binding CanChangeRecipient}"
+                                     AutomationProperties.Name="Kundennummer"
+                                     ToolTip="Vorhandene Nummer eintippen übernimmt diesen Kunden. Leer lassen: Nummer wird beim Speichern automatisch vergeben." />
+                            <TextBlock Text="wird automatisch vergeben" Foreground="{StaticResource DisabledText}" VerticalAlignment="Center" Margin="7,0,0,0"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=CustomerNumberBox}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                        <Button Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Content="Neuer Kunde" HorizontalAlignment="Left"
+                                Command="{Binding NewRecipientCommand}"
+                                ToolTip="Verknüpfung zum bisherigen Kunden lösen und einen neuen Kunden erfassen" />
+                        <TextBlock Grid.Row="2" Text="Name" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding RecipientName, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="3" Text="Zusatz" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding RecipientLine2, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="4" Text="Straße" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding RecipientStreet, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="5" Text="PLZ / Land / Ort" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding RecipientPostcode, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Grid.Row="5" Grid.Column="2" Text="{Binding RecipientCountry, UpdateSourceTrigger=PropertyChanged}" ToolTip="Land (ISO, z. B. DE, AT, CH)" />
+                        <TextBox Grid.Row="5" Grid.Column="3" Text="{Binding RecipientCity, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="6" Text="Ansprechpartner" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding ContactPerson, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="7" Text="USt-IdNr. / E-Mail" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding RecipientVatId, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Grid.Row="7" Grid.Column="2" Grid.ColumnSpan="2" Text="{Binding RecipientEmail, UpdateSourceTrigger=PropertyChanged}" ToolTip="Rechnungs-E-Mail des Empfängers" />
+                        <StackPanel Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal">
                             <CheckBox Content="Im Empfänger-Stamm speichern/aktualisieren" IsChecked="{Binding SaveRecipient}" />
                             <CheckBox Content="Abweichende Lieferanschrift" IsChecked="{Binding HasDeliveryAddress}" Margin="16,4,0,4" />
                         </StackPanel>

@@ -212,6 +212,7 @@ Entwurf ──(Finalisieren)──▶ Finalisiert ──(als versendet markieren
 | **5 – Storno/Gutschrift** | Rechnungsarten, Bezug auf Ursprungsrechnung | Korrekturfälle abgedeckt |
 | **5b – Review-Korrekturen** | Befunde aus dem Review Fachlogik/Sicherheit (Abschnitt 17) | robuste Eingabe, sichere Ablage |
 | **6 – Auslieferung** | Self-contained Build, Test auf Terminal Server, Kurzanleitung | einsatzbereit |
+| **7 – Feinschliff** | Kundennummer statt Namensabgleich, Admin-PIN für Firmenstammdaten/Layout (Abschnitt 20) | keine Kunden-Dubletten, geschützte Stammdaten |
 
 **Qualitätssicherung:** Jede Testrechnung (alle Steuerfälle) wird automatisiert gegen den KoSIT-Validator
 (XRechnung-/EN-16931-Regeln) bzw. Mustang und gegen veraPDF geprüft. Diese Werkzeuge werden nur in
@@ -776,3 +777,70 @@ Entscheidungen (2026-11-22):
   sie in jedem Fall wieder her; Zeilen der Liste werden notfalls über das DataItem gesucht (nach modalen Fenstern
   liefert die UI-Automation der DataGrid-Zellen nicht immer).
 - Gesamt **448 Tests**, alle grün.
+
+---
+
+## 20. Phase 7 – Feinschliff: Kundennummer und Admin-PIN (2026-11-23)
+
+Anlass: Wird in der Rechnungsmaske der Name eines Kunden geändert (z. B. Tippfehler), entstand ein zweiter Kunde –
+der Stammsatz wurde nur bei gleichem Namen aktualisiert. Außerdem konnte jeder Benutzer Firmenstammdaten, Briefbogen
+und Layout ändern.
+
+Entscheidungen (2026-11-23, Rückfragen 1–10 wie empfohlen):
+
+1. **Ein Nummernkreis** für die ganze Gruppe, rein numerisch ab **10001** (höchste numerische Nummer bis 9 Stellen + 1).
+2. **Eigene Nummern** als freier Text (höchstens 20 Zeichen), eindeutig ohne Groß-/Kleinschreibung; Nummern, die
+   keine Zahl sind, beeinflussen die automatische Vergabe nicht.
+3. **Bestehende Kunden** erhalten bei der Umstellung auf Schema 4 Nummern in der Reihenfolge ihrer Anlage (Id).
+4. **Verknüpfung über die Kundennummer** (genauer: den Stammsatz), nicht über den Namen. „Neuer Kunde“ löst die
+   Verknüpfung; bei **deutlich** geändertem Namen Rückfrage Ja = umbenennen / Nein = neuer Kunde / Abbrechen.
+   „Deutlich“ = nach Vereinheitlichung von Groß-/Kleinschreibung und Leerraum mehr als max(2, Länge/4) Zeichen
+   Levenshtein-Abstand (`CustomerNumbers.NameChangedSignificantly`) – ein Tippfehler fragt nicht.
+   Festlegung: Eine **unbekannte** Nummer in der Maske bei verknüpftem Kunden wird abgelehnt (Hinweis, Feld springt
+   zurück) – umnummeriert wird nur im Empfänger-Stamm. Ohne Verknüpfung ist sie die eigene Nummer des neuen Kunden.
+5. Kundennummer **im Infoblock** der PDF („Kundennummer“, nach dem Rechnungsdatum) und als **Käuferkennung BT-46**
+   (`BuyerTradeParty/ram:ID`) im XML. Finalisierte Rechnungen bleiben unverändert.
+6. **Kein Zusammenführen** vorhandener Dubletten – das überflüssige Doppel wird im Empfänger-Stamm gelöscht.
+7. **Admin-PIN** als PBKDF2-Hash (SHA-256, 310 000 Iterationen, 16 Byte Salz, Format
+   `pbkdf2-sha256$<Iterationen>$<Salz>$<Hash>`) in der neuen Tabelle `settings` – gilt für alle Benutzer.
+8. **Gesperrt** sind Absendefirmen (anlegen/ändern), Briefbogen (hochladen/entfernen) und Layout-Editor. Empfänger-Stamm
+   und „Speicherorte“ bleiben frei.
+9. Fenster „Absendefirmen“ im gesperrten Zustand nur zum Ansehen mit „Entsperren…“; Entsperrung gilt bis Programmende.
+10. Ohne PIN ist nichts gesperrt. „Stammdaten → Admin-PIN…“ setzt/ändert/entfernt (bisherige PIN nötig; leere neue
+    PIN = entfernen). Notfall: Datei `pin-reset` bzw. `pin-reset.txt` im Datenordner entfernt die PIN beim Start und
+    wird gelöscht. Mindestens 4 Zeichen.
+
+### 20.1 Stand Phase 7 (2026-11-23)
+
+- **Schema 4** (`Schema.MigrateV4`): `recipients.customer_number` mit eindeutigem Index (`COLLATE NOCASE`,
+  nur nicht-NULL), Nummerierung der vorhandenen Empfänger, Tabelle `settings(key, value)`. Rechnungen werden nicht
+  angefasst (Sperr-Trigger); ihr Empfänger-Stand (JSON) trägt die Kundennummer ab jetzt mit. Vor der Umstellung
+  entsteht wie gehabt `erechnung.db.v3.bak`. **Danach lehnt 0.2.0 die Datenbank ab – alle Benutzer müssen
+  aktualisieren.**
+- **Kundennummer im Stamm**: maßgeblich ist die Spalte, nicht das JSON (`RecipientRepository`). Vergabe in derselben
+  Transaktion wie das Einfügen; Verstoß gegen den Index → `CustomerNumberInUseException`. `Update` mit leerer Nummer
+  behält die bisherige. Suche im Empfänger-Stamm und in der Rechnungsliste auch nach Kundennummer.
+- **Rechnungsmaske**: Feld „Kundennummer“ (bindet beim Verlassen; vorhandene Nummer übernimmt den Kunden),
+  Schaltfläche „Neuer Kunde“, Auswahl „Aus Stamm“ zeigt „Nummer Name“ und beim Öffnen eines Entwurfs den verknüpften
+  Kunden. Bei Korrekturen zu einer Rechnung dieses Programms sind Auswahl, Nummer und „Neuer Kunde“ gesperrt. Beim
+  Öffnen zeigt ein Entwurf die aktuelle Nummer des verknüpften Kunden (Korrekturen: Stand der Ursprungsrechnung);
+  ein Entwurf ohne gültige Verknüpfung, dessen Kundennummer im Stamm existiert, wird beim Öffnen mit diesem Kunden
+  verknüpft (sonst würde das Speichern die Nummer als vergeben ablehnen). Demodaten verknüpfen die Rechnungen an die
+  Kunde AG mit dem Stammsatz.
+- **Empfänger-Stamm**: Feld „Kundennummer“ (leer = automatisch), Liste mit Nummer.
+- **Admin-PIN**: `AdminLock` (Application) mit `SettingsRepository` (Data); Dialog `PinWindow`; Sperre im
+  `SendersViewModel` (Befehle deaktiviert, `TrySave` prüft zusätzlich) und im `LayoutEditorViewModel.TrySave`;
+  Hinweisleiste mit „Entsperren…“; Menü „Stammdaten → Admin-PIN…“; Notfall-Datei wird in `App.OnStartup` ausgewertet.
+- **Layout-Beispiel** (ungünstigster Fall) enthält eine Kundennummer – der Infoblock ist eine Zeile höher. Layouts,
+  die vorher knapp passten, können beim Speichern im Layout-Editor bzw. beim Finalisieren eine Überlappung melden.
+- **Bildschirmfoto-Skript**: doppelte BOM entfernt (PowerShell 5.1 brach damit schon beim Kommentarkopf ab); neue
+  Bilder `e05-admin-pin.png`, `e06-absendefirmen-gesperrt.png`. Anleitungen: Kundennummer (Bedienung), Kapitel
+  „Admin-PIN“ (Einrichtung).
+- Gesamt **501 Tests**, alle grün (u. a. Migration v3→v4, Nummernvergabe, BT-46 im XML, Mustang mit Kundennummer in
+  allen Beispielrechnungen, Rückfrage/„Neuer Kunde“/Nummernübernahme in der Maske, PIN-Sperre und Notfall-Datei).
+
+**Hinweise / offen**
+
+- Die PIN schützt nur innerhalb von Ferdinand; wer Schreibrechte auf den Datenordner hat, kann die Datenbank direkt
+  ändern oder die Notfall-Datei anlegen (in Phase 6 bei den NTFS-Rechten mitdenken).
+- Kein Schutz gegen Durchprobieren der PIN (Einzelplatz, kein Sicherheitsversprechen).

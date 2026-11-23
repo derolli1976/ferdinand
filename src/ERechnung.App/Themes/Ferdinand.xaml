@@ -207,6 +207,17 @@
         </Style.Triggers>
     </Style>
 
+    <!-- PIN-Eingabe: Maße wie Textfelder -->
+    <Style TargetType="PasswordBox">
+        <Setter Property="Margin" Value="0,2,8,2" />
+        <Setter Property="Padding" Value="5,4" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="SelectionBrush" Value="{StaticResource Accent}" />
+    </Style>
+
     <!-- Textfeld im bearbeitbaren Kombinationsfeld: ohne eigenen Rahmen -->
     <Style x:Key="ComboEditBox" TargetType="TextBox">
         <Setter Property="Background" Value="Transparent" />

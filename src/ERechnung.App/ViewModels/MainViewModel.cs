@@ -298,6 +298,45 @@ public sealed partial class MainViewModel : ObservableObject
         Refresh();
     }
 
+    internal const string PinResetHint =
+        "Bei vergessener PIN: im Datenordner eine leere Datei „pin-reset“ anlegen und Ferdinand neu starten – die PIN wird dann entfernt.";
+
+    /// <summary>
+    /// Admin-PIN festlegen, ändern oder entfernen (Sperre für Firmenstammdaten, Briefbogen und Layout). Ist schon eine
+    /// PIN festgelegt, muss sie zuerst eingegeben werden; eine leere neue PIN entfernt sie.
+    /// </summary>
+    [RelayCommand]
+    private void EditAdminPin()
+    {
+        var adminLock = _services.AdminLock;
+        var hadPin = adminLock.IsPinSet;
+        if (hadPin)
+        {
+            var current = _ui.AskPin("Admin-PIN ändern", "Bitte zuerst die bisherige Admin-PIN eingeben.");
+            if (current is null) return;
+            if (!adminLock.TryUnlock(current)) { _ui.Error("Die PIN ist falsch.\n\n" + PinResetHint); return; }
+        }
+
+        var message = hadPin
+            ? "Neue Admin-PIN eingeben. Beide Felder leer lassen, um die PIN zu entfernen – dann ist nichts mehr gesperrt."
+            : $"Mit einer Admin-PIN lassen sich Firmenstammdaten, Briefbogen und Layout nur noch nach Eingabe der PIN ändern. " +
+              $"Sie gilt für alle Benutzer dieses Datenordners. Mindestens {AdminLock.MinLength} Zeichen.";
+        var pin = _ui.AskPin(hadPin ? "Admin-PIN ändern" : "Admin-PIN festlegen", message, confirm: true);
+        if (pin is null) return;
+
+        if (pin.Length == 0 && hadPin)
+        {
+            if (!_ui.Confirm("Admin-PIN entfernen?\n\nDanach kann jeder Benutzer Firmenstammdaten, Briefbogen und Layout ändern.")) return;
+            adminLock.RemovePin();
+            _ui.Info("Die Admin-PIN wurde entfernt.");
+            return;
+        }
+        if (AdminLock.Problem(pin) is { } problem) { _ui.Error(problem); return; }
+        adminLock.SetPin(pin);
+        _ui.Info((hadPin ? "Die Admin-PIN wurde geändert." : "Die Admin-PIN ist festgelegt.") +
+                 " In dieser Sitzung bleibt die Bearbeitung freigegeben; nach dem nächsten Start ist sie gesperrt.\n\n" + PinResetHint);
+    }
+
     // ------------------------------------------------------------------ Speicherorte
 
     /// <summary>Speicherorte ändern; gespeichert wird pro Benutzer, wirksam nach einem Neustart.</summary>

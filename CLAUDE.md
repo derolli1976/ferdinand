@@ -15,6 +15,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 
 - Phasen 0–5 und Phase 5b (Review Fachlogik/Sicherheit, `docs/PLAN.md` Abschnitt 17) sind umgesetzt und committet.
 - Release **v0.2.0 „Ferdinand“** veröffentlicht (Umbenennung, Menü, neue UI, Installer, Hilfe-PDFs; PLAN 19).
+- **Phase 7** (Feinschliff: Kundennummer statt Namensabgleich, Admin-PIN für Firmenstammdaten/Layout; Schema 4;
+  PLAN 20) ist umgesetzt. Nach Schema 4 lehnt 0.2.0 die Datenbank ab – Release nur mit Update aller Benutzer.
 - **Phase 6** (Test auf Terminal Server inkl. `Windows.Data.Pdf`, AppLocker, Signatur, Betriebsdoku/NTFS/Snapshots,
   PLAN 17.4) ist vom Nutzer **aufgeschoben** – nicht von sich aus starten, nur wenn er sie wieder aufgreift.
 - Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen

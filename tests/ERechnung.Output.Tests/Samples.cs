@@ -53,6 +53,7 @@ public static class Samples
         ServiceDate = new DateOnly(2026, 11, 20),
         Recipient = new Recipient
         {
+            CustomerNumber = "10001",
             Address = new Address { Name = "Kunde AG", Street = "Kundenweg 5", Postcode = "54321", City = "Kundenstadt", CountryCode = "DE" },
             VatId = "DE123456789",
             ElectronicAddress = "einkauf@kunde.example",

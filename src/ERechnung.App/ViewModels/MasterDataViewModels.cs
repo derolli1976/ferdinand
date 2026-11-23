@@ -8,7 +8,10 @@ using ERechnung.Core.Validation;
 
 namespace ERechnung.App.ViewModels;
 
-/// <summary>Absendefirmen der Gruppe inkl. Briefbogen-Vorlage.</summary>
+/// <summary>
+/// Absendefirmen der Gruppe inkl. Briefbogen-Vorlage. Ist eine Admin-PIN festgelegt, ist das Fenster bis zur
+/// Entsperrung nur zum Ansehen (<see cref="IsLocked"/>).
+/// </summary>
 public sealed partial class SendersViewModel : ObservableObject
 {
     private readonly AppServices _services;
@@ -18,6 +21,7 @@ public sealed partial class SendersViewModel : ObservableObject
     {
         _services = services;
         _ui = ui;
+        IsLocked = !services.AdminLock.IsUnlocked;
         _guard = new UnsavedChanges(ui, () => IsDirty, v => IsDirty = v, () => ShortName);
         Load();
     }
@@ -83,6 +87,37 @@ public sealed partial class SendersViewModel : ObservableObject
     public bool IsEditing => Selected is not null || _isNew;
     private bool _isNew;
 
+    /// <summary>Gesperrt durch die Admin-PIN: nur ansehen, nichts ändern.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEdit))]
+    [NotifyCanExecuteChangedFor(nameof(NewCommand), nameof(SaveCommand), nameof(UploadTemplateCommand),
+        nameof(RemoveTemplateCommand), nameof(EditLayoutCommand))]
+    public partial bool IsLocked { get; set; }
+
+    public bool CanEdit => !IsLocked;
+
+    internal const string LockedHint = "Firmenstammdaten, Briefbogen und Layout sind durch die Admin-PIN gesperrt. Bitte zuerst „Entsperren…“ wählen.";
+
+    /// <summary>Fragt die Admin-PIN ab und gibt die Bearbeitung für diese Sitzung frei.</summary>
+    [RelayCommand]
+    private void Unlock()
+    {
+        if (!IsLocked) return;
+        var pin = _ui.AskPin("Entsperren", "Bitte die Admin-PIN eingeben, um Firmenstammdaten, Briefbogen und Layout zu ändern.");
+        if (pin is null) return;
+        if (!_services.AdminLock.TryUnlock(pin)) { _ui.Error("Die PIN ist falsch."); return; }
+        IsLocked = false;
+    }
+
+    /// <summary><c>true</c>, wenn geändert werden darf; sonst Hinweis (Schutz zusätzlich zur Oberfläche).</summary>
+    private bool EnsureUnlocked()
+    {
+        if (!IsLocked && _services.AdminLock.IsUnlocked) return true;
+        IsLocked = true;
+        _ui.Error(LockedHint);
+        return false;
+    }
+
     private void OnSelectedChanged(SenderCompany? value)
     {
         _isNew = false;
@@ -138,10 +173,10 @@ public sealed partial class SendersViewModel : ObservableObject
     /// <summary>USt-IdNr. in Normalform („de 123 456 789“ → „DE123456789“), leer → <c>null</c>.</summary>
     internal static string? VatIdOrNull(string? s) => Blank(s) is { } v ? VatIdFormat.Normalize(v) : null;
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private void New()
     {
-        if (!_guard.ConfirmLeave(TrySave)) return;
+        if (!EnsureUnlocked() || !_guard.ConfirmLeave(TrySave)) return;
         Selected = null;
         _isNew = true;
         Fill(new SenderCompany());
@@ -149,15 +184,16 @@ public sealed partial class SendersViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEditing));
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private void Save() => TrySave();
 
     /// <summary>Beim Schließen des Fensters: <c>true</c>, wenn keine ungespeicherten Änderungen verloren gehen.</summary>
     public bool ConfirmClose() => _guard.ConfirmLeave(TrySave);
 
-    /// <summary>Speichert die Firma; <c>false</c> bei Eingabefehlern.</summary>
+    /// <summary>Speichert die Firma; <c>false</c> bei Eingabefehlern oder Sperre.</summary>
     public bool TrySave()
     {
+        if (!EnsureUnlocked()) return false;
         var model = ToModel();
         var problems = new List<string>();
         if (string.IsNullOrWhiteSpace(model.ShortName)) problems.Add("Kurzname fehlt.");
@@ -184,9 +220,10 @@ public sealed partial class SendersViewModel : ObservableObject
     /// <summary>Größte zulässige Briefbogen-Datei (vor dem Einlesen geprüft).</summary>
     public const long MaxTemplateBytes = 5 * 1024 * 1024;
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private void UploadTemplate()
     {
+        if (!EnsureUnlocked()) return;
         if (Selected is null) { _ui.Info("Bitte die Firma zuerst speichern."); return; }
         var file = _ui.PickPdfFile();
         if (file is null) return;
@@ -223,9 +260,10 @@ public sealed partial class SendersViewModel : ObservableObject
                  "\n\nIm Layout-Editor lässt sich prüfen, ob alle Blöcke an der richtigen Stelle stehen.");
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private void RemoveTemplate()
     {
+        if (!EnsureUnlocked()) return;
         if (Selected is null || _services.Senders.GetTemplate(Selected.Id) is null) return;
         if (!_ui.Confirm($"Briefbogen von „{Selected.ShortName}“ entfernen?\n\nNeue Rechnungen werden dann auf weißem Papier erzeugt. " +
                          "Bereits finalisierte Rechnungen bleiben unverändert.")) return;
@@ -233,9 +271,10 @@ public sealed partial class SendersViewModel : ObservableObject
         TemplateInfo = TemplateText(Selected.Id); // Bearbeitungsfelder nicht zurücksetzen
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private void EditLayout()
     {
+        if (!EnsureUnlocked()) return;
         if (Selected is null) { _ui.Info("Bitte die Firma zuerst speichern."); return; }
         _ui.ShowLayoutEditor(new LayoutEditorViewModel(_services, _ui, Selected));
     }
@@ -293,8 +332,8 @@ public sealed partial class RecipientsViewModel : ObservableObject
 
     private static readonly HashSet<string> EditFields =
     [
-        nameof(Name), nameof(Line2), nameof(Street), nameof(Postcode), nameof(City), nameof(CountryCode), nameof(VatId),
-        nameof(DefaultContact), nameof(Email),
+        nameof(CustomerNumber), nameof(Name), nameof(Line2), nameof(Street), nameof(Postcode), nameof(City), nameof(CountryCode),
+        nameof(VatId), nameof(DefaultContact), nameof(Email),
     ];
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -303,6 +342,8 @@ public sealed partial class RecipientsViewModel : ObservableObject
         if (e.PropertyName is { } name && EditFields.Contains(name) && !_guard.Filling) IsDirty = true;
     }
 
+    /// <summary>Kundennummer; leer = beim Speichern automatisch vergeben (bei vorhandenen Kunden: bisherige behalten).</summary>
+    [ObservableProperty] public partial string CustomerNumber { get; set; } = "";
     [ObservableProperty] public partial string Name { get; set; } = "";
     [ObservableProperty] public partial string Line2 { get; set; } = "";
     [ObservableProperty] public partial string Street { get; set; } = "";
@@ -320,6 +361,7 @@ public sealed partial class RecipientsViewModel : ObservableObject
         _isNew = false;
         using var _ = _guard.Fill();
         var r = value ?? new Recipient();
+        CustomerNumber = r.CustomerNumber ?? "";
         Name = r.Address.Name; Line2 = r.Address.Line2 ?? ""; Street = r.Address.Street; Postcode = r.Address.Postcode;
         City = r.Address.City; CountryCode = r.Address.CountryCode; VatId = r.VatId ?? "";
         DefaultContact = r.DefaultContact ?? ""; Email = r.ElectronicAddress ?? "";
@@ -358,9 +400,18 @@ public sealed partial class RecipientsViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(Name)) { _ui.Error("Name fehlt."); return false; }
         if (!IsoCountries.IsValid(CountryCode.Trim().ToUpperInvariant())) { _ui.Error("Ländercode ist ungültig (z. B. DE)."); return false; }
         if (!string.IsNullOrWhiteSpace(VatId) && !VatIdFormat.IsValid(VatId)) { _ui.Error(SendersViewModel.VatIdHint); return false; }
+        var id = _isNew ? 0 : Selected?.Id ?? 0;
+        var number = CustomerNumbers.Normalize(CustomerNumber);
+        if (CustomerNumbers.Problem(number) is { } problem) { _ui.Error(problem); return false; }
+        if (_services.Recipients.GetByCustomerNumber(number) is { } owner && owner.Id != id)
+        {
+            _ui.Error($"Die Kundennummer „{number}“ gehört schon zu „{owner.Address.Name}“.");
+            return false;
+        }
         var model = new Recipient
         {
-            Id = _isNew ? 0 : Selected?.Id ?? 0,
+            Id = id,
+            CustomerNumber = number,
             Address = new Address
             {
                 Name = Text(Name), Line2 = Blank(Line2), Street = Text(Street), Postcode = Text(Postcode), City = Text(City),
@@ -368,9 +419,16 @@ public sealed partial class RecipientsViewModel : ObservableObject
             },
             VatId = SendersViewModel.VatIdOrNull(VatId), DefaultContact = Blank(DefaultContact), ElectronicAddress = Blank(Email),
         };
-        long id;
-        if (model.Id == 0) id = _services.Recipients.Insert(model);
-        else { _services.Recipients.Update(model); id = model.Id; }
+        try
+        {
+            if (model.Id == 0) id = _services.Recipients.Insert(model);
+            else _services.Recipients.Update(model);
+        }
+        catch (ERechnung.Data.CustomerNumberInUseException ex)
+        {
+            _ui.Error(ex.Message);
+            return false;
+        }
         IsDirty = false;
         _isNew = false;
         Load(id);

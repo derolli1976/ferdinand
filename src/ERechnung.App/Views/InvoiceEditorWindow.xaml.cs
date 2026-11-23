@@ -143,6 +143,8 @@ public partial class InvoiceEditorWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
+        // Kundennummer bindet erst beim Verlassen des Feldes – eine gerade getippte Nummer vor der Prüfung übernehmen
+        if (!_closingConfirmed) CustomerNumberBox.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
         if (_closingConfirmed || !_vm.IsDirty) return;
 
         var answer = MessageBox.Show(this, "Die Änderungen sind noch nicht gespeichert. Jetzt speichern?", AppInfo.Name,

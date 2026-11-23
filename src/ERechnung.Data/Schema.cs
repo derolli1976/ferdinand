@@ -10,7 +10,7 @@ namespace ERechnung.Data;
 /// </summary>
 internal static class Schema
 {
-    public const int Version = 3;
+    public const int Version = 4;
 
     /// <summary>Spalten, die sich nach dem Finalisieren nicht mehr ändern dürfen (alle außer status und sent_at).</summary>
     private static readonly string[] LockedInvoiceColumns =
@@ -54,6 +54,21 @@ internal static class Schema
     /// </summary>
     public const string MigrateV3 = """
         CREATE UNIQUE INDEX ux_invoices_pdf_path ON invoices(pdf_path COLLATE NOCASE) WHERE status <> 'Draft';
+        """;
+
+    /// <summary>
+    /// Version 4 (Phase 7): Kundennummer der Empfänger (eindeutig ohne Groß-/Kleinschreibung; vorhandene Empfänger
+    /// erhalten in der Reihenfolge ihrer Anlage die Nummern ab 10001) und Tabelle <c>settings</c> für zentrale
+    /// Einstellungen (Admin-PIN). Rechnungen bleiben unverändert (Sperr-Trigger, Empfänger-Stand der Rechnung).
+    /// </summary>
+    public const string MigrateV4 = """
+        ALTER TABLE recipients ADD COLUMN customer_number TEXT;
+        UPDATE recipients SET customer_number = CAST(10000 + (SELECT COUNT(*) FROM recipients r2 WHERE r2.id <= recipients.id) AS TEXT);
+        CREATE UNIQUE INDEX ux_recipients_customer_number ON recipients(customer_number COLLATE NOCASE) WHERE customer_number IS NOT NULL;
+        CREATE TABLE settings (
+            key    TEXT PRIMARY KEY,
+            value  TEXT NOT NULL
+        );
         """;
 
     /// <summary>Ablagepfade, die bei finalisierten Rechnungen mehrfach vorkommen (verhindern Version 3).</summary>

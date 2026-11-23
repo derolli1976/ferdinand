@@ -106,6 +106,8 @@ public sealed class Database
                     "Die Datenbank wurde nicht verändert. Bitte den Support verständigen.");
             c.Execute(Schema.MigrateV3, transaction: tx);
         }
+        if (version < 4)
+            c.Execute(Schema.MigrateV4, transaction: tx);
         c.Execute($"PRAGMA user_version = {Schema.Version};", transaction: tx);
         tx.Commit();
     }

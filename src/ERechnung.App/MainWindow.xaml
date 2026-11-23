@@ -56,6 +56,8 @@
             <MenuItem Header="_Stammdaten">
                 <MenuItem Header="_Absendefirmen…" Command="{Binding ShowSendersCommand}" />
                 <MenuItem Header="_Empfänger…" Command="{Binding ShowRecipientsCommand}" />
+                <Separator />
+                <MenuItem Header="Admin-_PIN…" Command="{Binding EditAdminPinCommand}" />
             </MenuItem>
             <MenuItem Header="_Hilfe">
                 <MenuItem Header="_Bedienungsanleitung" InputGestureText="F1" Command="{Binding OpenManualCommand}" />

@@ -58,6 +58,12 @@ public sealed class UiService : IUiService
     public void ShowAbout(AboutViewModel about) =>
         new AboutWindow(about) { Owner = Owner }.ShowDialog();
 
+    public string? AskPin(string title, string message, bool confirm = false)
+    {
+        var dialog = new PinWindow(title, message, confirm) { Owner = Owner };
+        return dialog.ShowDialog() == true ? dialog.Result : null;
+    }
+
     public void OpenFolder(string path) => Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
 
     private static MessageBoxResult Show(string message, MessageBoxButton buttons, MessageBoxImage image) =>

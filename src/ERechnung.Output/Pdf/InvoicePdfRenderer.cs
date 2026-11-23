@@ -143,6 +143,7 @@ public static class InvoicePdfRenderer
             (CorrectionTexts.NumberLabel(inv), inv.Number ?? "(Entwurf)"),
             ("Rechnungsdatum", Date(inv.InvoiceDate)),
         };
+        if (!string.IsNullOrWhiteSpace(inv.Recipient.CustomerNumber)) rows.Add(("Kundennummer", inv.Recipient.CustomerNumber));
         if (inv.ServiceDate is { } sd) rows.Add(("Leistungsdatum", Date(sd)));
         else if (inv.ServicePeriodStart is { } ps && inv.ServicePeriodEnd is { } pe) rows.Add(("Leistungszeitraum", $"{Date(ps)} – {Date(pe)}"));
         if (inv.DueDate is { } due) rows.Add(("Fällig am", Date(due)));

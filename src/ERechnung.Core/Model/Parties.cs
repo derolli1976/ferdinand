@@ -39,6 +39,11 @@ public sealed record SenderCompany
 public sealed record Recipient
 {
     public long Id { get; init; }
+    /// <summary>
+    /// Kundennummer (Käuferkennung BT-46), eindeutig ohne Groß-/Kleinschreibung. Im Stamm maßgeblich ist die Spalte
+    /// <c>recipients.customer_number</c>; in Rechnungen steht sie im Empfänger-Stand der Rechnung.
+    /// </summary>
+    public string? CustomerNumber { get; init; }
     public Address Address { get; init; } = new();
     /// <summary>USt-IdNr. des Käufers (BT-48).</summary>
     public string? VatId { get; init; }

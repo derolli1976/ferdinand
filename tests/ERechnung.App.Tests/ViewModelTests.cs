@@ -43,6 +43,13 @@ internal sealed class FakeUi : IUiService
     public void ShowRecipients(RecipientsViewModel recipients) => OpenedWindows.Add(recipients);
     public AppSettings? EditSettings(AppSettings current) { OpenedWindows.Add(current); return SettingsResult; }
     public void ShowAbout(AboutViewModel about) => OpenedWindows.Add(about);
+    /// <summary>Antworten auf PIN-Abfragen in Reihenfolge (<c>null</c> = Abbrechen); leer = Abbrechen.</summary>
+    public Queue<string?> PinAnswers { get; } = new();
+    public string? AskPin(string title, string message, bool confirm = false)
+    {
+        Messages.Add($"PIN: {title}: {message}");
+        return PinAnswers.Count > 0 ? PinAnswers.Dequeue() : null;
+    }
 }
 
 public sealed class ViewModelTests : IDisposable
@@ -227,7 +234,9 @@ public sealed class ViewModelTests : IDisposable
         copy.RecipientName = "Andere GmbH";
         copy.RecipientStreet = "Andere Straße 1";
         copy.RecipientVatId = "DE999000111";
+        _ui.AskAnswer = false; // Rückfrage „deutlich anderer Name“: Nein = als neuen Kunden anlegen
         Assert.True(copy.TrySave());
+        Assert.Contains(_ui.Messages, m => m.StartsWith("ASK: Der Name von Kunde 10001"));
 
         var kunde = _services.Recipients.Get(kundeId)!;
         Assert.Equal("Kunde AG", kunde.Address.Name);
