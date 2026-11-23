@@ -33,7 +33,7 @@ dotnet build Ferdinand.slnx
 dotnet test Ferdinand.slnx                       # alle Tests müssen grün sein
 ```
 
-Falls auch der eigene Git-Server genutzt werden soll: `git remote add origin https://git.wohldamm.app/oliver/e-rechnung.git`.
+Falls auch der eigene Git-Server genutzt werden soll: `git remote add origin https://git.wohldamm.app/oliver/ferdinand.git`.
 
 Ist das Repo schon vom eigenen Git-Server geklont (Remote `origin`), GitHub ergänzen und `master` darauf umstellen:
 
@@ -43,9 +43,13 @@ git fetch github
 git branch -u github/master master
 ```
 
-Das GitHub-Repository hieß bis 2026-11-23 `e-rechnung` (die alte Adresse leitet weiter). Bestehende Klone auf
-die neue Adresse umstellen: `git remote set-url github https://github.com/derolli1976/ferdinand.git`. Der eigene
-Git-Server (`origin`) heißt weiterhin `e-rechnung`.
+Die Repositories hießen bis 2026-11-23 `e-rechnung` (GitHub leitet die alte Adresse weiter). Bestehende Klone auf
+die neuen Adressen umstellen:
+
+```powershell
+git remote set-url github https://github.com/derolli1976/ferdinand.git
+git remote set-url origin https://git.wohldamm.app/oliver/ferdinand.git   # nur wenn origin eingerichtet ist (VPN nötig)
+```
 
 ## 3. Claude Code einrichten
 
