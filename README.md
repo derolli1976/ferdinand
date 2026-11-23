@@ -128,7 +128,7 @@ beiden PDFs fehlt.
 |---|---|
 | `src/Ferdinand.Core` | Domänenmodell, Rechenkern (`InvoiceCalculator`), Prüfregeln (`InvoiceValidator`, `CorrectionRules`) |
 | `src/Ferdinand.Data` | SQLite-Datenbank (Dapper), Schema mit Sperr-Triggern, Repositories |
-| `src/Ferdinand.Output` | PDF-Rendering auf dem Briefbogen (PDFsharp), ZUGFeRD-XML und PDF/A-3, Briefbogen-Prüfung |
+| `src/Ferdinand.Output` | PDF-Rendering auf dem Briefbogen (PDFsharp), ZUGFeRD-XML und PDF/A-3, Briefbogen-Prüfung, Rechnungsliste als Excel/PDF |
 | `src/Ferdinand.Application` | Abläufe: Prüfen, Vorschau, Finalisieren, Ablage, Einstellungen, Sitzungssperre |
 | `src/Ferdinand.App` | WPF-Oberfläche (MVVM) |
 | `tests/…` | Unit- und Integrationstests (xUnit, Mustang) |
@@ -143,6 +143,7 @@ beiden PDFs fehlt.
 |---|---|---|
 | [ZUGFeRD-csharp](https://github.com/stephanstapel/ZUGFeRD-csharp) 18.0.1 | ZUGFeRD-XML und PDF/A-3-Einbettung | Apache-2.0 |
 | PDFsharp (PDFsharp-extended, über ZUGFeRD.PDF-csharp) | PDF-Erzeugung | MIT |
+| Open XML SDK (DocumentFormat.OpenXml) | Excel-Export der Rechnungsliste | MIT |
 | Microsoft.Data.Sqlite, Dapper | Datenbank | MIT / Apache-2.0 |
 | CommunityToolkit.Mvvm | MVVM-Grundlagen der Oberfläche | MIT |
 | Microsoft.Web.WebView2 | eingebettete PDF-Vorschau | Lizenzbedingungen von Microsoft |

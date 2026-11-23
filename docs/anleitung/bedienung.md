@@ -79,6 +79,7 @@ markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen au�
 | Datei | Neue Rechnung (Strg+N) | Öffnet eine leere Rechnungsmaske. |
 | | Ablage öffnen | Öffnet den Ordner mit allen abgelegten Rechnungen im Explorer. |
 | | Speicherorte… | Datenordner und Ablage ändern (siehe Anleitung „Einrichtung“). |
+| | Rechnungsliste ▸ Als Excel exportieren… / Als PDF speichern… / Drucken… | Die Rechnungsliste exportieren oder drucken (siehe „Rechnungsliste exportieren und drucken“). |
 | | Beenden | Schließt das Programm. |
 | Rechnung | Öffnen (Eingabe) | Entwurf bearbeiten bzw. bei finalisierten Rechnungen die PDF anzeigen. |
 | | Duplizieren | Legt einen neuen Entwurf als Kopie an – ohne Rechnungsnummer und mit heutigem Datum. Ideal für wiederkehrende Rechnungen. |
@@ -289,6 +290,25 @@ Die Rechnung weist keine Umsatzsteuer aus und trägt den Hinweis „Steuerschuld
 österreichische USt-IdNr. (z. B. ATU12345678). Wählen Sie **Innergemeinschaftliche Lieferung**. Als Lieferland gilt
 die Anschrift des Empfängers; geht die Ware woandershin, haken Sie **Abweichende Lieferanschrift** an. Auch die
 Absendefirma braucht dafür eine USt-IdNr. – das ist in der Einrichtung hinterlegt.
+
+## Rechnungsliste exportieren und drucken
+
+Unter **Datei → Rechnungsliste** lässt sich die Liste weitergeben, z. B. an die Buchhaltung:
+
+- **Als Excel exportieren…** speichert eine Excel-Datei (`.xlsx`). Datum und Beträge sind echte Werte – in Excel lässt
+  sich damit rechnen, sortieren und filtern. Die Kopfzeile ist fixiert und hat einen Filter, darunter steht eine
+  Summenzeile.
+- **Als PDF speichern…** speichert die Liste als PDF (A4 quer, bei Bedarf mehrseitig, mit Seitenzahlen und Summe).
+- **Drucken…** zeigt diese PDF und öffnet den Windows-Druckdialog.
+
+Was in der Liste steht, bestimmen **Status**, **Firma** und **Suche** – genau wie in der Rechnungsliste, aber ohne
+Begrenzung der Anzahl. Die Reihenfolge entspricht der Sortierung der Liste (Klick auf einen Spaltenkopf). Spalten:
+Nummer, Art, Datum, Firma, Kundennummer, Empfänger, **Netto**, **USt**, **Brutto**, Status, Korrektur und Versanddatum.
+**Korrekturen und Stornos stehen mit negativem Betrag** in der Liste, damit die Summe stimmt. Nach dem Speichern
+fragt Ferdinand, ob die Datei gleich geöffnet werden soll.
+
+Netto und USt werden aus den Positionen berechnet. Bei Rechnungen mit Rundungsdifferenz (siehe „Wie gerechnet wird“)
+weicht Netto + USt um wenige Cent vom Brutto ab (Brutto ist der Zahlbetrag).
 
 ## Nach dem Finalisieren
 

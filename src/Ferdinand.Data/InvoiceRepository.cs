@@ -13,7 +13,8 @@ namespace Ferdinand.Data;
 public sealed record InvoiceSummary(
     long Id, InvoiceStatus Status, InvoiceKind Kind, long SenderId, string? Number,
     string RecipientName, DateOnly InvoiceDate, decimal GrossTotal, DateTimeOffset? SentAt,
-    bool IsCancellation = false, string? CorrectedInvoiceNumber = null, CorrectionState CorrectionState = CorrectionState.None);
+    bool IsCancellation = false, string? CorrectedInvoiceNumber = null, CorrectionState CorrectionState = CorrectionState.None,
+    string? CustomerNumber = null);
 
 /// <summary>Zuletzt verwendete Position (Vorschlagsliste, kein Artikelstamm).</summary>
 public sealed record LineSuggestion(string Name, string? Description, string UnitKey, decimal GrossUnitPrice,
@@ -231,6 +232,7 @@ public sealed class InvoiceRepository(Database db)
     public static string Fingerprint(Invoice invoice) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(DbText.ToJson(invoice)!)));
 
+    /// <summary>Rechnungsliste, neueste zuerst; <paramref name="limit"/> &lt; 0 = alle (Export).</summary>
     public IReadOnlyList<InvoiceSummary> List(InvoiceStatus? status = null, long? senderId = null, string? search = null, int limit = 500)
     {
         using var c = db.Open();
@@ -248,9 +250,14 @@ public sealed class InvoiceRepository(Database db)
                 ORDER BY invoice_date DESC, id DESC
                 LIMIT @limit;
                 """, new { status = status?.ToString(), senderId, pattern, limit })
-            .Select(r => new InvoiceSummary(r.Id, Enum.Parse<InvoiceStatus>(r.Status), Enum.Parse<InvoiceKind>(r.Kind), r.SenderId,
-                r.Number, DbText.FromJson<Recipient>(r.Recipient)!.Address.Name, DbText.Date(r.InvoiceDate)!.Value,
-                DbText.Dec(r.GrossTotal), DbText.Time(r.SentAt), r.IsCancellation != 0, r.CorrectedInvoiceNumber, StateOf(r)))
+            .Select(r =>
+            {
+                var recipient = DbText.FromJson<Recipient>(r.Recipient)!;
+                return new InvoiceSummary(r.Id, Enum.Parse<InvoiceStatus>(r.Status), Enum.Parse<InvoiceKind>(r.Kind), r.SenderId,
+                    r.Number, recipient.Address.Name, DbText.Date(r.InvoiceDate)!.Value,
+                    DbText.Dec(r.GrossTotal), DbText.Time(r.SentAt), r.IsCancellation != 0, r.CorrectedInvoiceNumber, StateOf(r),
+                    recipient.CustomerNumber);
+            })
             .ToList();
     }
 

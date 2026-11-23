@@ -215,6 +215,7 @@ Entwurf ──(Finalisieren)──▶ Finalisiert ──(als versendet markieren
 | **7 – Feinschliff** | Kundennummer statt Namensabgleich, Admin-PIN für Firmenstammdaten/Layout (Abschnitt 20) | keine Kunden-Dubletten, geschützte Stammdaten |
 | **8 – Name und Installer** | Untertitel, Umbenennung ERechnung → Ferdinand überall, Update-Hinweis im Installer (Abschnitt 21) | einheitlicher Name |
 | **9 – Erfassung und Druck** | Positionen ein-/ausblenden, Drucken aus Vorschau und Liste, Versanddatum (Abschnitt 22) | bequemere Erfassung, Postversand |
+| **10 – Rechnungsliste** | Export als Excel, PDF und Druck über das Menü (Abschnitt 23) | Übergabe an die Buchhaltung |
 
 **Qualitätssicherung:** Jede Testrechnung (alle Steuerfälle) wird automatisiert gegen den KoSIT-Validator
 (XRechnung-/EN-16931-Regeln) bzw. Mustang und gegen veraPDF geprüft. Diese Werkzeuge werden nur in
@@ -919,3 +920,31 @@ Entscheidungen (2026-11-23, Rückfragen 1–6 wie empfohlen, dazu Versanddatum):
   Versanddatum-Dialog. Der Windows-Dialog zeigt „Diese App unterstützt keine Seitenansicht“ – die Rechnung ist im
   Fenster daneben sichtbar. Ein Ausdruck auf Papier wurde nicht geprüft.
 - Gesamt **518 Tests**, alle grün.
+
+---
+
+## 23. Phase 10 – Rechnungsliste exportieren und drucken (2026-11-23)
+
+Entscheidungen (2026-11-23, Rückfragen 1–6 wie empfohlen):
+
+1. Inhalt = aktueller Filter (Status, Firma, Suche) **ohne** die Anzeigegrenze von 500, Reihenfolge = Sortierung der
+   Listenansicht (`SortDescriptions` der Standardansicht werden auf alle Zeilen angewandt).
+2. **Excel `.xlsx`** mit echten Datums- und Zahlenwerten, fixierter Kopfzeile, Autofilter, Summenzeile mit Formeln.
+   Abweichend von der Empfehlung „ClosedXML“ umgesetzt mit dem **Open XML SDK** (`DocumentFormat.OpenXml`, MIT):
+   ClosedXML zieht SixLabors.Fonts nach, dessen Lizenz für gewerbliche Nutzung nicht eindeutig ist.
+3. Spalten: Nummer, Art, Datum, Firma, Kundennr., Empfänger, Netto, USt, Brutto, Status, Korrektur, Versendet am.
+   Netto/USt aus den gespeicherten Positionen (`InvoiceCalculator`), Brutto = gespeicherter Zahlbetrag.
+   **Korrekturen/Stornos mit negativen Beträgen** (wie die offene Summe der Statusleiste).
+4. PDF (PDFsharp, A4 quer, mehrseitig, Kopf je Seite, „Seite x von y“, Summe); „Drucken…“ nutzt das Druckfenster
+   aus Phase 9 mit einer temporären PDF (danach gelöscht).
+5. Menü **Datei → Rechnungsliste ▸** Als Excel exportieren… / Als PDF speichern… / Drucken…, keine Schaltflächen.
+6. Nach dem Speichern „Datei jetzt öffnen?“.
+
+### 23.1 Stand Phase 10 (2026-11-23)
+
+- `Ferdinand.Output.Lists`: `InvoiceListEntry`/`InvoiceListInfo`, `InvoiceListExcel`, `InvoiceListPdf`.
+  `InvoiceSummary` trägt die Kundennummer; `InvoiceRepository.List(limit: -1)` liefert alle.
+- Excel-Datei gegen das Open-XML-Schema geprüft (`OpenXmlValidator`, Test); PDF-Liste live im Druckfenster geprüft
+  (Spaltenbreiten so gewählt, dass die Demodaten ungekürzt passen; zu lange Texte werden mit „…“ gekürzt).
+- „Über Ferdinand“ nennt das Open XML SDK.
+- Gesamt **529 Tests**, alle grün.

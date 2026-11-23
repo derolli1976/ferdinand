@@ -36,6 +36,11 @@
                 <MenuItem Header="_Neue Rechnung" InputGestureText="Strg+N" Command="{Binding NewCommand}" />
                 <MenuItem Header="_Ablage öffnen" Command="{Binding OpenArchiveCommand}" />
                 <MenuItem Header="_Speicherorte…" Command="{Binding EditSettingsCommand}" />
+                <MenuItem Header="_Rechnungsliste">
+                    <MenuItem Header="Als _Excel exportieren…" Command="{Binding ExportListExcelCommand}" />
+                    <MenuItem Header="Als _PDF speichern…" Command="{Binding ExportListPdfCommand}" />
+                    <MenuItem Header="_Drucken…" Command="{Binding PrintListCommand}" />
+                </MenuItem>
                 <Separator />
                 <MenuItem Header="_Beenden" Click="ExitClick" />
             </MenuItem>

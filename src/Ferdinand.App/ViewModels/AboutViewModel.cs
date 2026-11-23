@@ -27,6 +27,7 @@ public sealed class AboutViewModel(AppSettings settings)
     [
         new("ZUGFeRD-csharp", "ZUGFeRD-XML und PDF/A-3-Einbettung", "Apache-2.0"),
         new("PDFsharp (PDFsharp-extended)", "PDF-Erzeugung", "MIT"),
+        new("Open XML SDK", "Excel-Export der Rechnungsliste", "MIT"),
         new("Microsoft.Data.Sqlite", "Datenbank", "MIT"),
         new("Dapper", "Datenbankzugriff", "Apache-2.0"),
         new("CommunityToolkit.Mvvm", "MVVM-Grundlagen der Oberfläche", "MIT"),

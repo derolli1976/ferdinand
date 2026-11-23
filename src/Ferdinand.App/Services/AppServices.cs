@@ -63,6 +63,8 @@ public interface IUiService
     DateOnly? AskDate(string title, string message, DateOnly initial, DateOnly min, DateOnly max);
     /// <summary>Zeigt eine abgelegte PDF und öffnet den Windows-Druckdialog.</summary>
     void ShowPrint(string pdfPath, string title);
+    /// <summary>Speichern-Dialog; <c>null</c> bei Abbruch.</summary>
+    string? PickSaveFile(string title, string filter, string defaultFileName);
 }
 
 /// <summary>Deutsche Zahlen- und Datumsformate für Eingabe und Anzeige.</summary>

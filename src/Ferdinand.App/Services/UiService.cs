@@ -73,6 +73,12 @@ public sealed class UiService : IUiService
     public void ShowPrint(string pdfPath, string title) =>
         new PrintWindow(pdfPath, title) { Owner = Owner }.ShowDialog();
 
+    public string? PickSaveFile(string title, string filter, string defaultFileName)
+    {
+        var dialog = new SaveFileDialog { Title = title, Filter = filter, FileName = defaultFileName, AddExtension = true, OverwritePrompt = true };
+        return dialog.ShowDialog(Owner) == true ? dialog.FileName : null;
+    }
+
     public void OpenFolder(string path) => Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
 
     private static MessageBoxResult Show(string message, MessageBoxButton buttons, MessageBoxImage image) =>

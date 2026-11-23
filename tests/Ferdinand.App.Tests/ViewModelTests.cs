@@ -58,7 +58,19 @@ internal sealed class FakeUi : IUiService
         return DateAnswer(initial, min, max);
     }
     public List<string> PrintedFiles { get; } = [];
-    public void ShowPrint(string pdfPath, string title) => PrintedFiles.Add(pdfPath);
+    public void ShowPrint(string pdfPath, string title)
+    {
+        PrintedFiles.Add(pdfPath);
+        PrintedContents.Add(File.ReadAllBytes(pdfPath)); // Datei ist nach dem Druckfenster evtl. gelöscht
+    }
+    public List<byte[]> PrintedContents { get; } = [];
+    /// <summary>Ziel des Speichern-Dialogs (<c>null</c> = Abbrechen).</summary>
+    public string? SaveFile { get; set; }
+    public string? PickSaveFile(string title, string filter, string defaultFileName)
+    {
+        Messages.Add($"SAVE: {title}: {defaultFileName}");
+        return SaveFile;
+    }
 }
 
 public sealed class ViewModelTests : IDisposable
