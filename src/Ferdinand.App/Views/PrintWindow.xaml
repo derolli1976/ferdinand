@@ -1,0 +1,22 @@
+<Window x:Class="Ferdinand.App.Views.PrintWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Style="{StaticResource FerdinandWindow}"
+        Title="Drucken" Width="900" Height="1000" MinWidth="600" MinHeight="500"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel Margin="16">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+            <TextBlock x:Name="State" DockPanel.Dock="Left" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+            <Button DockPanel.Dock="Right" Content="Schließen" IsCancel="True" Margin="0,2,0,2" />
+            <Button x:Name="PrintButton" DockPanel.Dock="Right" Content="Drucken…" Style="{StaticResource Primary}" Click="PrintClick" IsEnabled="False" />
+        </DockPanel>
+        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+            <Grid>
+                <wv2:WebView2 x:Name="Preview" />
+                <TextBlock x:Name="Fallback" Visibility="Collapsed" TextWrapping="Wrap" Margin="16" Foreground="{StaticResource Muted}"
+                           Text="Die Anzeige ist auf diesem Rechner nicht verfügbar (WebView2 fehlt). Bitte „PDF öffnen“ verwenden und im PDF-Programm drucken." />
+            </Grid>
+        </Border>
+    </DockPanel>
+</Window>

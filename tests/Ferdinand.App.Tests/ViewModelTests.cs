@@ -50,6 +50,15 @@ internal sealed class FakeUi : IUiService
         Messages.Add($"PIN: {title}: {message}");
         return PinAnswers.Count > 0 ? PinAnswers.Dequeue() : null;
     }
+    /// <summary>Antwort auf die Datumsabfrage (<c>null</c> = Abbrechen); Standard: das vorgeschlagene Datum.</summary>
+    public Func<DateOnly, DateOnly, DateOnly, DateOnly?> DateAnswer { get; set; } = (initial, _, _) => initial;
+    public DateOnly? AskDate(string title, string message, DateOnly initial, DateOnly min, DateOnly max)
+    {
+        Messages.Add($"DATE: {title}: {message} [{min:yyyy-MM-dd}..{max:yyyy-MM-dd}]");
+        return DateAnswer(initial, min, max);
+    }
+    public List<string> PrintedFiles { get; } = [];
+    public void ShowPrint(string pdfPath, string title) => PrintedFiles.Add(pdfPath);
 }
 
 public sealed class ViewModelTests : IDisposable

@@ -8,6 +8,7 @@
         <KeyBinding Key="N" Modifiers="Control" Command="{Binding NewCommand}" />
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
         <KeyBinding Key="F1" Command="{Binding OpenManualCommand}" />
+        <KeyBinding Key="P" Modifiers="Control" Command="{Binding PrintCommand}" />
     </Window.InputBindings>
     <Window.Resources>
         <!-- Symbole (Segoe MDL2 Assets, ab Windows 10 / Server 2019 vorhanden) -->
@@ -48,6 +49,7 @@
                 <Separator />
                 <MenuItem Header="Als _versendet markieren" Command="{Binding MarkSentCommand}" />
                 <MenuItem Header="_PDF öffnen" Command="{Binding OpenPdfCommand}" />
+                <MenuItem Header="_Drucken…" InputGestureText="Strg+P" Command="{Binding PrintCommand}" />
                 <MenuItem Header="_Unverändert prüfen" Command="{Binding VerifyCommand}" />
                 <Separator />
                 <MenuItem Header="Entwurf _löschen" InputGestureText="Entf" Command="{Binding DeleteDraftCommand}" />
@@ -97,6 +99,13 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource Glyph}" Text="&#xE8A5;" />
                         <TextBlock Text="PDF öffnen" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding PrintCommand}" AutomationProperties.Name="Drucken"
+                        ToolTip="Abgelegte Rechnung drucken (Strg+P)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE749;" />
+                        <TextBlock Text="Drucken" />
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ToolButton}" Command="{Binding MarkSentCommand}" AutomationProperties.Name="Als versendet markieren"
@@ -201,6 +210,7 @@
                         <MenuItem Header="Ö_ffnen" InputGestureText="Eingabe" Command="{Binding OpenCommand}" FontWeight="SemiBold" />
                         <MenuItem Header="_Duplizieren" Command="{Binding DuplicateCommand}" />
                         <MenuItem Header="_PDF öffnen" Command="{Binding OpenPdfCommand}" />
+                        <MenuItem Header="_Drucken…" Command="{Binding PrintCommand}" />
                         <MenuItem Header="Als _versendet markieren" Command="{Binding MarkSentCommand}" />
                         <Separator />
                         <MenuItem Header="_Stornieren" Command="{Binding CancelCommand}" />

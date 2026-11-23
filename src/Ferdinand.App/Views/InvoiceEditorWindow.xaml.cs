@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Threading;
 using Ferdinand.App.Services;
 using Ferdinand.App.ViewModels;
-using Microsoft.Web.WebView2.Core;
 
 namespace Ferdinand.App.Views;
 
@@ -45,46 +44,14 @@ public partial class InvoiceEditorWindow : Window
 
     private async Task InitWebViewAsync()
     {
-        try
-        {
-            // Benutzerdatenordner im lokalen Profil (auf Terminal Servern ist der Programmordner nicht beschreibbar)
-            var userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ferdinand", "WebView2");
-            var env = await CoreWebView2Environment.CreateAsync(null, userData);
-            await Preview.EnsureCoreWebView2Async(env);
-            if (_closed) return;
-            Harden(Preview.CoreWebView2);
-            _webViewReady = true;
-        }
-        catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        var ready = await PdfWebView.InitAsync(Preview);
+        if (_closed) return;
+        _webViewReady = ready;
+        if (!ready)
         {
             Preview.Visibility = Visibility.Collapsed;
             PreviewFallback.Visibility = Visibility.Visible;
         }
-    }
-
-    /// <summary>
-    /// Die Vorschau zeigt nur eigene PDF-Dateien: keine Entwicklertools, Kontextmenüs, Statusleiste, Downloads,
-    /// neuen Fenster und keine Navigation außer zu den Vorschaudateien.
-    /// </summary>
-    private static void Harden(CoreWebView2 web)
-    {
-        var settings = web.Settings;
-        settings.AreDevToolsEnabled = false;
-        settings.AreDefaultContextMenusEnabled = false;
-        settings.IsStatusBarEnabled = false;
-        settings.AreHostObjectsAllowed = false;
-        settings.IsWebMessageEnabled = false;
-        settings.IsGeneralAutofillEnabled = false;
-        settings.IsPasswordAutosaveEnabled = false;
-        // Der eingebaute PDF-Betrachter zeigt die Vorschau auch ohne Skripte (geprüft mit WebView2-Runtime 2026-11)
-        settings.IsScriptEnabled = false;
-        web.NavigationStarting += (_, e) =>
-        {
-            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || !(PreviewFiles.IsPreviewUri(uri) || e.Uri == "about:blank"))
-                e.Cancel = true;
-        };
-        web.NewWindowRequested += (_, e) => e.Handled = true;
-        web.DownloadStarting += (_, e) => { e.Cancel = true; e.Handled = true; };
     }
 
     private async Task RefreshPreviewAsync()
@@ -113,9 +80,10 @@ public partial class InvoiceEditorWindow : Window
                 _vm.ApplyLayoutProblems(result.LayoutProblems);
                 if (result.Path is { } path)
                 {
-                    Preview.CoreWebView2.Navigate(new Uri(path).AbsoluteUri + "#toolbar=0&view=FitH");
-                    DeletePreviewFile(_currentPreview);
+                    var previous = _currentPreview;
                     _currentPreview = path;
+                    await PdfWebView.ShowAsync(Preview, path);
+                    DeletePreviewFile(previous);
                 }
             }
             PreviewState.Text = "";
@@ -139,6 +107,27 @@ public partial class InvoiceEditorWindow : Window
     }
 
     private void CloseClick(object sender, RoutedEventArgs e) => Close();
+
+    /// <summary>Druckt die angezeigte Vorschau (Entwurf mit Aufdruck) über den Windows-Druckdialog.</summary>
+    private async void PrintClick(object sender, RoutedEventArgs e)
+    {
+        if (!_webViewReady)
+        {
+            MessageBox.Show(this, "Die Vorschau ist nicht verfügbar. Bitte „Vorschau extern öffnen“ wählen und dort drucken.",
+                AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        // Erst den aktuellen Stand anzeigen: ausstehende Aktualisierung sofort ausführen, laufende abwarten
+        if (_debounce.IsEnabled) { _debounce.Stop(); _vm.CheckNumber(); await RefreshPreviewAsync(); }
+        while (_rendering && !_closed) await Task.Delay(100);
+        if (_closed || _currentPreview is null) return;
+        try { PdfWebView.Print(Preview); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            MessageBox.Show(this, "Der Druckdialog konnte nicht geöffnet werden: " + ex.Message, AppInfo.Name,
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     protected override void OnClosing(CancelEventArgs e)
     {

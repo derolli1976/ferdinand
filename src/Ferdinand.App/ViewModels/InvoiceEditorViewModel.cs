@@ -25,6 +25,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private static readonly HashSet<string> DerivedProperties =
     [
         nameof(IsDirty), nameof(Title), nameof(HasIssues), nameof(HasWarnings), nameof(IsCorrectionText), nameof(StatusText),
+        nameof(CanAddLine),
     ];
 
     private readonly AppServices _services;
@@ -47,7 +48,11 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         RecentLines = services.Invoices.RecentLines();
         Lines = [new LineViewModel(1), new LineViewModel(2), new LineViewModel(3)];
         foreach (var line in Lines)
-            line.PropertyChanged += (_, e) => { if (e.PropertyName is not (nameof(LineViewModel.LineTotal) or nameof(LineViewModel.Suggestion))) Changed(); };
+            line.PropertyChanged += (_, e) =>
+            {
+                // Ein- und Ausblenden allein ist keine Änderung der Rechnung
+                if (e.PropertyName is not (nameof(LineViewModel.LineTotal) or nameof(LineViewModel.Suggestion) or nameof(LineViewModel.IsShown))) Changed();
+            };
 
         _loading = true;
         if (existing is null)
@@ -631,6 +636,37 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     [RelayCommand]
     private void ClearLine(LineViewModel? line) => line?.Clear();
 
+    /// <summary>Weitere Position einblenden (höchstens drei; nicht beim Storno).</summary>
+    public bool CanAddLine => CanEditLines && Lines.Any(l => !l.IsShown);
+
+    [RelayCommand]
+    private void AddLine()
+    {
+        if (!CanAddLine) return;
+        Lines.First(l => !l.IsShown).IsShown = true;
+        OnPropertyChanged(nameof(CanAddLine));
+    }
+
+    /// <summary>Entfernt eine Position (ab Platz 2): folgende Positionen rücken nach, der letzte Platz wird ausgeblendet.</summary>
+    [RelayCommand]
+    private void RemoveLine(LineViewModel? line)
+    {
+        if (line is null || line.IsFirst || !line.IsShown || !CanEditLines) return;
+        var shown = Lines.Where(l => l.IsShown).ToList();
+        for (int i = shown.IndexOf(line); i < shown.Count - 1; i++) shown[i].CopyFrom(shown[i + 1]);
+        var last = shown[^1];
+        last.Clear();
+        last.IsShown = false;
+        OnPropertyChanged(nameof(CanAddLine));
+    }
+
+    /// <summary>Plätze passend zu den vorhandenen Positionen einblenden (mindestens einer).</summary>
+    private void ShowLines(int count)
+    {
+        foreach (var l in Lines) l.IsShown = l.Position <= Math.Max(1, count);
+        OnPropertyChanged(nameof(CanAddLine));
+    }
+
     /// <summary>Momentaufnahme für die Vorschau (kann im Hintergrund gerendert werden).</summary>
     public Invoice? PreviewSnapshot() => SelectedSender is null ? null : BuildInvoice([]);
 
@@ -745,5 +781,6 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             if (i < inv.Lines.Count) Lines[i].Load(inv.Lines[i]);
             else Lines[i].Clear();
         }
+        ShowLines(inv.Lines.Count);
     }
 }

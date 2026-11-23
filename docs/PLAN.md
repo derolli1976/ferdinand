@@ -214,6 +214,7 @@ Entwurf ──(Finalisieren)──▶ Finalisiert ──(als versendet markieren
 | **6 – Auslieferung** | Self-contained Build, Test auf Terminal Server, Kurzanleitung | einsatzbereit |
 | **7 – Feinschliff** | Kundennummer statt Namensabgleich, Admin-PIN für Firmenstammdaten/Layout (Abschnitt 20) | keine Kunden-Dubletten, geschützte Stammdaten |
 | **8 – Name und Installer** | Untertitel, Umbenennung ERechnung → Ferdinand überall, Update-Hinweis im Installer (Abschnitt 21) | einheitlicher Name |
+| **9 – Erfassung und Druck** | Positionen ein-/ausblenden, Drucken aus Vorschau und Liste, Versanddatum (Abschnitt 22) | bequemere Erfassung, Postversand |
 
 **Qualitätssicherung:** Jede Testrechnung (alle Steuerfälle) wird automatisiert gegen den KoSIT-Validator
 (XRechnung-/EN-16931-Regeln) bzw. Mustang und gegen veraPDF geprüft. Diese Werkzeuge werden nur in
@@ -888,3 +889,33 @@ Entscheidungen (2026-11-23, Rückfragen 1–5 wie empfohlen, Nr. 4 zusätzlich m
 **Hinweise / offen**
 
 - Repository-Ordner und Remote heißen weiter `e-rechnung` – nicht Teil dieser Phase.
+
+---
+
+## 22. Phase 9 – Erfassung und Druck (2026-11-23)
+
+Entscheidungen (2026-11-23, Rückfragen 1–6 wie empfohlen, dazu Versanddatum):
+
+1. **Positionen**: Neue Rechnung zeigt nur Position 1; „+ Weitere Position“ blendet die nächste ein (bis drei).
+   Geöffnete Entwürfe zeigen so viele Positionen, wie sie haben. Ein-/Ausblenden allein ist keine Änderung.
+2. Position 1 „Leeren“, Position 2/3 „Entfernen“ – folgende Positionen rücken nach (alle Eingaben unverändert, auch
+   ungültige), der letzte Platz wird geleert und ausgeblendet.
+3. Storno: kein Hinzufügen/Entfernen (Positionen gesperrt).
+4. **Drucken aus der Rechnungsmaske**: „Drucken…“ neben „Vorschau extern öffnen“ – Windows-Druckdialog
+   (`CoreWebView2.ShowPrintUI(System)`) für die angezeigte Vorschau, mit Aufdruck „ENTWURF“. Eine ausstehende
+   Aktualisierung der Vorschau wird vorher ausgeführt.
+5. **Drucken finalisierter Rechnungen**: „Drucken“ (Werkzeugleiste, Menü Rechnung, Kontextmenü, Strg+P) öffnet
+   `PrintWindow` mit einer Kopie der abgelegten PDF (Vorschauordner) und sofort den Druckdialog. Gedruckt wird nur
+   bei unverändertem SHA-256 der Ablagedatei.
+6. Kein „Als versendet markieren?“ nach dem Druck.
+7. **Versanddatum**: „Als versendet markieren“ fragt das Datum ab (Vorschlag heute, zulässig Tag der
+   Finalisierung bis heute). Heute → aktueller Zeitpunkt, früherer Tag → 12 Uhr, nie vor der Finalisierung.
+   Nachträgliches Ändern eines gesetzten Versanddatums bleibt ausgeschlossen (Sperr-Trigger, GoBD).
+
+### 22.1 Stand Phase 9 (2026-11-23)
+
+- WebView2-Einrichtung (Profil, Härtung) in `PdfWebView` zusammengefasst (Rechnungsmaske und Druckfenster).
+- Live geprüft (Demodaten): Druckdialog aus Maske und Druckfenster öffnet sich, Abbrechen ohne Folgen;
+  Versanddatum-Dialog. Der Windows-Dialog zeigt „Diese App unterstützt keine Seitenansicht“ – die Rechnung ist im
+  Fenster daneben sichtbar. Ein Ausdruck auf Papier wurde nicht geprüft.
+- Gesamt **518 Tests**, alle grün.

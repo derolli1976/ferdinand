@@ -169,7 +169,7 @@
                 <ItemsControl ItemsSource="{Binding Lines}" IsEnabled="{Binding CanEditLines}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <GroupBox Header="{Binding Header}">
+                            <GroupBox Header="{Binding Header}" Visibility="{Binding IsShown, Converter={StaticResource BoolToVis}}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
@@ -212,7 +212,12 @@
                                              Visibility="{Binding IsTaxable, Converter={StaticResource InverseBoolToVis}}" ToolTip="Grund der Steuerbefreiung – wird auf die Rechnung gedruckt" />
                                     <DockPanel Grid.Row="5" Grid.ColumnSpan="4">
                                         <Button DockPanel.Dock="Left" Content="Leeren" MinWidth="0"
-                                                Command="{Binding DataContext.ClearLineCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                                Command="{Binding DataContext.ClearLineCommand, ElementName=Root}" CommandParameter="{Binding}"
+                                                Visibility="{Binding IsFirst, Converter={StaticResource BoolToVis}}" />
+                                        <Button DockPanel.Dock="Left" Content="Entfernen" MinWidth="0"
+                                                Command="{Binding DataContext.RemoveLineCommand, ElementName=Root}" CommandParameter="{Binding}"
+                                                Visibility="{Binding IsFirst, Converter={StaticResource InverseBoolToVis}}"
+                                                ToolTip="Position entfernen – folgende Positionen rücken nach" />
                                         <TextBlock Text="{Binding LineTotal}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     </DockPanel>
                                 </Grid>
@@ -220,6 +225,9 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <Button Content="+ Weitere Position" HorizontalAlignment="Left" Margin="0,0,0,12" Command="{Binding AddLineCommand}"
+                        Visibility="{Binding CanAddLine, Converter={StaticResource BoolToVis}}"
+                        ToolTip="Eine weitere Position erfassen (höchstens drei)" />
 
                 <GroupBox Header="Zahlungsbedingungen und Freitext">
                     <Grid>
@@ -320,6 +328,8 @@
             </Grid>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right" Content="Vorschau extern öffnen" Command="{Binding OpenPreviewExternalCommand}" />
+                <Button DockPanel.Dock="Right" Content="Drucken…" Click="PrintClick"
+                        ToolTip="Angezeigte Vorschau über den Windows-Druckdialog drucken (Entwurf mit Aufdruck „ENTWURF“)" />
                 <TextBlock Text="Vorschau (Entwurf)" FontWeight="SemiBold" VerticalAlignment="Center" />
                 <TextBlock x:Name="PreviewState" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
             </DockPanel>

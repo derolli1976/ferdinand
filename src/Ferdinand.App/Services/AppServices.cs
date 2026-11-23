@@ -59,6 +59,10 @@ public interface IUiService
     /// stimmen beide nicht überein, meldet der Dialog das selbst. <c>null</c> bei Abbruch.
     /// </summary>
     string? AskPin(string title, string message, bool confirm = false);
+    /// <summary>Fragt ein Datum zwischen <paramref name="min"/> und <paramref name="max"/> ab; <c>null</c> bei Abbruch.</summary>
+    DateOnly? AskDate(string title, string message, DateOnly initial, DateOnly min, DateOnly max);
+    /// <summary>Zeigt eine abgelegte PDF und öffnet den Windows-Druckdialog.</summary>
+    void ShowPrint(string pdfPath, string title);
 }
 
 /// <summary>Deutsche Zahlen- und Datumsformate für Eingabe und Anzeige.</summary>

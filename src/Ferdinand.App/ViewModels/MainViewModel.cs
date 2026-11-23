@@ -96,7 +96,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(DuplicateCommand), nameof(CorrectionCommand), nameof(CancelCommand),
-        nameof(MarkSentCommand), nameof(DeleteDraftCommand), nameof(OpenPdfCommand), nameof(VerifyCommand))]
+        nameof(MarkSentCommand), nameof(DeleteDraftCommand), nameof(OpenPdfCommand), nameof(VerifyCommand), nameof(PrintCommand))]
     public partial InvoiceRow? Selected { get; set; }
 
     partial void OnStatusFilterChanged(Option<InvoiceStatus?>? value) => LoadInvoices();
@@ -232,13 +232,51 @@ public sealed partial class MainViewModel : ObservableObject
         Refresh();
     }
 
+    /// <summary>
+    /// Als versendet markieren – mit Versanddatum (Vorschlag heute; zulässig vom Tag der Finalisierung bis heute),
+    /// falls der Versand schon früher war und nur das Markieren vergessen wurde.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(IsFinalizedSelected))]
     private void MarkSent()
     {
         if (Selected is null) return;
-        if (!_ui.Confirm($"Rechnung {Selected.Number} als versendet markieren?")) return;
-        _services.Invoices.MarkSent(Selected.Summary.Id, DateTimeOffset.Now);
+        var invoice = _services.Invoices.Get(Selected.Summary.Id);
+        if (invoice?.FinalizedAt is not { } finalizedAt) return;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var first = DateOnly.FromDateTime(finalizedAt.LocalDateTime);
+        var date = _ui.AskDate("Als versendet markieren",
+            $"Rechnung {Selected.Number} als versendet markieren. Wann wurde sie verschickt?", today, first, today);
+        if (date is null) return;
+        if (date < first || date > today)
+        {
+            _ui.Error($"Das Versanddatum muss zwischen {De.Date(first)} (Finalisierung) und {De.Date(today)} liegen.");
+            return;
+        }
+        _services.Invoices.MarkSent(Selected.Summary.Id, SentAt(date.Value, today, finalizedAt));
         Refresh();
+    }
+
+    /// <summary>Heute: jetzt; früherer Tag: 12 Uhr, aber nie vor der Finalisierung.</summary>
+    internal static DateTimeOffset SentAt(DateOnly date, DateOnly today, DateTimeOffset finalizedAt)
+    {
+        if (date == today) return DateTimeOffset.Now;
+        var noon = new DateTimeOffset(date.ToDateTime(new TimeOnly(12, 0)), TimeZoneInfo.Local.GetUtcOffset(date.ToDateTime(new TimeOnly(12, 0))));
+        return noon < finalizedAt ? finalizedAt : noon;
+    }
+
+    /// <summary>Druckt die abgelegte PDF – nur, wenn sie unverändert ist (SHA-256).</summary>
+    [RelayCommand(CanExecute = nameof(SelectedIsFinal))]
+    private void Print()
+    {
+        if (Selected is null) return;
+        var invoice = _services.Invoices.Get(Selected.Summary.Id)!;
+        var path = _services.Workflow.ResolveArchivePath(invoice);
+        if (path is null || !File.Exists(path) || !_services.Workflow.VerifyArchive(invoice.Id))
+        {
+            _ui.Error($"Rechnung {Selected.Number}: Die abgelegte Datei fehlt oder wurde verändert – sie wird nicht gedruckt.");
+            return;
+        }
+        _ui.ShowPrint(path, $"Drucken – {CorrectionTexts.Title(invoice.Kind, invoice.IsCancellation)} {invoice.Number}");
     }
 
     private bool IsFinalizedSelected => Selected?.IsFinalized == true;

@@ -64,6 +64,15 @@ public sealed class UiService : IUiService
         return dialog.ShowDialog() == true ? dialog.Result : null;
     }
 
+    public DateOnly? AskDate(string title, string message, DateOnly initial, DateOnly min, DateOnly max)
+    {
+        var dialog = new DateWindow(title, message, initial, min, max) { Owner = Owner };
+        return dialog.ShowDialog() == true ? dialog.Result : null;
+    }
+
+    public void ShowPrint(string pdfPath, string title) =>
+        new PrintWindow(pdfPath, title) { Owner = Owner }.ShowDialog();
+
     public void OpenFolder(string path) => Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
 
     private static MessageBoxResult Show(string message, MessageBoxButton buttons, MessageBoxImage image) =>

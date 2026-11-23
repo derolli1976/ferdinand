@@ -71,7 +71,7 @@ Mit **F5** laden Sie die Liste neu.
 
 ### Werkzeugleiste und Menü
 
-Die Werkzeugleiste enthält **Neue Rechnung**, **Öffnen**, **Duplizieren**, **PDF öffnen**, **Als versendet
+Die Werkzeugleiste enthält **Neue Rechnung**, **Öffnen**, **Duplizieren**, **PDF öffnen**, **Drucken**, **Als versendet
 markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen außerdem im Menü:
 
 | Menü | Eintrag | Wirkung |
@@ -85,8 +85,9 @@ markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen au�
 | | Stornieren | Storniert eine finalisierte Rechnung vollständig (siehe Kapitel „Storno und Rechnungskorrektur“). |
 | | Rechnungskorrektur | Erstattet einen Teil einer finalisierten Rechnung. |
 | | Korrektur Altrechnung… | Korrektur zu einer Rechnung, die nicht mit diesem Programm geschrieben wurde. |
-| | Als versendet markieren | Vermerkt, dass die Rechnung verschickt wurde (mit Datum). |
+| | Als versendet markieren | Vermerkt, dass die Rechnung verschickt wurde – mit Versanddatum (vorgeschlagen: heute). |
 | | PDF öffnen | Zeigt die abgelegte PDF einer finalisierten Rechnung. |
+| | Drucken… (Strg+P) | Druckt die abgelegte PDF einer finalisierten Rechnung über den Windows-Druckdialog. |
 | | Unverändert prüfen | Prüft, ob die abgelegte PDF noch genau der finalisierten Fassung entspricht. |
 | | Entwurf löschen (Entf) | Löscht einen Entwurf. Finalisierte Rechnungen lassen sich nicht löschen. |
 | | Aktualisieren (F5) | Lädt die Liste neu. |
@@ -171,13 +172,15 @@ die Summen, die offenen Hinweise und eine Vorschau der fertigen Rechnung.
    - **Leistungsdatum** (Tag der Lieferung/Leistung) oder **Leistungszeitraum** (von – bis). Eins von beiden ist Pflicht.
    - **Bestellnr.** und **Referenz** des Kunden, falls vorhanden. Sie erscheinen im Infoblock der Rechnung.
 4. **Positionen** (höchstens drei)
+   - Zunächst ist nur **Position 1** zu sehen. **+ Weitere Position** blendet die nächste ein (bis drei).
    - **Bezeichnung** und optional eine mehrzeilige **Beschreibung**.
    - Rechts neben der Bezeichnung bietet eine Auswahlliste **frühere Positionen** an. Ein Klick übernimmt
      Bezeichnung, Beschreibung, Einheit, Preis und Steuer.
    - **Menge**, **Einheit** und **Preis**. Der Preis ist immer der **Bruttopreis** (inkl. Umsatzsteuer).
    - Bei der Einheit **Tsd. Stk** gilt der Preis **je 1000 Stück**: 25 Tsd. Stk zu 12,50 € ergeben 312,50 €.
    - **Umsatzsteuer**: „Steuerpflichtig“ mit 19 % oder 7 %, oder ein steuerfreier Fall (siehe Kapitel „Steuerfälle“).
-   - **Leeren** löscht die Position.
+   - **Leeren** (Position 1) löscht die Eingaben, **Entfernen** (Position 2 und 3) nimmt die Position heraus – eine
+     folgende Position rückt nach.
 5. **Zahlungsbedingungen und Freitext**, z. B. „Zahlbar innerhalb von 14 Tagen ohne Abzug.“ Auch hier schlägt das
    Programm zuletzt verwendete Texte vor. Bleiben Zahlungsbedingung **und** Fälligkeitsdatum leer, druckt das
    Programm „Zahlbar sofort ohne Abzug.“ (das verlangt die E-Rechnungs-Norm).
@@ -229,8 +232,9 @@ Gibt es weder Fehler noch Hinweise, erscheint in Grün **„Bereit zum Finalisie
 ### Vorschau
 
 Die Vorschau zeigt die Rechnung so, wie sie gedruckt wird – auf dem Briefbogen der Absendefirma und mit dem
-Wasserzeichen „ENTWURF“. Sie aktualisiert sich kurz nach jeder Eingabe. **Vorschau extern öffnen** zeigt sie im
-PDF-Programm, z. B. zum Ausdrucken eines Entwurfs.
+Wasserzeichen „ENTWURF“. Sie aktualisiert sich kurz nach jeder Eingabe. **Drucken…** öffnet den Windows-Druckdialog
+für die angezeigte Vorschau (mit dem Aufdruck „ENTWURF“ – ein Entwurf ist noch keine gültige Rechnung).
+**Vorschau extern öffnen** zeigt sie im PDF-Programm.
 
 Passt der Inhalt nicht auf die Seite (z. B. bei sehr langen Beschreibungen) oder überdeckt eine lange Anschrift den
 Rechnungsinhalt, erscheint das sofort als **Fehler**. Kürzen Sie dann die Texte. Die Rechnung ist immer einseitig.
@@ -290,8 +294,14 @@ Absendefirma braucht dafür eine USt-IdNr. – das ist in der Einrichtung hinter
 
 - **Versenden**: Mit **PDF öffnen** die Rechnung anzeigen oder über **Datei → Ablage öffnen** die Datei im Explorer suchen und
   per E-Mail verschicken. Es wird **nur die PDF** verschickt – die XML-Daten stecken darin.
-- **Als versendet markieren**: Danach steht in der Liste „Versendet“ mit Datum. So sehen Sie jederzeit, welche
-  Rechnungen noch nicht verschickt sind (Filter „Finalisiert (nicht versendet)“).
+- **Drucken** (Strg+P): Für den Postversand die finalisierte Rechnung drucken. Ferdinand zeigt sie in einem eigenen
+  Fenster und öffnet den Windows-Druckdialog; **Drucken…** im Fenster druckt erneut. Gedruckt wird nur, wenn die
+  abgelegte Datei unverändert ist (wie bei „Unverändert prüfen“).
+- **Als versendet markieren**: Fragt nach dem **Versanddatum** – vorgeschlagen ist heute; wurde die Rechnung schon
+  früher verschickt und nur das Markieren vergessen, wählen Sie den richtigen Tag (frühestens der Tag der
+  Finalisierung). Danach steht in der Liste „Versendet“ mit diesem Datum. So sehen Sie jederzeit, welche
+  Rechnungen noch nicht verschickt sind (Filter „Finalisiert (nicht versendet)“). Das Versanddatum lässt sich danach
+  nicht mehr ändern.
 - **Duplizieren**: Für wiederkehrende Rechnungen die letzte Rechnung duplizieren, neue Nummer und Leistungsdatum
   eintragen, finalisieren.
 - **Rechnung → Unverändert prüfen**: Prüft per digitalem Fingerabdruck (SHA-256), ob die abgelegte Datei noch genau die finalisierte
@@ -343,7 +353,7 @@ Beispiel: Der Kunde reklamiert 2 Tsd. der 25 Tsd. Etiketten aus Rechnung RE-2026
 1. Rechnung RE-2026-0101 markieren, **Rechnungskorrektur**, Rückfrage bestätigen.
 2. Der Entwurf enthält zunächst alle Positionen. Oben steht, welcher Betrag noch korrigiert werden kann.
 3. Positionen auf das anpassen, was erstattet wird: Etiketten auf **2** Tsd. Stk ändern, Beschreibung z. B.
-   „Reklamation: 2 Tsd. fehlerhaft gedruckt“, die übrigen Positionen mit **Leeren** entfernen.
+   „Reklamation: 2 Tsd. fehlerhaft gedruckt“, die übrigen Positionen mit **Entfernen** herausnehmen.
 4. Nummer eintragen, **Finalisieren…**. Der Korrekturbetrag ist 25,00 €.
 
 ![Rechnungskorrektur](bilder/b07-teilkorrektur.png)

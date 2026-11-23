@@ -20,6 +20,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - **Phase 8** (Untertitel „für kleine Firmengruppen“, Umbenennung ERechnung → Ferdinand in Code, Projekten und
   Laufzeitpfaden inkl. `ferdinand.db`, Update-Seite im Installer; PLAN 21) ist umgesetzt. Alte Namen (bis 0.2.0)
   stehen nur noch in `LegacyNames`, im Installer ([InstallDelete]) und in der Historie von PLAN.md.
+- **Phase 9** (Positionen ein-/ausblenden, Drucken aus Vorschau und Rechnungsliste, Versanddatum wählbar; PLAN 22)
+  ist umgesetzt.
 - **Phase 6** (Test auf Terminal Server inkl. `Windows.Data.Pdf`, AppLocker, Signatur, Betriebsdoku/NTFS/Snapshots,
   PLAN 17.4) ist vom Nutzer **aufgeschoben** – nicht von sich aus starten, nur wenn er sie wieder aufgreift.
 - Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen

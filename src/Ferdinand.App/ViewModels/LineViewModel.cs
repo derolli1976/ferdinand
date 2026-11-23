@@ -5,12 +5,25 @@ using Ferdinand.Data;
 
 namespace Ferdinand.App.ViewModels;
 
-/// <summary>Ein Positionsplatz der Maske (1–3). Leere Plätze werden ignoriert.</summary>
+/// <summary>
+/// Ein Positionsplatz der Maske (1–3). Leere Plätze werden ignoriert. Platz 1 ist immer sichtbar, weitere werden
+/// per „Weitere Position“ eingeblendet (<see cref="IsShown"/>); ausgeblendete Plätze sind leer.
+/// </summary>
 public sealed partial class LineViewModel : ObservableObject
 {
-    public LineViewModel(int position) => Position = position;
+    public LineViewModel(int position)
+    {
+        Position = position;
+        IsShown = position == 1;
+    }
 
     public int Position { get; }
+
+    /// <summary>Platz 1 wird geleert, weitere Plätze werden entfernt.</summary>
+    public bool IsFirst => Position == 1;
+
+    /// <summary>Platz ist in der Maske eingeblendet.</summary>
+    [ObservableProperty] public partial bool IsShown { get; set; }
 
     public string Header => $"Position {Position}";
 
@@ -98,6 +111,19 @@ public sealed partial class LineViewModel : ObservableObject
         TaxRate = De.Number(s.TaxRate);
         ExemptionReason = s.ExemptionReason ?? "";
         if (string.IsNullOrWhiteSpace(Quantity)) Quantity = "1";
+    }
+
+    /// <summary>Übernimmt alle Eingaben eines anderen Platzes unverändert (auch ungültige Texte) – beim Nachrücken.</summary>
+    public void CopyFrom(LineViewModel other)
+    {
+        Name = other.Name;
+        Description = other.Description;
+        Quantity = other.Quantity;
+        UnitKey = other.UnitKey;
+        GrossPrice = other.GrossPrice;
+        TaxCategory = other.TaxCategory; // setzt Satz/Hinweis vor – danach mit den Werten des anderen Platzes überschreiben
+        TaxRate = other.TaxRate;
+        ExemptionReason = other.ExemptionReason;
     }
 
     public void Clear()
