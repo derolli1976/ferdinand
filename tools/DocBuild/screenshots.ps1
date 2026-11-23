@@ -109,19 +109,24 @@ function StopApp() { Get-Process Ferdinand -ErrorAction SilentlyContinue | Stop-
 StopApp
 if ($Publish) {
     Write-Host "Veröffentlichen …"
-    & dotnet publish (Join-Path $Repo 'src\ERechnung.App') -c Release -r win-x64 --self-contained -o $app | Out-Null
+    & dotnet publish (Join-Path $Repo 'src\Ferdinand.App') -c Release -r win-x64 --self-contained -o $app | Out-Null
 }
 if (Test-Path $data) { Remove-Item -Recurse -Force $data }
 Write-Host "Demodaten …"
 & dotnet run --project (Join-Path $Repo 'tools\DemoData') -- $data | Out-Null
-$settingsFile = Join-Path $app 'erechnung.settings.json'
+$settingsFile = Join-Path $app 'ferdinand.settings.json'
 if (Test-Path $settingsFile) { Remove-Item $settingsFile }
-$userSettings = Join-Path $env:APPDATA 'ERechnung\settings.json'
+$userSettings = Join-Path $env:APPDATA 'Ferdinand\settings.json'
 # Vorhandene Benutzereinstellungen (echte Speicherorte!) beiseitelegen, damit der Startdialog erscheint;
 # sie werden am Ende – auch bei einem Fehler – wiederhergestellt.
-$userBackup = "$userSettings.screenshots-backup"
-if (Test-Path $userBackup) { throw "Sicherung $userBackup existiert schon – bitte zuerst prüfen und ggf. als settings.json zurückbenennen." }
-if (Test-Path $userSettings) { Move-Item $userSettings $userBackup; Write-Host "Benutzereinstellungen vorübergehend verschoben: $userBackup" }
+# Ferdinand liest auch den alten Ort bis 0.2.0 (%APPDATA%\ERechnung) – beide beiseitelegen.
+$legacySettings = Join-Path $env:APPDATA 'ERechnung\settings.json'
+$parked = @()
+foreach ($file in @($userSettings, $legacySettings)) {
+    $backup = "$file.screenshots-backup"
+    if (Test-Path $backup) { throw "Sicherung $backup existiert schon – bitte zuerst prüfen und ggf. als settings.json zurückbenennen." }
+    if (Test-Path $file) { Move-Item $file $backup; $parked += $file; Write-Host "Benutzereinstellungen vorübergehend verschoben: $backup" }
+}
 try {
 
 # ---------------------------------------------------------------- Einrichtung: Startdialog
@@ -235,7 +240,10 @@ StopApp
 finally {
     StopApp
     if (Test-Path $userSettings) { Remove-Item $userSettings }   # vom Startdialog-Lauf angelegt
-    if (Test-Path $userBackup) { Move-Item $userBackup $userSettings; Write-Host "Benutzereinstellungen wiederhergestellt: $userSettings" }
+    foreach ($file in $parked) {
+        if (Test-Path $file) { Remove-Item $file }
+        Move-Item "$file.screenshots-backup" $file; Write-Host "Benutzereinstellungen wiederhergestellt: $file"
+    }
 }
 
 # ---------------------------------------------------------------- Beispiel-PDFs als Bild

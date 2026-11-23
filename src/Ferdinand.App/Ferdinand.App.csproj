@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Ferdinand</AssemblyName>
+    <RootNamespace>Ferdinand.App</RootNamespace>
+    <Product>Ferdinand</Product>
+    <ApplicationIcon>Assets\Ferdinand.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ferdinand.Application\Ferdinand.Application.csproj" />
+    <ProjectReference Include="..\Ferdinand.Core\Ferdinand.Core.csproj" />
+    <ProjectReference Include="..\Ferdinand.Data\Ferdinand.Data.csproj" />
+    <ProjectReference Include="..\Ferdinand.Output\Ferdinand.Output.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Ferdinand.ico" />
+    <Resource Include="Assets\Ferdinand-256.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ferdinand.App.Tests" />
+  </ItemGroup>
+
+</Project>

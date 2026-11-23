@@ -2,7 +2,7 @@
 
 Diese Anleitung beschreibt, wie **Ferdinand** eingerichtet wird: Installation, Speicherorte, Absendefirmen,
 Briefbogen, Layout und die Sperre per Admin-PIN. Sie richtet sich an die Person, die das Programm für die
-Firmengruppe betreut.
+Firmen betreut.
 Die tägliche Arbeit mit Rechnungen beschreibt die **„Ferdinand – Bedienungsanleitung“** (im Programm: **Hilfe → Bedienungsanleitung**).
 
 Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
@@ -40,19 +40,27 @@ Softwareeinschränkung aktiv, muss das Ausführen aus dem gewählten Programmord
 
 Beim Start zeigt das Programm kurz ein Startbild mit der **Versionsnummer**; sie steht auch in der Titelleiste und
 unter **Hilfe → Über Ferdinand…**. Benutzerbezogene Hilfsdaten (Vorschau-Zwischenspeicher) legt das Programm unter
-`%LOCALAPPDATA%\ERechnung` an.
+`%LOCALAPPDATA%\Ferdinand` an.
 
 ![Über Ferdinand](bilder/e04-ueber.png)
 *Abb. 1: Hilfe → Über Ferdinand – Version und aktuelle Speicherorte auf einen Blick*{.bild}
 
 **Update:** Programm beenden und den Installer der neuen Version ausführen – er installiert über die alte Version,
-im selben Modus und Ordner. Ein Update von **E-Rechnung 0.1.0** (dem früheren Namen) bleibt im bisherigen Ordner
+im selben Modus und Ordner. Findet er eine vorhandene Installation, zeigt er zuerst die Seite **„Update“** mit
+Modus („Nur für mich“ / „Für alle Benutzer“), Ordner und Version jeder gefundenen Installation und welche davon
+aktualisiert wird; Moduswahl und Zielordner werden dann nicht abgefragt. Ein Update von **E-Rechnung 0.1.0** (dem früheren Namen) bleibt im bisherigen Ordner
 `%LOCALAPPDATA%\Programs\E-Rechnung`; die alte `ERechnung.exe` und die Verknüpfungen „E-Rechnung“ werden dabei durch
 „Ferdinand“ ersetzt.
 Datenbank, Ablage und Einstellungen bleiben unverändert. Die Datenbank wird beim ersten Start einer neuen Version bei
-Bedarf automatisch angepasst; vorher legt das Programm eine Kopie `erechnung.db.v<alte Version>.bak` im Datenordner
+Bedarf automatisch angepasst; vorher legt das Programm eine Kopie `ferdinand.db.v<alte Version>.bak` im Datenordner
 an. Danach meldet eine **ältere** Programmversion „Die Datenbank stammt von einer neueren Programmversion“ – deshalb
 bei einem Update **alle Benutzer** aktualisieren.
+
+Bis Version 0.2.0 hießen Datenbank und Einstellungsordner noch `erechnung.db` bzw. `…\ERechnung`. Ab Version 0.3.0
+benennt Ferdinand die Datenbank im Datenordner beim ersten Start in `ferdinand.db` um (mit Sicherungen und Journal)
+und liest Einstellungen auch an den alten Orten (`%APPDATA%\ERechnung`, `C:\ProgramData\ERechnung`,
+`erechnung.settings.json`). Ältere Versionen finden die umbenannte Datenbank nicht mehr – auch deshalb alle Benutzer
+gleichzeitig aktualisieren.
 
 **Deinstallation:** entfernt nur das Programm. Datenordner, Ablage und Einstellungen bleiben erhalten.
 
@@ -60,7 +68,7 @@ bei einem Update **alle Benutzer** aktualisieren.
 
 Ferdinand arbeitet mit zwei Speicherorten:
 
-- **Datenordner**: enthält die Datenbank `erechnung.db` (Firmen, Empfänger, Rechnungen) und die Sperrdatei.
+- **Datenordner**: enthält die Datenbank `ferdinand.db` (Firmen, Empfänger, Rechnungen) und die Sperrdatei.
 - **Ablage**: hier liegen alle finalisierten Rechnungen als PDF, geordnet nach `Ablage\<Firma>\<Jahr>\<Nummer>.pdf`.
   Bleibt das Feld leer, ist es der Unterordner „Ablage“ im Datenordner.
 
@@ -69,7 +77,7 @@ Empfohlen ist ein **Netzlaufwerk mit Datensicherung**, z. B. `\\server\buchhaltu
 ### Beim ersten Start
 
 Findet das Programm keine Einstellungen, fragt es beim Start nach den Speicherorten. Die Auswahl wird **für den
-angemeldeten Benutzer** gespeichert (`%APPDATA%\ERechnung\settings.json`).
+angemeldeten Benutzer** gespeichert (`%APPDATA%\Ferdinand\settings.json`).
 
 Später ändern Sie die Speicherorte unter **Datei → Speicherorte…**. Die Änderung gilt für den angemeldeten Benutzer
 und wird nach einem **Neustart** des Programms wirksam. Gibt es eine Vorgabe für alle Benutzer (siehe unten), hat
@@ -80,7 +88,7 @@ diese Vorrang; das Programm weist dann darauf hin.
 
 ### Für alle Benutzer vorgeben (empfohlen auf dem Terminal Server)
 
-Legen Sie als Administrator die Datei `C:\ProgramData\ERechnung\erechnung.settings.json` an. Sie gilt für **alle
+Legen Sie als Administrator die Datei `C:\ProgramData\Ferdinand\ferdinand.settings.json` an. Sie gilt für **alle
 Benutzer des Rechners**, hat Vorrang vor den Benutzereinstellungen, und niemand muss beim ersten Start etwas
 auswählen:
 
@@ -96,10 +104,10 @@ Benutzer sollten die Datei lesen, aber nicht ändern dürfen (Standardrechte von
 
 Reihenfolge, in der das Programm sucht – die erste gültige Datei gilt:
 
-1. `erechnung.settings.json` im Programmordner (bei „Für alle Benutzer“ installiert: gilt für alle; bei „Nur für
+1. `ferdinand.settings.json` im Programmordner (bei „Für alle Benutzer“ installiert: gilt für alle; bei „Nur für
    mich“ nur für diesen Benutzer),
-2. `C:\ProgramData\ERechnung\erechnung.settings.json` (alle Benutzer des Rechners),
-3. `%APPDATA%\ERechnung\settings.json` (Auswahl beim ersten Start).
+2. `C:\ProgramData\Ferdinand\ferdinand.settings.json` (alle Benutzer des Rechners),
+3. `%APPDATA%\Ferdinand\settings.json` (Auswahl beim ersten Start).
 
 Ist eine Datei fehlerhaft (z. B. ein fehlendes Komma), meldet das Programm das beim Start mit dem Dateipfad und
 verwendet die nächste.
@@ -107,7 +115,7 @@ verwendet die nächste.
 ### Nur eine Person gleichzeitig
 
 Damit die Datenbank auf dem Netzlaufwerk nicht beschädigt wird, kann immer nur eine Person mit einem Datenordner
-arbeiten. Dafür sorgt die Datei `erechnung.lock` im Datenordner; sie zeigt auch an, wer gerade arbeitet.
+arbeiten. Dafür sorgt die Datei `ferdinand.lock` im Datenordner; sie zeigt auch an, wer gerade arbeitet.
 
 - Stürzt das Programm ab oder wird der Rechner ausgeschaltet, gibt Windows die Sperre automatisch frei.
 - Auf dem Terminal Server hält eine nur **getrennte** (nicht abgemeldete) Sitzung die Sperre weiter. Kolleginnen
@@ -135,7 +143,7 @@ versehentliche Änderungen – gegen Absicht schützen nur die Dateirechte und e
 
 ## Absendefirmen anlegen
 
-Jede Firma der Gruppe, die Rechnungen stellt, wird unter **Stammdaten → Absendefirmen…** einmal angelegt. Die Firmen werden in einem eigenen Fenster gepflegt; **Speichern** steht unten rechts.
+Jede Firma, die Rechnungen stellt, wird unter **Stammdaten → Absendefirmen…** einmal angelegt. Die Firmen werden in einem eigenen Fenster gepflegt; **Speichern** steht unten rechts.
 
 ![Absendefirmen](bilder/e02-absendefirmen.png)
 *Abb. 3: Absendefirma mit Steuer-, Bank- und Kontaktdaten*{.bild}
@@ -261,15 +269,15 @@ ab und gibt die Bearbeitung bis zum Beenden des Programms frei.
 
 | Datei / Ordner | Bedeutung |
 |---|---|
-| `<Datenordner>\erechnung.db` | Datenbank (SQLite) |
-| `<Datenordner>\erechnung.lock` | Sperrdatei (nur eine Person gleichzeitig) |
+| `<Datenordner>\ferdinand.db` | Datenbank (SQLite) |
+| `<Datenordner>\ferdinand.lock` | Sperrdatei (nur eine Person gleichzeitig) |
 | `<Ablage>\<Firma>\<Jahr>\<Nummer>.pdf` | finalisierte Rechnungen, schreibgeschützt |
-| `<Datenordner>\erechnung.db.v<N>.bak` | Kopie der Datenbank vor einer Umstellung durch ein Update |
+| `<Datenordner>\ferdinand.db.v<N>.bak` | Kopie der Datenbank vor einer Umstellung durch ein Update |
 | `<Datenordner>\pin-reset` | Notfall-Freigabe: entfernt beim nächsten Start die Admin-PIN (wird danach gelöscht) |
 | `%LOCALAPPDATA%\Programs\Ferdinand` bzw. `C:\Program Files\Ferdinand` | Programmordner (nur für mich bzw. für alle Benutzer); darin `Hilfe\` mit den Anleitungen |
-| `C:\ProgramData\ERechnung\erechnung.settings.json` | Speicherorte für alle Benutzer des Rechners (optional) |
-| `%APPDATA%\ERechnung\settings.json` | Speicherorte des einzelnen Benutzers |
-| `%LOCALAPPDATA%\ERechnung` | Zwischenspeicher der Vorschau (alte Dateien werden beim Start gelöscht) |
+| `C:\ProgramData\Ferdinand\ferdinand.settings.json` | Speicherorte für alle Benutzer des Rechners (optional) |
+| `%APPDATA%\Ferdinand\settings.json` | Speicherorte des einzelnen Benutzers |
+| `%LOCALAPPDATA%\Ferdinand` | Zwischenspeicher der Vorschau (alte Dateien werden beim Start gelöscht) |
 
 - **Format**: ZUGFeRD 2.x, Profil EN 16931 (Comfort), PDF/A-3 mit eingebettetem XML. Eine reine XRechnung (XML ohne
   PDF, z. B. für öffentliche Auftraggeber) wird nicht erzeugt.

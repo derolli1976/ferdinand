@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Ferdinand.App/Ferdinand.App.csproj" />
+    <Project Path="src/Ferdinand.Application/Ferdinand.Application.csproj" />
+    <Project Path="src/Ferdinand.Core/Ferdinand.Core.csproj" />
+    <Project Path="src/Ferdinand.Data/Ferdinand.Data.csproj" />
+    <Project Path="src/Ferdinand.Output/Ferdinand.Output.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ferdinand.App.Tests/Ferdinand.App.Tests.csproj" />
+    <Project Path="tests/Ferdinand.Core.Tests/Ferdinand.Core.Tests.csproj" />
+    <Project Path="tests/Ferdinand.Data.Tests/Ferdinand.Data.Tests.csproj" />
+    <Project Path="tests/Ferdinand.Integration.Tests/Ferdinand.Integration.Tests.csproj" />
+    <Project Path="tests/Ferdinand.Output.Tests/Ferdinand.Output.Tests.csproj" />
+  </Folder>
+</Solution>

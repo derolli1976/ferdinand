@@ -1,6 +1,6 @@
 # Ferdinand – Bedienungsanleitung
 
-Mit **Ferdinand** schreiben Sie Rechnungen der Firmengruppe als **E-Rechnung im ZUGFeRD-Format** (Profil EN 16931).
+Mit **Ferdinand** schreiben Sie Rechnungen Ihrer Firmen als **E-Rechnung im ZUGFeRD-Format** (Profil EN 16931).
 Jede Rechnung ist eine normale PDF-Datei, die Ihre Kunden wie gewohnt lesen und drucken können. In die PDF sind
 zusätzlich die Rechnungsdaten in maschinenlesbarer Form (XML) eingebettet. Damit erfüllt die Rechnung die Pflicht
 zur E-Rechnung im Geschäftsverkehr. Das Programm rechnet, prüft die Pflichtangaben und legt jede fertige Rechnung
@@ -145,7 +145,7 @@ die Summen, die offenen Hinweise und eine Vorschau der fertigen Rechnung.
 *Abb. 3: Rechnungsmaske mit dem Beispiel – rechts Summen, Prüfstatus und Vorschau*{.bild}
 
 1. **Rechnung**
-   - **Absendefirma**: die Firma der Gruppe, die die Rechnung stellt. Danach richten sich Briefbogen und Layout.
+   - **Absendefirma**: die Firma, die die Rechnung stellt. Danach richten sich Briefbogen und Layout.
    - **Rechnungsnummer**: von Ihnen vergeben, z. B. RE-2026-0105. Jede Nummer darf je Absendefirma nur einmal
      vorkommen; das Programm warnt kurz nach der Eingabe, wenn sie schon vergeben ist. Erlaubt sind Buchstaben ohne
      Umlaute, Ziffern, Leerzeichen und `- _ . /`, höchstens 40 Zeichen. Im Entwurf darf die Nummer noch fehlen.

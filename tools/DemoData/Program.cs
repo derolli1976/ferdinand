@@ -1,10 +1,10 @@
 ﻿// Füllt einen Datenordner mit fiktiven Demodaten (zwei Musterfirmen, Empfänger, Rechnungen in allen Status).
 // Aufruf: dotnet run --project tools/DemoData -- <Datenordner>
-using ERechnung.Application;
-using ERechnung.Core.Model;
-using ERechnung.Data;
-using ERechnung.Output.Layout;
-using ERechnung.Output.Tests;
+using Ferdinand.Application;
+using Ferdinand.Core.Model;
+using Ferdinand.Data;
+using Ferdinand.Output.Layout;
+using Ferdinand.Output.Tests;
 
 if (args.Length != 1)
 {
@@ -100,6 +100,6 @@ static void Check(FinalizeResult r)
 static string FindRepoRoot()
 {
     var dir = new DirectoryInfo(AppContext.BaseDirectory);
-    while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ERechnung.slnx"))) dir = dir.Parent;
+    while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Ferdinand.slnx"))) dir = dir.Parent;
     return dir?.FullName ?? throw new DirectoryNotFoundException("Repo-Wurzel nicht gefunden.");
 }

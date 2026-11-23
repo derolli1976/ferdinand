@@ -1,0 +1,117 @@
+<Window x:Class="Ferdinand.App.Views.SendersWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource FerdinandWindow}"
+        Title="Absendefirmen" Width="1080" Height="820" MinWidth="820" MinHeight="520"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <!-- Gesperrt (Admin-PIN): alle Felder nur lesbar -->
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="IsReadOnly" Value="{Binding DataContext.IsLocked, RelativeSource={RelativeSource AncestorType=Window}}" />
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="16">
+        <Border DockPanel.Dock="Top" Margin="0,0,0,12" Padding="12,8" CornerRadius="3" BorderThickness="1"
+                Background="{StaticResource WarningBackground}" BorderBrush="{StaticResource WarningBorder}"
+                Visibility="{Binding IsLocked, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Entsperren…" Command="{Binding UnlockCommand}" Margin="8,0,0,0" />
+                <TextBlock Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           Text="Gesperrt: Firmenstammdaten, Briefbogen und Layout lassen sich nur nach Eingabe der Admin-PIN ändern." />
+            </DockPanel>
+        </Border>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Right" Content="Schließen" IsCancel="True" Margin="0,2,0,2" />
+            <Button DockPanel.Dock="Right" Content="Speichern" Style="{StaticResource Primary}" Command="{Binding SaveCommand}" />
+        </DockPanel>
+
+        <!-- Liste der Firmen -->
+        <DockPanel DockPanel.Dock="Left" Width="230" Margin="0,0,16,0">
+            <Button DockPanel.Dock="Top" Content="Neue Firma" Command="{Binding NewCommand}" HorizontalAlignment="Left" Margin="0,0,0,8" />
+            <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" DisplayMemberPath="ShortName"
+                     AutomationProperties.Name="Absendefirmen" />
+        </DockPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="760" /><ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+            <StackPanel>
+                <GroupBox Header="Firma">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="170" /><ColumnDefinition Width="*" /><ColumnDefinition Width="80" /><ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Kurzname (Liste, Ablage)" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding ShortName}" />
+                        <TextBlock Grid.Row="1" Text="Firmenname" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Name}" />
+                        <TextBlock Grid.Row="2" Text="Straße" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Street}" />
+                        <TextBlock Grid.Row="3" Text="PLZ / Land / Ort" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Postcode}" />
+                        <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding CountryCode}" ToolTip="Land (ISO, z. B. DE)" />
+                        <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding City}" />
+                    </Grid>
+                </GroupBox>
+                <GroupBox Header="Steuer, Register, Bank">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="170" /><ColumnDefinition Width="*" /><ColumnDefinition Width="130" /><ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="USt-IdNr." Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Column="1" Text="{Binding VatId}" />
+                        <TextBlock Grid.Column="2" Text="Steuernummer" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Column="3" Text="{Binding TaxNumber}" />
+                        <TextBlock Grid.Row="1" Text="Handelsregister" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding CommercialRegister}" ToolTip="z. B. HRB 12345 AG Musterstadt" />
+                        <TextBlock Grid.Row="2" Text="IBAN" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Iban}" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="BIC" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding Bic}" />
+                        <TextBlock Grid.Row="3" Text="Bank" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding BankName}" />
+                    </Grid>
+                </GroupBox>
+                <GroupBox Header="Kontakt">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="170" /><ColumnDefinition Width="*" /><ColumnDefinition Width="130" /><ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition /><RowDefinition />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Ansprechpartner" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Column="1" Text="{Binding ContactName}" />
+                        <TextBlock Grid.Column="2" Text="Telefon" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Column="3" Text="{Binding ContactPhone}" />
+                        <TextBlock Grid.Row="1" Text="E-Mail" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ContactEmail}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Rechnungs-E-Mail" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding ElectronicAddress}" ToolTip="Elektronische Adresse (BT-34)" />
+                    </Grid>
+                </GroupBox>
+                <GroupBox Header="Briefbogen (Logo, Fußzeile)">
+                    <StackPanel>
+                        <TextBlock Text="{Binding TemplateInfo}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <WrapPanel>
+                            <Button Content="Briefbogen-PDF hochladen…" Command="{Binding UploadTemplateCommand}"
+                                    ToolTip="Die Datei wird vor dem Speichern auf PDF/A-Tauglichkeit geprüft" />
+                            <Button Content="Layout bearbeiten…" Command="{Binding EditLayoutCommand}"
+                                    ToolTip="Position von Anschrift, Infoblock und Rechnungsinhalt einstellen" />
+                            <Button Content="Briefbogen entfernen" Command="{Binding RemoveTemplateCommand}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

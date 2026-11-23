@@ -213,6 +213,7 @@ Entwurf ──(Finalisieren)──▶ Finalisiert ──(als versendet markieren
 | **5b – Review-Korrekturen** | Befunde aus dem Review Fachlogik/Sicherheit (Abschnitt 17) | robuste Eingabe, sichere Ablage |
 | **6 – Auslieferung** | Self-contained Build, Test auf Terminal Server, Kurzanleitung | einsatzbereit |
 | **7 – Feinschliff** | Kundennummer statt Namensabgleich, Admin-PIN für Firmenstammdaten/Layout (Abschnitt 20) | keine Kunden-Dubletten, geschützte Stammdaten |
+| **8 – Name und Installer** | Untertitel, Umbenennung ERechnung → Ferdinand überall, Update-Hinweis im Installer (Abschnitt 21) | einheitlicher Name |
 
 **Qualitätssicherung:** Jede Testrechnung (alle Steuerfälle) wird automatisiert gegen den KoSIT-Validator
 (XRechnung-/EN-16931-Regeln) bzw. Mustang und gegen veraPDF geprüft. Diese Werkzeuge werden nur in
@@ -844,3 +845,46 @@ Entscheidungen (2026-11-23, Rückfragen 1–10 wie empfohlen):
 - Die PIN schützt nur innerhalb von Ferdinand; wer Schreibrechte auf den Datenordner hat, kann die Datenbank direkt
   ändern oder die Notfall-Datei anlegen (in Phase 6 bei den NTFS-Rechten mitdenken).
 - Kein Schutz gegen Durchprobieren der PIN (Einzelplatz, kein Sicherheitsversprechen).
+
+---
+
+## 21. Phase 8 – Name und Installer (2026-11-23)
+
+Entscheidungen (2026-11-23, Rückfragen 1–5 wie empfohlen, Nr. 4 zusätzlich mit (c) – „noch nichts ausgerollt“):
+
+1. Phase 7 committet (BOM-Korrektur getrennt), **Version 0.3.0** – noch nicht veröffentlicht; Phase 8 gehört mit dazu.
+2. **Untertitel** überall „E-Rechnungen für kleine Firmengruppen“ (Startbild bindet jetzt `AppInfo.Subtitle`, „Über“,
+   Installer, README); Anleitungen sprechen von „Ihren Firmen“ statt „der Firmengruppe“. Der fachliche Rahmen in
+   PLAN.md/CLAUDE.md bleibt.
+3. **Umbenennung ERechnung → Ferdinand** (hebt die Festlegung „intern unverändert“ aus Abschnitt 19 auf):
+   - Code: Namespaces, Projekte, Ordner `src/Ferdinand.*`, `tests/Ferdinand.*`, `Ferdinand.slnx`, Testordner.
+   - Laufzeit: `%APPDATA%\Ferdinand\settings.json`, `%ProgramData%\Ferdinand\ferdinand.settings.json`,
+     `ferdinand.settings.json` im Programmordner, `%TEMP%\Ferdinand`, `%LOCALAPPDATA%\Ferdinand` (WebView2),
+     Datenordner: `ferdinand.db`, `ferdinand.lock(.info)`, Sicherungen `ferdinand.db.v<N>.bak`.
+   - Übergang (`LegacyNames`): Einstellungen werden je Stufe auch am alten Ort gelesen (neuer Name zuerst);
+     Benutzereinstellungen vom alten Ort werden an den neuen kopiert. Beim Start (bei gehaltener Sitzungssperre)
+     wird `erechnung.db` samt `-journal`/`-wal`/`-shm` und Sicherungen in `ferdinand.db` umbenannt, sofern es noch
+     keine `ferdinand.db` gibt; alte Sperrdateien werden gelöscht, alte Arbeitsordner (%TEMP%, %LOCALAPPDATA%)
+     entfernt.
+   - Bewusst alt: [InstallDelete] im Installer (entfernt `ERechnung.exe` usw. von 0.1.0), PLAN-Historie, AppId.
+   - Eine Version ≤ 0.2.0 findet die umbenannte Datenbank nicht und würde eine neue, leere anlegen – nur relevant,
+     wenn nicht alle Benutzer aktualisieren.
+4. **Installer**: Bei gefundener Installation (Uninstall-Schlüssel der AppId unter HKCU bzw. HKLM 64 Bit) Seite
+   „Update“ mit Modus, Ordner, Version und Aktion je Installation; gibt es nur eine im anderen Modus, wird das als
+   zusätzliche Installation ausgewiesen. `DisableDirPage=auto` – Zielordner nur bei Neuinstallation; die Moduswahl
+   entfällt bei gefundener Installation (UsePreviousPrivileges). Geprüft mit der vorhandenen 0.1.0-Installation
+   „Nur für mich“ (Seite angezeigt, Setup danach abgebrochen). Datenordner zeigt der Installer nicht (Einstellungen
+   sind pro Benutzer).
+
+### 21.1 Stand Phase 8 (2026-11-23)
+
+- Umbenennung per `git mv` (Historie bleibt verfolgbar) und Ersetzung nur ganzer Wortanfänge `ERechnung`/`erechnung`
+  („Berechnung“, „E-Rechnung“ unberührt).
+- `screenshots.ps1` legt auch die alte Benutzereinstellung (`%APPDATA%\ERechnung`) beiseite, sonst erschiene der
+  Startdialog nicht mehr.
+- Gesamt **507 Tests**, alle grün (neu: Umbenennen der Datenbank mit Journal/Sicherungen, kein Überschreiben einer
+  vorhandenen `ferdinand.db`, Einstellungen an alten Orten).
+
+**Hinweise / offen**
+
+- Repository-Ordner und Remote heißen weiter `e-rechnung` – nicht Teil dieser Phase.

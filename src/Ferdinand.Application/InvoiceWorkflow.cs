@@ -1,0 +1,338 @@
+using System.Security.Cryptography;
+using Ferdinand.Core.Model;
+using Ferdinand.Core.Validation;
+using Ferdinand.Data;
+using Ferdinand.Output;
+using Ferdinand.Output.Layout;
+using Ferdinand.Output.Pdf;
+
+namespace Ferdinand.Application;
+
+/// <param name="Success">Rechnung wurde finalisiert und abgelegt.</param>
+/// <param name="Issues">Gründe, warum nicht finalisiert werden konnte.</param>
+public sealed record FinalizeResult(bool Success, IReadOnlyList<ValidationIssue> Issues, string? PdfPath, IReadOnlyList<string> Warnings)
+{
+    public static FinalizeResult Failed(IReadOnlyList<ValidationIssue> issues) => new(false, issues, null, []);
+}
+
+/// <summary>
+/// Abläufe rund um eine Rechnung: Prüfen, Vorschau, Finalisieren (PDF/A-3 + XML, Ablage, Sperre), Integritätsprüfung.
+/// </summary>
+public sealed class InvoiceWorkflow
+{
+    private readonly InvoiceRepository _invoices;
+    private readonly SenderRepository _senders;
+    private readonly InvoiceDocumentGenerator _generator;
+    private readonly TimeProvider _time;
+
+    /// <param name="archiveRoot">Ablageordner; Struktur: &lt;Firma&gt;\&lt;Jahr&gt;\&lt;Rechnungsnr&gt;.pdf</param>
+    public InvoiceWorkflow(Database db, string archiveRoot, InvoiceDocumentGenerator? generator = null, TimeProvider? time = null)
+    {
+        _invoices = new InvoiceRepository(db);
+        _senders = new SenderRepository(db);
+        _generator = generator ?? new InvoiceDocumentGenerator();
+        _time = time ?? TimeProvider.System;
+        ArchiveRoot = Path.GetFullPath(archiveRoot);
+    }
+
+    public string ArchiveRoot { get; }
+
+    /// <summary>Prüft eine (auch ungespeicherte) Rechnung inkl. Eindeutigkeit der Nummer.</summary>
+    public IReadOnlyList<ValidationIssue> Check(Invoice invoice)
+    {
+        var sender = _senders.Get(invoice.SenderId);
+        if (sender is null) return [new("SenderId", "Bitte eine Absendefirma wählen.")];
+
+        var issues = InvoiceValidator.Validate(invoice, sender, DateOnly.FromDateTime(_time.GetLocalNow().DateTime)).ToList();
+        if (!string.IsNullOrWhiteSpace(invoice.Number) && _invoices.NumberExists(invoice.SenderId, invoice.Number))
+            issues.Add(new("Number", $"Die Rechnungsnummer „{invoice.Number.Trim()}“ ist für diese Absendefirma bereits vergeben."));
+        if (invoice.CorrectedInvoiceId is long originalId)
+            issues.AddRange(CorrectionRules.Validate(invoice, _invoices.Get(originalId), _invoices.FinalCorrectionsOf(originalId)));
+        return issues;
+    }
+
+    /// <summary>Vorschau (Wasserzeichen „ENTWURF“) – auch für den ungespeicherten Stand aus der Maske.</summary>
+    public RenderResult Preview(Invoice invoice)
+    {
+        var sender = _senders.Get(invoice.SenderId) ?? throw new KeyNotFoundException("Absendefirma nicht gefunden.");
+        var (template, layout) = LoadTemplate(invoice.SenderId);
+        return _generator.Preview(invoice, sender, template, layout);
+    }
+
+    /// <summary>
+    /// Finalisiert einen gespeicherten Entwurf: prüfen → PDF/A-3 mit XML erzeugen → schreibgeschützt ablegen
+    /// → Hash + Snapshot der Absendefirma speichern → Rechnung sperren.
+    /// </summary>
+    public FinalizeResult Finalize(long invoiceId)
+    {
+        var invoice = _invoices.Get(invoiceId) ?? throw new KeyNotFoundException($"Rechnung {invoiceId} nicht gefunden.");
+        if (invoice.Status != InvoiceStatus.Draft)
+            return FinalizeResult.Failed([new("Status", "Die Rechnung ist bereits finalisiert.")]);
+
+        // Hinweise (IssueSeverity.Warning) blockieren nicht – sie stehen im Ergebnis bei den Warnungen
+        var issues = Check(invoice);
+        if (issues.Any(i => i.IsError)) return FinalizeResult.Failed(issues.Where(i => i.IsError).ToList());
+        var checkWarnings = issues.Where(i => i.IsWarning).Select(i => i.Message).ToList();
+
+        var sender = _senders.Get(invoice.SenderId)!;
+        var (template, layout) = LoadTemplate(invoice.SenderId);
+
+        // Briefbögen aus älteren Versionen (oder direkt gespeicherte) wurden ggf. nie geprüft. Eine finalisierte
+        // Rechnung ist unveränderlich – lieber hier abbrechen als ein ungültiges PDF/A ablegen.
+        if (template is not null && TemplateInspector.Inspect(template) is { Accepted: false } templateCheck)
+            return FinalizeResult.Failed([new("Template",
+                "Der Briefbogen der Absendefirma ist für PDF/A-3 nicht geeignet (bitte unter „Absendefirmen“ einen " +
+                "geeigneten hochladen oder den Briefbogen entfernen): " + string.Join(" ", templateCheck.Errors))]);
+
+        // Bezug einer Korrektur (BT-25/26) immer aus der Ursprungsrechnung, nicht aus dem Entwurf
+        var render = invoice;
+        if (invoice.Kind == InvoiceKind.Correction && invoice.CorrectedInvoiceId is long originalId && _invoices.Get(originalId) is { } original)
+            render = invoice with { CorrectedInvoiceNumber = original.Number, CorrectedInvoiceDate = original.InvoiceDate };
+
+        FinalDocument doc;
+        try
+        {
+            doc = _generator.CreateFinal(render, sender, template, layout);
+        }
+        catch (DocumentGenerationException ex)
+        {
+            return FinalizeResult.Failed([new("Layout", ex.Message)]);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // z. B. Ausnahme der ZUGFeRD-Bibliothek oder beim PDF/A-Erzeugen – es wurde noch nichts abgelegt
+            return FinalizeResult.Failed([new("Document",
+                $"Die Rechnung konnte nicht erzeugt werden ({ex.Message}). Bitte die Eingaben und die Stammdaten der Absendefirma prüfen.")]);
+        }
+
+        var relative = RelativeArchivePath(sender, invoice);
+        var path = Path.Combine(ArchiveRoot, relative);
+        if (_invoices.PdfPathInUse(relative))
+            return FinalizeResult.Failed([new("Number", $"In der Ablage existiert bereits eine finalisierte Rechnung: {path}")]);
+
+        bool written;
+        try
+        {
+            written = WriteArchiveFile(path, doc);
+        }
+        catch (ArchiveFileException ex)
+        {
+            return FinalizeResult.Failed([new(ex.Field, ex.Message)]);
+        }
+
+        try
+        {
+            // relativ speichern: die Ablage darf später umziehen (anderes Laufwerk/Server)
+            _invoices.MarkFinalized(invoiceId, sender, relative, doc.Sha256, _time.GetLocalNow(), InvoiceRepository.Fingerprint(invoice));
+        }
+        catch (Exception ex) when (ex is DuplicateInvoiceNumberException or DuplicatePdfPathException or FinalizeConflictException)
+        {
+            // Transaktion wurde nicht festgeschrieben
+            if (written) TryDelete(path);
+            return FinalizeResult.Failed([new(ex is FinalizeConflictException ? "Status" : "Number", ex.Message)]);
+        }
+        catch (Exception)
+        {
+            // Unklar, ob das Commit noch erfolgt ist (z. B. Netzwerkabbruch): Datei nur löschen, wenn sicher noch Entwurf
+            if (written && StillDraft(invoiceId)) TryDelete(path);
+            throw;
+        }
+        return new FinalizeResult(true, [], path, [.. checkWarnings, .. doc.Warnings]);
+    }
+
+    private bool StillDraft(long invoiceId)
+    {
+        try { return _invoices.Get(invoiceId)?.Status == InvoiceStatus.Draft; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; } // im Zweifel Datei behalten
+    }
+
+    /// <summary>Prüft, ob die abgelegte Datei unverändert ist (SHA-256).</summary>
+    public bool VerifyArchive(long invoiceId)
+    {
+        var invoice = _invoices.Get(invoiceId) ?? throw new KeyNotFoundException($"Rechnung {invoiceId} nicht gefunden.");
+        var path = ResolveArchivePath(invoice);
+        if (path is null || invoice.PdfSha256 is null || !File.Exists(path)) return false;
+        var hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
+        return hash == invoice.PdfSha256;
+    }
+
+    /// <summary>
+    /// Absoluter Pfad der abgelegten PDF einer finalisierten Rechnung (bezogen auf die aktuelle Ablage).
+    /// <c>null</c>, wenn der gespeicherte Pfad absolut ist, aus der Ablage herausführt (<c>..</c>) oder keine PDF ist –
+    /// der Pfad wird z. B. per Shell geöffnet und darf daher nur auf eine PDF in der Ablage zeigen.
+    /// </summary>
+    public string? ResolveArchivePath(Invoice invoice)
+    {
+        if (string.IsNullOrWhiteSpace(invoice.PdfPath) || Path.IsPathRooted(invoice.PdfPath)) return null;
+        string full;
+        try
+        {
+            full = Path.GetFullPath(Path.Combine(ArchiveRoot, invoice.PdfPath));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+        var root = Path.TrimEndingDirectorySeparator(ArchiveRoot) + Path.DirectorySeparatorChar;
+        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && full.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
+            ? full
+            : null;
+    }
+
+    public string ArchivePath(SenderCompany sender, Invoice invoice) => Path.Combine(ArchiveRoot, RelativeArchivePath(sender, invoice));
+
+    /// <summary>Pfad relativ zur Ablage: Firma\Jahr\Rechnungsnr.pdf</summary>
+    public static string RelativeArchivePath(SenderCompany sender, Invoice invoice)
+    {
+        var company = ArchiveNames.SenderFolder(sender);
+        var number = SafeName(invoice.Number ?? throw new InvalidOperationException("Rechnungsnummer fehlt."));
+        return Path.Combine(company, invoice.InvoiceDate.Year.ToString(), number + ".pdf");
+    }
+
+    /// <summary>Vorschau mit bereits geladenen Stammdaten (spart Datenbankzugriffe, z. B. auf Netzlaufwerken).</summary>
+    public RenderResult Preview(Invoice invoice, SenderCompany sender, byte[]? template, LayoutConfig layout, bool watermark = true) =>
+        _generator.Preview(invoice, sender, template, layout, watermark);
+
+    /// <summary>
+    /// Prüft einen Briefbogen vor dem Speichern: bekannte PDF/A-Hindernisse (<see cref="TemplateInspector"/>) und
+    /// eine Probe-Erzeugung des fertigen PDF/A-3 mit der Beispielrechnung. Eine vollständige PDF/A-Validierung
+    /// (veraPDF) findet im Programm nicht statt.
+    /// </summary>
+    public TemplateCheckResult CheckTemplate(byte[] pdf, SenderCompany sender, LayoutConfig layout)
+    {
+        var result = TemplateInspector.Inspect(pdf);
+        if (!result.Accepted || Probe(pdf, sender, layout) is not { } error) return result;
+
+        // Liegt es am Briefbogen? Gegenprobe ohne Briefbogen – sonst sind z. B. die Stammdaten die Ursache.
+        return Probe(null, sender, layout) is null
+            ? result with { Errors = [$"Mit diesem Briefbogen kann keine Rechnung erzeugt werden ({error.Message})."] }
+            : result with { Notes = [.. result.Notes, $"Die Probe-Rechnung war nicht möglich – bitte die Stammdaten der Absendefirma prüfen ({error.Message})."] };
+    }
+
+    /// <summary>
+    /// Erzeugt die Beispielrechnung als PDF/A-3; liefert den Fehler oder <c>null</c>. Überlauf und Überlappung zählen
+    /// nicht (Layout-Thema): Dann wird mit dem Standardlayout erneut geprobt, damit die PDF/A-Erzeugung mit diesem
+    /// Briefbogen trotzdem geprüft ist.
+    /// </summary>
+    private Exception? Probe(byte[]? template, SenderCompany sender, LayoutConfig layout)
+    {
+        var sample = LayoutSample.WorstCase(sender.Id, DateOnly.FromDateTime(_time.GetLocalNow().Date));
+        try
+        {
+            try
+            {
+                _generator.CreateFinal(sample, sender, template, layout);
+            }
+            catch (DocumentGenerationException)
+            {
+                _generator.CreateFinal(sample, sender, template, LayoutConfig.Default);
+            }
+            return null;
+        }
+        catch (DocumentGenerationException) { return null; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return ex; }
+    }
+
+    /// <summary>Speichert den Briefbogen nur, wenn die Prüfung keine Fehler ergibt.</summary>
+    public TemplateCheckResult SaveTemplate(long senderId, string fileName, byte[] pdf)
+    {
+        var sender = _senders.Get(senderId) ?? throw new KeyNotFoundException("Absendefirma nicht gefunden.");
+        var result = CheckTemplate(pdf, sender, LayoutConfig.FromJson(_senders.GetLayout(senderId)));
+        if (result.Accepted) _senders.SetTemplate(senderId, fileName, pdf);
+        return result;
+    }
+
+    /// <summary>Speichert das Layout einer Absendefirma (vorher <see cref="LayoutConfig.Validate"/> prüfen).</summary>
+    public void SaveLayout(long senderId, LayoutConfig layout)
+    {
+        var problems = layout.Validate();
+        if (problems.Count > 0) throw new ArgumentException(string.Join(Environment.NewLine, problems), nameof(layout));
+        _senders.SetLayout(senderId, layout.ToJson());
+    }
+
+    /// <summary>Zuletzt erstellte Rechnung (beliebiger Status) einer Absendefirma – für die Layout-Vorschau.</summary>
+    public Invoice? LatestInvoice(long senderId) =>
+        _invoices.List(senderId: senderId, limit: 1) is [var latest] ? _invoices.Get(latest.Id) : null;
+
+    /// <summary>Briefbogen (falls hinterlegt) und Layout einer Absendefirma (Standardlayout, falls keins gespeichert).</summary>
+    public (byte[]? Template, LayoutConfig Layout) LoadTemplate(long senderId) =>
+        (_senders.GetTemplate(senderId)?.Pdf, LayoutConfig.FromJson(_senders.GetLayout(senderId)));
+
+    /// <summary>Die Ablage-Datei kann nicht (sicher) geschrieben werden; wird als Prüfmeldung zurückgegeben.</summary>
+    private sealed class ArchiveFileException(string field, string message) : IOException(message)
+    {
+        public string Field { get; } = field;
+    }
+
+    /// <summary>
+    /// Legt die PDF schreibgeschützt ab, ohne je eine vorhandene Datei zu überschreiben. <c>true</c>, wenn die Datei in
+    /// diesem Lauf geschrieben wurde; <c>false</c>, wenn eine identische Datei (Rest eines abgebrochenen Laufs)
+    /// weiterverwendet wird.
+    /// </summary>
+    private static bool WriteArchiveFile(string path, FinalDocument doc)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (File.Exists(path)) return ReuseExisting(path, doc.Sha256);
+
+        var temp = path + ".tmp";
+        TryDelete(temp); // eigene Temp-Datei eines abgebrochenen Laufs
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(doc.Pdf);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temp, path, overwrite: false);
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            TryDelete(temp);
+            return ReuseExisting(path, doc.Sha256); // gleichzeitig entstanden
+        }
+        catch
+        {
+            TryDelete(temp);
+            throw;
+        }
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+
+        // Nachweis, dass die abgelegte Datei dem gespeicherten Hash entspricht (z. B. Abbruch auf dem Netzlaufwerk)
+        if (HashOf(path) != doc.Sha256)
+        {
+            TryDelete(path);
+            throw new ArchiveFileException("Archive",
+                $"Die abgelegte Datei stimmt nicht mit dem erzeugten Dokument überein (Schreibfehler in der Ablage?): {path}. Bitte erneut finalisieren.");
+        }
+        return true;
+    }
+
+    private static bool ReuseExisting(string path, string sha256)
+    {
+        if (HashOf(path) == sha256)
+        {
+            File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
+            return false;
+        }
+        throw new ArchiveFileException("Number",
+            $"In der Ablage liegt bereits eine Datei mit diesem Namen, die in der Datenbank nicht bekannt ist: {path}. " +
+            "Das kann z. B. nach dem Zurückspielen einer älteren Datenbank passieren. Die Datei wird nicht überschrieben – " +
+            "bitte manuell prüfen (ggf. eine andere Rechnungsnummer verwenden).");
+    }
+
+    private static string HashOf(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return;
+            File.SetAttributes(path, FileAttributes.Normal);
+            File.Delete(path);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    internal static string SafeName(string name) => ArchiveNames.SafeName(name);
+}

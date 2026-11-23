@@ -261,10 +261,10 @@ static class CoreAdapter
 
     public static CalcResult Compute(List<SpikeLine> lines)
     {
-        var core = ERechnung.Core.Calculation.InvoiceCalculator.Calculate(lines.Select(l => new ERechnung.Core.Model.InvoiceLine
+        var core = Ferdinand.Core.Calculation.InvoiceCalculator.Calculate(lines.Select(l => new Ferdinand.Core.Model.InvoiceLine
         {
             Name = l.Name, Description = l.Description, Quantity = l.Qty, UnitKey = Key(l.Unit), GrossUnitPrice = l.GrossPrice,
-            TaxCategory = Enum.Parse<ERechnung.Core.Model.TaxCategory>(l.Cat.ToString()), TaxRate = l.Rate,
+            TaxCategory = Enum.Parse<Ferdinand.Core.Model.TaxCategory>(l.Cat.ToString()), TaxRate = l.Rate,
         }).ToList());
         return new CalcResult(
             core.Lines.Select(x => new LineResult(x.Gross, x.Net, x.NetPrice, x.BasisQuantity, x.BilledQuantity)).ToList(),

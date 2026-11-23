@@ -29,8 +29,8 @@ git clone https://github.com/derolli1976/e-rechnung.git
 cd e-rechnung
 git remote rename origin github                  # Remote heißt auf dem Hauptrechner "github"
 powershell -ExecutionPolicy Bypass -File tools/validator/get-mustang.ps1
-dotnet build ERechnung.slnx
-dotnet test ERechnung.slnx                       # alle Tests müssen grün sein
+dotnet build Ferdinand.slnx
+dotnet test Ferdinand.slnx                       # alle Tests müssen grün sein
 ```
 
 Falls auch der eigene Git-Server genutzt werden soll: `git remote add origin https://git.wohldamm.app/oliver/e-rechnung.git`.

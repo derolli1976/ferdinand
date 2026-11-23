@@ -207,7 +207,7 @@ static async Task RenderPng(string pdfPath, string pngPath, uint width, uint pag
 static string FindRepoRoot()
 {
     var dir = new DirectoryInfo(AppContext.BaseDirectory);
-    while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ERechnung.slnx"))) dir = dir.Parent;
+    while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Ferdinand.slnx"))) dir = dir.Parent;
     return dir?.FullName ?? throw new InvalidOperationException("Repository nicht gefunden.");
 }
 

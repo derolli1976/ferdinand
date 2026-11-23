@@ -14,7 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\ERechnung.Core\ERechnung.Core.csproj" />
+    <ProjectReference Include="..\..\src\Ferdinand.Core\Ferdinand.Core.csproj" />
   </ItemGroup>
 
 </Project>

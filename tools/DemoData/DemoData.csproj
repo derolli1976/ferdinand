@@ -6,12 +6,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\ERechnung.Application\ERechnung.Application.csproj" />
+    <ProjectReference Include="..\..\src\Ferdinand.Application\Ferdinand.Application.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- gemeinsame, fiktive Testrechnungen -->
-    <Compile Include="..\..\tests\ERechnung.Output.Tests\Samples.cs" Link="Samples.cs" />
+    <Compile Include="..\..\tests\Ferdinand.Output.Tests\Samples.cs" Link="Samples.cs" />
   </ItemGroup>
 
 </Project>

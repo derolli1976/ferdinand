@@ -1,16 +1,18 @@
-; Installer für Ferdinand – E-Rechnungen (ZUGFeRD) für die Firmengruppe (Inno Setup 6).
+; Installer für Ferdinand – E-Rechnungen (ZUGFeRD) für kleine Firmengruppen (Inno Setup 6).
 ;
 ; Installationsmodus (Dialog beim Start, Standard „Nur für mich“):
 ;   - Nur für mich:      ohne Administratorrechte nach %LOCALAPPDATA%\Programs\Ferdinand, Startmenü des Benutzers.
 ;   - Für alle Benutzer: mit Administratorrechten nach C:\Program Files\Ferdinand, Startmenü aller Benutzer.
-;     Eine erechnung.settings.json neben Ferdinand.exe gilt dann für alle Benutzer (AppSettings liest zuerst den
-;     Programmordner, dann %ProgramData%\ERechnung, dann %APPDATA%\ERechnung).
+;     Eine ferdinand.settings.json neben Ferdinand.exe gilt dann für alle Benutzer (AppSettings liest zuerst den
+;     Programmordner, dann %ProgramData%\Ferdinand, dann %APPDATA%\Ferdinand; jeweils auch die alten Orte bis 0.2.0).
 ; Der Zielordner ist in beiden Modi änderbar. Auf der Kommandozeile: /CURRENTUSER bzw. /ALLUSERS.
 ;
 ; Update: gleiche AppId wie E-Rechnung 0.1.0. Ist bereits eine Version installiert, übernimmt Setup deren Modus und
-; Ordner (UsePreviousPrivileges, UsePreviousAppDir) – ein Update von 0.1.0 bleibt also in
-; %LOCALAPPDATA%\Programs\E-Rechnung. Die alte ERechnung.exe und die Verknüpfungen „E-Rechnung“ werden entfernt.
-; Datenbank, Ablage und Einstellungen (%APPDATA%\ERechnung usw.) liegen außerhalb des Programmordners und bleiben
+; Ordner (UsePreviousPrivileges, UsePreviousAppDir; Moduswahl und Zielordner entfallen) und zeigt vorab eine Seite
+; „Update“ mit Pfad und Version der gefundenen Installation(en) – siehe [Code]. Ein Update von 0.1.0 bleibt also in
+; %LOCALAPPDATA%\Programs\E-Rechnung. Die alte ERechnung.exe und die Verknüpfungen „E-Rechnung“ werden entfernt
+; (die Namen „ERechnung“ in [InstallDelete] sind bewusst die alten).
+; Datenbank, Ablage und Einstellungen (%APPDATA%\Ferdinand usw.) liegen außerhalb des Programmordners und bleiben
 ; bei Update und Deinstallation unberührt.
 ;
 ; Aufruf (siehe .github/workflows/release.yml), Pfade relativ zu dieser Datei:
@@ -33,7 +35,7 @@
   #define HelpDir "..\artifacts\anleitung"
 #endif
 #ifndef IconFile
-  #define IconFile "..\src\ERechnung.App\Assets\Ferdinand.ico"
+  #define IconFile "..\src\Ferdinand.App\Assets\Ferdinand.ico"
 #endif
 
 ; AppGuid nur für Testinstallationen überschreiben (nie für ein Release: sonst kein Update der Installation 0.1.0).
@@ -49,7 +51,7 @@
   #error Ferdinand.exe fehlt in SourceDir - zuerst dotnet publish ausfuehren
 #endif
 #if !FileExists(AddBackslash(SourcePath) + IconFile) && !FileExists(IconFile)
-  #error Programmsymbol fehlt (IconFile, Standard src\ERechnung.App\Assets\Ferdinand.ico)
+  #error Programmsymbol fehlt (IconFile, Standard src\Ferdinand.App\Assets\Ferdinand.ico)
 #endif
 
 [Setup]
@@ -68,7 +70,8 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog commandline
 UsePreviousPrivileges=yes
 DefaultDirName={autopf}\{#AppName}
-DisableDirPage=no
+; Zielordner nur bei einer Neuinstallation abfragen (bei einem Update gilt der bisherige)
+DisableDirPage=auto
 UsePreviousAppDir=yes
 DisableProgramGroupPage=yes
 DefaultGroupName={#AppName}
@@ -99,7 +102,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [InstallDelete]
 ; Bibliotheken einer älteren Version entfernen (self-contained: neue Laufzeit, ggf. andere Dateinamen).
-; erechnung.settings.json bleibt erhalten.
+; ferdinand.settings.json (bzw. erechnung.settings.json bis 0.2.0) bleibt erhalten.
 Type: files; Name: "{app}\*.dll"
 ; Programm unter altem Namen (E-Rechnung 0.1.0: ERechnung.exe)
 Type: files; Name: "{app}\ERechnung.exe"
@@ -123,3 +126,63 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// Update-Hinweis: Ist Ferdinand (bzw. E-Rechnung 0.1.0) schon installiert, zeigt eine eigene Seite Modus, Ordner und
+// Version jeder gefundenen Installation und welche davon aktualisiert wird. Gesucht wird im Uninstall-Schlüssel der
+// AppId – „Nur für mich“ unter HKCU, „Für alle Benutzer“ unter HKLM (64 Bit).
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{#AppGuid}}_is1';
+
+function FindInstall(RootKey: Integer; var Location, Version: String): Boolean;
+begin
+  Location := '';
+  Version := '';
+  Result := RegQueryStringValue(RootKey, UninstallKey, 'InstallLocation', Location);
+  if Result then
+  begin
+    if not RegQueryStringValue(RootKey, UninstallKey, 'DisplayVersion', Version) then Version := 'unbekannt';
+    Location := RemoveBackslashUnlessRoot(Location);
+  end;
+end;
+
+function DescribeInstall(Mode, Location, Version: String; Updated: Boolean): String;
+begin
+  Result := Mode + #13#10 + '    Ordner:  ' + Location + #13#10 + '    Version: ' + Version + #13#10;
+  if Updated then
+    Result := Result + '    Aktion:  Update auf Version {#AppVersion}' + #13#10
+  else
+    Result := Result + '    Aktion:  keine (anderer Installationsmodus)' + #13#10;
+end;
+
+procedure InitializeWizard;
+var
+  UserLocation, UserVersion, AllLocation, AllVersion, Details, Caption, Description: String;
+  HasUser, HasAll, CurrentFound: Boolean;
+begin
+  HasUser := FindInstall(HKCU, UserLocation, UserVersion);
+  HasAll := FindInstall(HKLM64, AllLocation, AllVersion);
+  if not (HasUser or HasAll) then Exit;
+
+  Details := '';
+  if HasUser then
+    Details := Details + DescribeInstall('Nur für mich (Benutzer ' + GetUserNameString + ')', UserLocation, UserVersion,
+      not IsAdminInstallMode) + #13#10;
+  if HasAll then
+    Details := Details + DescribeInstall('Für alle Benutzer', AllLocation, AllVersion, IsAdminInstallMode) + #13#10;
+  Details := Details + 'Datenbank, Ablage und Einstellungen liegen außerhalb des Programmordners und bleiben erhalten. ' +
+    'Bitte Ferdinand vorher auf allen Arbeitsplätzen beenden.';
+
+  CurrentFound := (IsAdminInstallMode and HasAll) or ((not IsAdminInstallMode) and HasUser);
+  if CurrentFound then
+  begin
+    Caption := 'Ferdinand ist auf diesem Rechner bereits installiert.';
+    Description := 'Setup führt ein Update der vorhandenen Installation durch. Gefundene Installationen:';
+  end
+  else
+  begin
+    Caption := 'Ferdinand ist bereits in einem anderen Installationsmodus installiert.';
+    Description := 'Setup legt eine zusätzliche Installation an; die vorhandene bleibt unverändert. Gefundene Installationen:';
+  end;
+  CreateOutputMsgMemoPage(wpWelcome, 'Update', Caption, Description, Details);
+end;

@@ -1,10 +1,10 @@
 # Ferdinand
 
-**E-Rechnungen (ZUGFeRD) für die Firmengruppe**
+**E-Rechnungen (ZUGFeRD) für kleine Firmengruppen**
 
 Ferdinand ist ein Windows-Desktop-Programm zum Schreiben einfacher Rechnungen als **E-Rechnung im ZUGFeRD-Format**
-(Profil EN 16931 / Comfort): eine PDF/A-3-Datei mit eingebetteten XML-Rechnungsdaten. Entwickelt für eine
-Firmengruppe mit mehreren Absendefirmen, einseitige Rechnungen mit höchstens drei Positionen und Bruttopreisen.
+(Profil EN 16931 / Comfort): eine PDF/A-3-Datei mit eingebetteten XML-Rechnungsdaten. Gedacht für kleine
+Firmengruppen mit mehreren Absendefirmen, einseitige Rechnungen mit höchstens drei Positionen und Bruttopreisen.
 
 > ## ⚠️ Haftungsausschluss – keine Garantie
 >
@@ -60,11 +60,11 @@ Die Anleitungen lassen sich als PDF erzeugen (siehe [docs/anleitung/README.md](d
 ## Bauen, testen, ausprobieren
 
 ```
-dotnet build ERechnung.slnx
-dotnet test ERechnung.slnx
+dotnet build Ferdinand.slnx
+dotnet test Ferdinand.slnx
 
 # lauffähiger Ordner ohne .NET-Installation
-dotnet publish src/ERechnung.App -c Release -r win-x64 --self-contained -o artifacts/app
+dotnet publish src/Ferdinand.App -c Release -r win-x64 --self-contained -o artifacts/app
 
 # fiktive Demodaten anlegen und beim ersten Start als Datenordner wählen
 dotnet run --project tools/DemoData -- <Ordner>
@@ -96,13 +96,13 @@ Der Installer ([installer/Ferdinand.iss](installer/Ferdinand.iss)) fragt beim St
   Ordner mit `/DIR=…`.
 - Die Anleitungen werden als `Hilfe\Ferdinand-Bedienung.pdf` und `Hilfe\Ferdinand-Einrichtung.pdf` im Programmordner
   mitinstalliert.
-- Bei „Für alle Benutzer“ gilt eine `erechnung.settings.json` neben `Ferdinand.exe` als Vorgabe der Speicherorte für
-  alle Benutzer (gelesen wird zuerst der Programmordner, dann `%ProgramData%\ERechnung`, dann `%APPDATA%\ERechnung`).
+- Bei „Für alle Benutzer“ gilt eine `ferdinand.settings.json` neben `Ferdinand.exe` als Vorgabe der Speicherorte für
+  alle Benutzer (gelesen wird zuerst der Programmordner, dann `%ProgramData%\Ferdinand`, dann `%APPDATA%\Ferdinand`).
   Bei „Nur für mich“ hat jeder Benutzer seinen eigenen Programmordner; eine gemeinsame Vorgabe gehört dann nach
-  `%ProgramData%\ERechnung\erechnung.settings.json`.
+  `%ProgramData%\Ferdinand\ferdinand.settings.json`.
 - **Update:** Ein neuer Installer installiert über die vorhandene Version; Modus und Ordner der bisherigen
   Installation werden übernommen (ohne erneute Abfrage des Modus). Datenbank, Ablage und Einstellungen liegen
-  außerhalb des Programmordners und bleiben bei Update und Deinstallation erhalten; `erechnung.settings.json` im
+  außerhalb des Programmordners und bleiben bei Update und Deinstallation erhalten; `ferdinand.settings.json` im
   Programmordner bleibt ebenfalls erhalten.
 - **Update von E-Rechnung 0.1.0:** gleiche Installations-ID, daher ein normales Update. Das Programm bleibt im
   bisherigen Ordner `%LOCALAPPDATA%\Programs\E-Rechnung`; die alte `ERechnung.exe` und die Verknüpfungen „E-Rechnung“
@@ -115,22 +115,22 @@ Lokal (mit installiertem Inno Setup 6, Pfade relativ zu `installer\`):
 
 ```
 dotnet run --project tools/DocBuild
-dotnet publish src/ERechnung.App -c Release -r win-x64 --self-contained -o artifacts/app
+dotnet publish src/Ferdinand.App -c Release -r win-x64 --self-contained -o artifacts/app
 "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 /DNumericVersion=1.0.0 installer\Ferdinand.iss
 ```
 
-ISCC bricht ab, wenn `Ferdinand.exe`, das Programmsymbol (`src/ERechnung.App/Assets/Ferdinand.ico`) oder eine der
+ISCC bricht ab, wenn `Ferdinand.exe`, das Programmsymbol (`src/Ferdinand.App/Assets/Ferdinand.ico`) oder eine der
 beiden PDFs fehlt.
 
 ## Aufbau
 
 | Projekt | Inhalt |
 |---|---|
-| `src/ERechnung.Core` | Domänenmodell, Rechenkern (`InvoiceCalculator`), Prüfregeln (`InvoiceValidator`, `CorrectionRules`) |
-| `src/ERechnung.Data` | SQLite-Datenbank (Dapper), Schema mit Sperr-Triggern, Repositories |
-| `src/ERechnung.Output` | PDF-Rendering auf dem Briefbogen (PDFsharp), ZUGFeRD-XML und PDF/A-3, Briefbogen-Prüfung |
-| `src/ERechnung.Application` | Abläufe: Prüfen, Vorschau, Finalisieren, Ablage, Einstellungen, Sitzungssperre |
-| `src/ERechnung.App` | WPF-Oberfläche (MVVM) |
+| `src/Ferdinand.Core` | Domänenmodell, Rechenkern (`InvoiceCalculator`), Prüfregeln (`InvoiceValidator`, `CorrectionRules`) |
+| `src/Ferdinand.Data` | SQLite-Datenbank (Dapper), Schema mit Sperr-Triggern, Repositories |
+| `src/Ferdinand.Output` | PDF-Rendering auf dem Briefbogen (PDFsharp), ZUGFeRD-XML und PDF/A-3, Briefbogen-Prüfung |
+| `src/Ferdinand.Application` | Abläufe: Prüfen, Vorschau, Finalisieren, Ablage, Einstellungen, Sitzungssperre |
+| `src/Ferdinand.App` | WPF-Oberfläche (MVVM) |
 | `tests/…` | Unit- und Integrationstests (xUnit, Mustang) |
 | `tools/DemoData` | legt einen Datenordner mit fiktiven Demodaten an |
 | `tools/DocBuild` | erzeugt die Anleitungen als PDF (für Installer und Hilfe-Menü) und die Bildschirmfotos |

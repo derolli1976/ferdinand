@@ -58,10 +58,10 @@ jobs:
         run: ./tools/validator/get-mustang.ps1
 
       - name: Bauen
-        run: dotnet build ERechnung.slnx -c Release
+        run: dotnet build Ferdinand.slnx -c Release
 
       - name: Testen
-        run: dotnet test ERechnung.slnx -c Release --no-build --logger trx --results-directory artifacts/testresults
+        run: dotnet test Ferdinand.slnx -c Release --no-build --logger trx --results-directory artifacts/testresults
 
       - name: Testergebnisse sichern
         if: failure()
@@ -83,7 +83,7 @@ jobs:
 
       - name: Veröffentlichen (self-contained, win-x64)
         run: >
-          dotnet publish src/ERechnung.App -c Release -r win-x64 --self-contained
+          dotnet publish src/Ferdinand.App -c Release -r win-x64 --self-contained
           -o artifacts/app
           -p:Version=${{ steps.version.outputs.version }}
           -p:FileVersion=${{ steps.version.outputs.numeric }}.0

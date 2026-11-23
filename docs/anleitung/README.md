@@ -32,5 +32,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/DocBuild/screenshots.p
 
 Das Skript veröffentlicht die App nach `artifacts/app`, legt Demodaten unter `artifacts/demo-anleitung` an, bedient
 die App per UI-Automation und speichert die Bilder unter `bilder/`. Voraussetzungen: entsperrter Bildschirm,
-keine Benutzereinstellungen unter `%APPDATA%\ERechnung` (sonst erscheint der Startdialog nicht), .NET-SDK im PATH
+keine Benutzereinstellungen unter `%APPDATA%\Ferdinand` (sonst erscheint der Startdialog nicht), .NET-SDK im PATH
 (siehe `DOTNET_ROOT` in der Entwicklungsumgebung). Während des Laufs Maus und Tastatur nicht benutzen.

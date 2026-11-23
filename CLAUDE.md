@@ -17,6 +17,9 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - Release **v0.2.0 „Ferdinand“** veröffentlicht (Umbenennung, Menü, neue UI, Installer, Hilfe-PDFs; PLAN 19).
 - **Phase 7** (Feinschliff: Kundennummer statt Namensabgleich, Admin-PIN für Firmenstammdaten/Layout; Schema 4;
   PLAN 20) ist umgesetzt. Nach Schema 4 lehnt 0.2.0 die Datenbank ab – Release nur mit Update aller Benutzer.
+- **Phase 8** (Untertitel „für kleine Firmengruppen“, Umbenennung ERechnung → Ferdinand in Code, Projekten und
+  Laufzeitpfaden inkl. `ferdinand.db`, Update-Seite im Installer; PLAN 21) ist umgesetzt. Alte Namen (bis 0.2.0)
+  stehen nur noch in `LegacyNames`, im Installer ([InstallDelete]) und in der Historie von PLAN.md.
 - **Phase 6** (Test auf Terminal Server inkl. `Windows.Data.Pdf`, AppLocker, Signatur, Betriebsdoku/NTFS/Snapshots,
   PLAN 17.4) ist vom Nutzer **aufgeschoben** – nicht von sich aus starten, nur wenn er sie wieder aufgreift.
 - Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen
@@ -25,9 +28,9 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 ## Bauen und testen
 
 ```
-dotnet build ERechnung.slnx
-dotnet test ERechnung.slnx
-dotnet publish src/ERechnung.App -c Release -r win-x64 --self-contained -o artifacts/app
+dotnet build Ferdinand.slnx
+dotnet test Ferdinand.slnx
+dotnet publish src/Ferdinand.App -c Release -r win-x64 --self-contained -o artifacts/app
 dotnet run --project tools/DemoData -- <Ordner>     # fiktive Demodaten
 dotnet run --project tools/DocBuild                 # Anleitungen als PDF
 ```
