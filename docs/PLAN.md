@@ -948,3 +948,13 @@ Entscheidungen (2026-11-23, Rückfragen 1–6 wie empfohlen):
   (Spaltenbreiten so gewählt, dass die Demodaten ungekürzt passen; zu lange Texte werden mit „…“ gekürzt).
 - „Über Ferdinand“ nennt das Open XML SDK.
 - Gesamt **529 Tests**, alle grün.
+
+### 23.2 Release 0.3.0 (2026-11-23)
+
+- Umfang: Phasen 7–10 (Kundennummer und Admin-PIN, Umbenennung auf „Ferdinand“ mit Update-Seite im Installer,
+  Positionen ein-/ausblenden, Drucken und Versanddatum, Rechnungsliste als Excel/PDF).
+- Vorher lokaler Probelauf des Installers durch den Nutzer (Update von 0.1.0, Druck auf Papier, Excel-Export): ok.
+- Tag `v0.3.0` (annotiert), Release-Action erfolgreich (Build, 529 Tests, Installer); Release
+  https://github.com/derolli1976/e-rechnung/releases/tag/v0.3.0 mit `Ferdinand-Setup-0.3.0.exe` und `.sha256`.
+- **Rollout:** alle Benutzer gleichzeitig aktualisieren – ab 0.3.0 heißt die Datenbank `ferdinand.db` (Schema 4);
+  0.2.0 und älter finden bzw. öffnen sie nicht mehr.

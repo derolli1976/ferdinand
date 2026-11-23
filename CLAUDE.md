@@ -24,6 +24,7 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   ist umgesetzt.
 - **Phase 10** (Rechnungsliste als Excel/PDF exportieren und drucken, Menü Datei → Rechnungsliste; PLAN 23) ist
   umgesetzt.
+- Release **v0.3.0** veröffentlicht (Phasen 7–10; PLAN 23.2).
 - **Phase 6** (Test auf Terminal Server inkl. `Windows.Data.Pdf`, AppLocker, Signatur, Betriebsdoku/NTFS/Snapshots,
   PLAN 17.4) ist vom Nutzer **aufgeschoben** – nicht von sich aus starten, nur wenn er sie wieder aufgreift.
 - Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen
