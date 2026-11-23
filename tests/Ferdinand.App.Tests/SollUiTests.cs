@@ -40,7 +40,7 @@ public sealed class SollUiTests : IDisposable
         vm.Lines[0].Name = "Etiketten";
         vm.Lines[0].Quantity = "25";
         vm.Lines[0].UnitKey = "TSD";
-        vm.Lines[0].GrossPrice = "12,50";
+        vm.Lines[0].Price = "12,50";
     }
 
     private static readonly ValidationIssue Warning = new("TaxRate", "Steuersatz 35 % ist ungewöhnlich hoch.", IssueSeverity.Warning);

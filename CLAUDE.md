@@ -9,7 +9,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - Vor einer Phase oder bei offenen Entscheidungen: **nummerierte Rückfragen, jeweils mit eigener Empfehlung**.
   Der Nutzer antwortet knapp per Nummer („1. … 2. …“).
 - Fachlicher Rahmen: Firmengruppe, Einzelplatz auf Windows Terminal Server (Windows Server 2022), Daten auf
-  Netzlaufwerk, Bruttopreise, Einheit „1000 Stück“, max. 3 Positionen, einseitige Rechnungen.
+  Netzlaufwerk, Brutto- oder Nettopreise je Absendefirma (Standard brutto), Einheit „1000 Stück“, max. 3 Positionen,
+  einseitige Rechnungen.
 
 ## Projektstand (Stand 2026-11-23)
 
@@ -25,6 +26,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - **Phase 10** (Rechnungsliste als Excel/PDF exportieren und drucken, Menü Datei → Rechnungsliste; PLAN 23) ist
   umgesetzt.
 - Release **v0.3.0** veröffentlicht (Phasen 7–10; PLAN 23.2).
+- **Phase 11** (Brutto- oder Nettoeinzelpreise je Absendefirma, Schema 5, Version 0.4.0; PLAN 24) ist umgesetzt.
+  Nach Schema 5 lehnt 0.3.0 die Datenbank ab – Release nur mit Update aller Benutzer. Lizenz: MIT (`LICENSE`).
 - **Phase 6** (Test auf Terminal Server inkl. `Windows.Data.Pdf`, AppLocker, Signatur, Betriebsdoku/NTFS/Snapshots,
   PLAN 17.4) ist vom Nutzer **aufgeschoben** – nicht von sich aus starten, nur wenn er sie wieder aufgreift.
 - Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen

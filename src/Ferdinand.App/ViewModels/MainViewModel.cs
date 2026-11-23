@@ -230,8 +230,8 @@ public sealed partial class MainViewModel : ObservableObject
                          "Nummer und Datum der Ursprungsrechnung sowie die Positionen werden von Hand eingetragen. " +
                          "Für Rechnungen aus diesem Programm bitte „Stornieren“ bzw. „Rechnungskorrektur“ verwenden – " +
                          "nur dann wird der Betrag gegen die Ursprungsrechnung geprüft.")) return;
-        var senderId = SenderFilter?.Value ?? senders[0].Id;
-        var id = _services.Invoices.CreateExternalCorrection(senderId, DateOnly.FromDateTime(DateTime.Today));
+        var sender = senders.FirstOrDefault(s => s.Id == SenderFilter?.Value) ?? senders[0];
+        var id = _services.Invoices.CreateExternalCorrection(sender.Id, DateOnly.FromDateTime(DateTime.Today), sender.PriceMode);
         _ui.ShowEditor(new InvoiceEditorViewModel(_services, _ui, _services.Invoices.Get(id)!));
         Refresh();
     }
@@ -338,8 +338,8 @@ public sealed partial class MainViewModel : ObservableObject
         return SortLikeView(rows).Select(r =>
         {
             var sign = r.IsCorrection ? -1m : 1m;
-            var lines = _services.Invoices.Get(r.Summary.Id)?.Lines ?? [];
-            var calc = InvoiceCalculator.Calculate(lines);
+            var invoice = _services.Invoices.Get(r.Summary.Id);
+            var calc = invoice is null ? InvoiceCalculator.Calculate([]) : InvoiceCalculator.Calculate(invoice);
             return new InvoiceListEntry(r.Number, r.Kind, r.Summary.InvoiceDate, r.SenderName, r.Summary.CustomerNumber, r.Recipient,
                 sign * calc.NetTotal, sign * calc.TaxTotal, sign * r.Summary.GrossTotal, r.StatusText, r.CorrectionText,
                 r.Summary.SentAt is { } sent ? DateOnly.FromDateTime(sent.LocalDateTime) : null);

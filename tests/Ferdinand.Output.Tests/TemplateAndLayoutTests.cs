@@ -81,7 +81,7 @@ public class LayoutTests
     private static RenderResult Render(LayoutConfig layout, Ferdinand.Core.Model.Invoice? inv = null)
     {
         inv ??= LayoutSample.WorstCase(1, new DateOnly(2026, 11, 22));
-        return InvoicePdfRenderer.Render(new RenderRequest(inv, Sender(), InvoiceCalculator.Calculate(inv.Lines), null, layout, Draft: true));
+        return InvoicePdfRenderer.Render(new RenderRequest(inv, Sender(), InvoiceCalculator.Calculate(inv), null, layout, Draft: true));
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class LayoutTests
     {
         var inv = LayoutSample.WorstCase(1, new DateOnly(2026, 11, 22));
         Assert.Equal(3, inv.Lines.Count);
-        Assert.NotEqual(0m, InvoiceCalculator.Calculate(inv.Lines).RoundingAmount);
+        Assert.NotEqual(0m, InvoiceCalculator.Calculate(inv).RoundingAmount);
         var r = Render(LayoutConfig.Default);
         Assert.False(r.Overflow);
         Assert.True(r.Warnings.Count == 0, string.Join(" | ", r.Warnings));

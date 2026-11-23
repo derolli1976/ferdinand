@@ -59,9 +59,9 @@ public sealed class InvoiceRepositoryTests : IDisposable
         FreeText = "Vielen Dank für Ihren Auftrag.",
         Lines =
         [
-            new() { Name = "Etiketten", Description = "Format 50x30 mm\nweiß", Quantity = 25.0000m, UnitKey = "TSD", GrossUnitPrice = 12.50m },
-            new() { Name = "Kleinteil", Quantity = 12_500m, UnitKey = "STK", GrossUnitPrice = 0.0279m },
-            new() { Name = "Schulung", Quantity = 1.5m, UnitKey = "STD", GrossUnitPrice = 10.5044m, TaxCategory = TaxCategory.E, TaxRate = 0m, ExemptionReason = "Steuerfrei gemäß § 4 UStG" },
+            new() { Name = "Etiketten", Description = "Format 50x30 mm\nweiß", Quantity = 25.0000m, UnitKey = "TSD", UnitPrice = 12.50m },
+            new() { Name = "Kleinteil", Quantity = 12_500m, UnitKey = "STK", UnitPrice = 0.0279m },
+            new() { Name = "Schulung", Quantity = 1.5m, UnitKey = "STD", UnitPrice = 10.5044m, TaxCategory = TaxCategory.E, TaxRate = 0m, ExemptionReason = "Steuerfrei gemäß § 4 UStG" },
         ],
     };
 
@@ -93,8 +93,8 @@ public sealed class InvoiceRepositoryTests : IDisposable
 
             Assert.Equal(25.0000m, loaded.Lines[0].Quantity);
             Assert.Equal("25.0000", loaded.Lines[0].Quantity.ToString(CultureInfo.InvariantCulture)); // Skalierung bleibt
-            Assert.Equal(0.0279m, loaded.Lines[1].GrossUnitPrice);
-            Assert.Equal(10.5044m, loaded.Lines[2].GrossUnitPrice);
+            Assert.Equal(0.0279m, loaded.Lines[1].UnitPrice);
+            Assert.Equal(10.5044m, loaded.Lines[2].UnitPrice);
             Assert.Equal(1.5m, loaded.Lines[2].Quantity);
 
             using var c = _db.Open();
@@ -146,7 +146,7 @@ public sealed class InvoiceRepositoryTests : IDisposable
     public void UpdateDraft_ReplacesLines()
     {
         var id = _invoices.CreateDraft(Draft());
-        var updated = _invoices.Get(id)! with { Lines = [new InvoiceLine { Name = "Neu", Quantity = 2, GrossUnitPrice = 5m }], Number = "RE-X" };
+        var updated = _invoices.Get(id)! with { Lines = [new InvoiceLine { Name = "Neu", Quantity = 2, UnitPrice = 5m }], Number = "RE-X" };
         _invoices.UpdateDraft(updated);
 
         var loaded = _invoices.Get(id)!;
@@ -190,6 +190,7 @@ public sealed class InvoiceRepositoryTests : IDisposable
     [InlineData("UPDATE invoices SET free_text = 'x' WHERE id = @id")]
     [InlineData("UPDATE invoices SET status = 'Draft' WHERE id = @id")]
     [InlineData("UPDATE invoices SET gross_total = '0' WHERE id = @id")]
+    [InlineData("UPDATE invoices SET price_mode = 'Net' WHERE id = @id")]
     [InlineData("UPDATE invoices SET status = 'Sent', sent_at = '2026-11-22T10:00:00.0000000+01:00', number = 'X' WHERE id = @id")]
     [InlineData("DELETE FROM invoices WHERE id = @id")]
     [InlineData("UPDATE invoice_lines SET gross_unit_price = '1' WHERE invoice_id = @id")]

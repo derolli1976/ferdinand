@@ -3,7 +3,7 @@
 Einfaches Werkzeug zur Erfassung von Rechnungen (max. 3 Positionen, einseitig) und Erzeugung von
 ZUGFeRD-Rechnungen (PDF/A-3 mit eingebettetem XML, Profil **EN 16931 / Comfort**) für eine Firmengruppe.
 
-Stand: 2026-11-22 · Status: freigegeben, Entscheidungen siehe Abschnitt 9 · Phasen 0–5 umgesetzt (Abschnitte 10–15) · Review und Phase 5b siehe Abschnitt 17
+Stand: 2026-11-23 · Status: freigegeben, Entscheidungen siehe Abschnitt 9 · Phasen 0–5 umgesetzt (Abschnitte 10–15) · Review und Phase 5b siehe Abschnitt 17 · Phasen 7–11 siehe Abschnitte 20–24
 
 ---
 
@@ -14,7 +14,7 @@ Stand: 2026-11-22 · Status: freigegeben, Entscheidungen siehe Abschnitt 9 · Ph
 | Einsatz | Einzelplatz, lauffähig auf Windows Terminal Server |
 | Profil | ZUGFeRD 2.x, EN 16931 (Comfort) |
 | Positionen | max. 3, mehrzeilig (Bezeichnung + Beschreibung), kein Artikelstamm |
-| Beträge | alle **brutto** erfasst; Steuer wird mit der Gesamtsumme ausgewiesen |
+| Beträge | alle **brutto** erfasst; Steuer wird mit der Gesamtsumme ausgewiesen. Ab Phase 11 je Absendefirma wahlweise **netto** (Abschnitt 24) |
 | Steuerfälle | Regelsatz 19 %, ermäßigt 7 %, gemischt, steuerfrei, Reverse Charge, innergemeinschaftlich, Export |
 | Rabatte/Zuschläge | keine – nur Positionen |
 | Einheiten | 1000 Stück, Stück, Stunde, Pauschal, kg, … (Auswahlliste) |
@@ -75,8 +75,8 @@ Leistungszeitraum, Bestellnummer, Referenz, Ansprechpartner, Zahlungsbedingungen
 Freitext, Status, Zeitstempel (erstellt, finalisiert, versendet), Dateipfad, SHA-256-Hash der PDF.
 
 **Position** (`InvoiceLine`, 1–3 je Rechnung)
-Bezeichnung, Beschreibung (mehrzeilig), Menge, Einheit, Bruttoeinzelpreis, Steuerkategorie, Steuersatz,
-Befreiungsgrund (Text, bei 0 %).
+Bezeichnung, Beschreibung (mehrzeilig), Menge, Einheit, Einzelpreis (brutto oder netto nach der Preisart der
+Rechnung, Abschnitt 24), Steuerkategorie, Steuersatz, Befreiungsgrund (Text, bei 0 %).
 
 **Wiederverwendung ohne Artikelstamm:** Empfänger werden über eine Auswahlliste mit Suche übernommen.
 Positionen, Zahlungsbedingungen und Freitexte werden aus früheren Rechnungen per „Übernehmen aus …“
@@ -85,6 +85,8 @@ bzw. als Vorschlagsliste (zuletzt verwendet) angeboten. „Rechnung duplizieren�
 ---
 
 ## 4. Rechenlogik
+
+Dieser Abschnitt beschreibt die Bruttoerfassung. Für Nettoeinzelpreise (ab Phase 11) siehe Abschnitt 24.
 
 ### 4.1 Positionen
 
@@ -958,3 +960,77 @@ Entscheidungen (2026-11-23, Rückfragen 1–6 wie empfohlen):
   https://github.com/derolli1976/e-rechnung/releases/tag/v0.3.0 mit `Ferdinand-Setup-0.3.0.exe` und `.sha256`.
 - **Rollout:** alle Benutzer gleichzeitig aktualisieren – ab 0.3.0 heißt die Datenbank `ferdinand.db` (Schema 4);
   0.2.0 und älter finden bzw. öffnen sie nicht mehr.
+
+---
+
+## 24. Phase 11 – Brutto- oder Nettoeinzelpreise (2026-11-23)
+
+Anlass: Das Werkzeug soll auch für Firmen einsetzbar sein, die mit Nettopreisen arbeiten. Aufwandschätzung vorab:
+etwa eine Phase im Umfang von Phase 7/9.
+
+Entscheidungen (2026-11-23, Rückfragen 1–5 wie empfohlen):
+
+1. **Preisart je Absendefirma** (`SenderCompany.PriceMode`, im JSON der Firma als Text, fehlt = brutto) – hinter der
+   Admin-PIN. Keine Auswahl je Rechnung.
+2. Wechsel der Einstellung ist jederzeit erlaubt. **Jede Rechnung speichert ihre Preisart** (`invoices.price_mode`):
+   finalisierte Rechnungen und gespeicherte Entwürfe behalten sie. Festlegung zur Umsetzung:
+   - neue Rechnung und **Wechsel der Absendefirma in der Maske** → Preisart der gewählten Firma; waren schon Preise
+     eingetragen, erscheint ein Hinweis („… gelten jetzt als netto. Bitte prüfen.“);
+   - geöffneter Entwurf mit abweichender Firmeneinstellung → bleibt bei seiner Preisart, Hinweis;
+   - **Duplizieren** übernimmt die Preisart der Quelle (Beträge bleiben gleich);
+   - **Storno/Korrektur** mit Bezug: Preisart der Ursprungsrechnung, sonst Fehler (`CorrectionRules`); ein Storno
+     mit anderer Preisart gilt als „nicht unverändert“. Korrektur zu einer Altrechnung: Preisart der Firma.
+   - Vorschläge „frühere Positionen“ nur aus Rechnungen derselben Preisart.
+3. **Summenblock netto**: „Nettobetrag – zzgl. x % USt (je Satz) – Gesamtbetrag“ (fett, mit Linie); ohne
+   steuerpflichtige Positionen nur der Gesamtbetrag. Gleich in Maske und PDF.
+4. **Spalte** „Einzelpreis brutto“ bzw. „Einzelpreis netto“ (bricht in der Spalte zweizeilig um). Hinweis über der
+   Tabelle bei Nettopreisen „Einzelpreise und Positionswerte in Euro zzgl. Umsatzsteuer.“ (bisher fest „Alle Beträge
+   in Euro inkl. Umsatzsteuer.“). Die Spalte „Gesamt“ zeigt den Positionswert in der Preisart der Rechnung.
+5. Eigene Phase 11, **Version 0.4.0** (Schema 5).
+
+Rechenweg netto (`InvoiceCalculator.Calculate(lines, PriceMode.Net)`):
+
+```
+Positionsnetto  = round2(Menge × Nettopreis)            (BT-131, = erfasster Positionswert)
+Gruppennetto    = Σ Positionsnetto je Kategorie+Satz    (BT-116)
+Gruppensteuer   = round2(Gruppennetto × Satz)            (BT-117, BR-CO-17 per Konstruktion)
+Zahlbetrag      = Σ Netto + Σ Steuer = BT-112 = BT-115   (kein Rundungsbetrag BT-114)
+```
+
+Nettopreis/Basismenge im XML (BT-146/149) wie bisher über `PriceFor`. Die Bruttologik (Abschnitt 4, 9.1) ist
+unverändert.
+
+### 24.1 Stand Phase 11 (2026-11-23)
+
+- **Modell**: `PriceMode { Gross, Net }` (JSON als Text), `Invoice.PriceMode`, `SenderCompany.PriceMode`.
+  `InvoiceLine.GrossUnitPrice` → `UnitPrice`, `LineCalculation.Gross` → `Amount` (Positionswert in der Preisart),
+  `InvoiceCalculation.PriceMode`; `InvoiceCalculator.Calculate(Invoice)` rechnet in der gespeicherten Preisart – alle
+  Aufrufer im Code verwenden diese Überladung. Texte zentral in `PriceTexts`.
+- **Schema 5** (`Schema.MigrateV5`): `invoices.price_mode TEXT NOT NULL DEFAULT 'Gross' CHECK (… IN ('Gross','Net'))`,
+  Sperr-Trigger mit der neuen Spalte neu angelegt. Vorhandene Rechnungen = brutto. Spalte `gross_unit_price` behält
+  ihren Namen (enthält den Einzelpreis in der Preisart der Rechnung). `gross_total` = Zahlbetrag (auch netto).
+  **Danach lehnt 0.3.0 die Datenbank ab – alle Benutzer gleichzeitig aktualisieren.**
+- **Korrekturbetrag**: Der Vergleich je Steuergruppe bleibt „brutto“ (Netto + Steuer der Gruppe); da Korrekturen die
+  Preisart der Ursprungsrechnung haben, ist er in beiden Preisarten richtig.
+- **Oberfläche**: Absendefirmen – Gruppe „Rechnungen“ mit „Einzelpreise erfassen als“ (gesperrt ohne PIN).
+  Rechnungsmaske – Hinweis über den Positionen, „€ brutto/€ netto“ und Tooltip am Preisfeld, Summen je Preisart,
+  Hinweise zur Preisart (blockieren nicht).
+- **Layout-Beispiel** bleibt brutto mit Rundungszeile (höchster Summenblock).
+- **Kopfzeile der Positionstabelle eine Zeile höher**: „Einzelpreis brutto/netto“ bricht in der Spalte (22 mm)
+  zweizeilig um – bei allen Rechnungen, auch brutto. Entwürfe, die mit 0.3.0 knapp passten, können jetzt
+  „überschreitet den unteren Rand“ melden; ebenso kann ein Layout, das genau auf das alte Layout-Beispiel abgestimmt
+  war, im Layout-Editor einen Überlauf melden (vgl. 20.1).
+- **Demodaten**: Service GmbH arbeitet mit Nettopreisen (SV-2026-0040 finalisiert, neuer Entwurf SV-2026-0041; den
+  Korrekturentwurf zu SV-2026-0040 für Abb. 10 legt erst das Bildschirmfoto-Skript an). Neue Bilder
+  `b11-nettopreise.png`, `b12-netto-pdf.png`; alle Bildschirmfotos erneuert.
+- **Beispielrechnungen** `netto_*` (gemischte Sätze mit Tsd., Bruchmengen, Kleinstpreis, steuerfrei gemischt,
+  Teilkorrektur) – alle mit Mustang geprüft (PDF/A-3 und EN 16931 gültig).
+- Anleitungen: Bedienung („Wie gerechnet wird“ mit Brutto/Netto/Wechsel, Korrekturen, Liste, Meldungen; Abbildungen
+  neu nummeriert), Einrichtung (Preisart, Hinweis zum Update auf 0.4.0). README mit Lizenzabschnitt.
+- **Lizenz**: MIT (`LICENSE`, Inhaber Oliver Stock); der Installer legt sie als `LICENSE.txt` in den Programmordner
+  (lokal mit ISCC geprüft). GitHub-Repository bleibt privat (Entscheidung des Nutzers); Beschreibung und Themen dort
+  gesetzt, die Lizenz erkennt GitHub aus `LICENSE`.
+- `spike/` (nicht in der Solution) an die Umbenennungen angepasst, baut wieder.
+- Gesamt **570 Tests**, alle grün (neu u. a.: Nettorechnung mit EN-Regeln im Sweep, Korrekturregeln, Migration v4→v5
+  mit Sperre, Preisart bei Duplikat/Korrektur/Altkorrektur, Vorschläge je Preisart, Maske und Absendefirmen, XML).
+

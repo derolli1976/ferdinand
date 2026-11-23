@@ -174,4 +174,30 @@ public class CorrectionRulesTests
         Assert.Contains(CorrectionRules.Validate(storno, original, []), i => i.IsError && i.Field == "Recipient");
         Assert.DoesNotContain(CorrectionRules.Validate(storno, original, []), i => i.IsWarning);
     }
+
+    // ---- Phase 11: Preisart ----
+
+    [Fact]
+    public void Correction_WithOtherPriceMode_IsRejected()
+    {
+        var issues = CorrectionRules.Validate(Correction(Line(1, 11.90m, name: "A")) with { PriceMode = PriceMode.Net }, Original, []);
+        Assert.Contains(issues, i => i.Field == nameof(Ferdinand.Core.Model.Invoice.PriceMode) && i.Message.Contains("Bruttopreisen"));
+    }
+
+    [Fact]
+    public void Storno_WithOtherPriceMode_IsRejected() =>
+        Assert.Contains(CorrectionRules.Validate(Storno() with { PriceMode = PriceMode.Net }, Original, []), i => i.Message.Contains("unverändert"));
+
+    [Fact]
+    public void NetOriginal_PartialCorrection_ComparedOnGrossPerRate()
+    {
+        var original = Original with { PriceMode = PriceMode.Net }; // 119,00 € netto (141,61 € brutto) + 21,40 € netto (22,90 € brutto)
+        var ok = Correction(Line(10, 11.90m, name: "A")) with { PriceMode = PriceMode.Net };
+        Assert.Empty(CorrectionRules.Validate(ok, original, []));
+        Assert.Empty(CorrectionRules.Validate(Storno() with { PriceMode = PriceMode.Net }, original, []));
+
+        var tooMuch = Correction(Line(1, 119.01m, name: "A")) with { PriceMode = PriceMode.Net };
+        Assert.Contains(CorrectionRules.Validate(tooMuch, original, []), i => i.Message.Contains("141,61 €"));
+        Assert.Equal(164.51m, CorrectionRules.Remaining(original, []));
+    }
 }

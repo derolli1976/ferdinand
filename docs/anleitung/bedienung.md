@@ -49,7 +49,7 @@ Nach dem Start sehen Sie oben das **Menü**, darunter die **Werkzeugleiste** mit
 
 - **Art**: Rechnung, Storno oder Korrektur. Bei Stornos und Korrekturen steht dahinter die Ursprungsrechnung
   („Storno zu RE-2026-0104“).
-- **Betrag**: Rechnungsbetrag brutto.
+- **Betrag**: Rechnungsbetrag brutto (Zahlbetrag) – auch bei Rechnungen mit Nettopreisen.
 - **Status** als farbiges Etikett: **Entwurf** (grau), **Finalisiert** (blau) oder **Versendet** (grün). Ist eine
   Rechnung storniert oder korrigiert worden, steht daneben ein orangefarbenes Etikett: „storniert“, „teilweise
   korrigiert“ oder „vollständig korrigiert“.
@@ -129,7 +129,9 @@ legt also keinen zweiten Kunden an (Einzelheiten im nächsten Kapitel).
 
 ### Das Beispiel
 
-In diesem Kapitel schreiben wir folgende Rechnung der Muster Etiketten GmbH an die Kunde AG:
+In diesem Kapitel schreiben wir folgende Rechnung der Muster Etiketten GmbH an die Kunde AG. Die Muster Etiketten
+GmbH erfasst ihre Preise **brutto**; wie es bei einer Firma mit Nettopreisen aussieht, zeigt der Abschnitt
+„Wie gerechnet wird“.
 
 | Pos. | Leistung | Menge | Einzelpreis brutto | USt | Gesamt |
 |---|---|---|---|---|---|
@@ -147,7 +149,8 @@ die Summen, die offenen Hinweise und eine Vorschau der fertigen Rechnung.
 *Abb. 3: Rechnungsmaske mit dem Beispiel – rechts Summen, Prüfstatus und Vorschau*{.bild}
 
 1. **Rechnung**
-   - **Absendefirma**: die Firma, die die Rechnung stellt. Danach richten sich Briefbogen und Layout.
+   - **Absendefirma**: die Firma, die die Rechnung stellt. Danach richten sich Briefbogen, Layout und die
+     **Preisart** – ob Sie Einzelpreise brutto oder netto eingeben (siehe „Wie gerechnet wird“).
    - **Rechnungsnummer**: von Ihnen vergeben, z. B. RE-2026-0105. Jede Nummer darf je Absendefirma nur einmal
      vorkommen; das Programm warnt kurz nach der Eingabe, wenn sie schon vergeben ist. Erlaubt sind Buchstaben ohne
      Umlaute, Ziffern, Leerzeichen und `- _ . /`, höchstens 40 Zeichen. Im Entwurf darf die Nummer noch fehlen.
@@ -176,8 +179,11 @@ die Summen, die offenen Hinweise und eine Vorschau der fertigen Rechnung.
    - Zunächst ist nur **Position 1** zu sehen. **+ Weitere Position** blendet die nächste ein (bis drei).
    - **Bezeichnung** und optional eine mehrzeilige **Beschreibung**.
    - Rechts neben der Bezeichnung bietet eine Auswahlliste **frühere Positionen** an. Ein Klick übernimmt
-     Bezeichnung, Beschreibung, Einheit, Preis und Steuer.
-   - **Menge**, **Einheit** und **Preis**. Der Preis ist immer der **Bruttopreis** (inkl. Umsatzsteuer).
+     Bezeichnung, Beschreibung, Einheit, Preis und Steuer. Angeboten werden nur Positionen aus Rechnungen mit
+     derselben Preisart – ein Bruttopreis wird nie als Nettopreis übernommen.
+   - **Menge**, **Einheit** und **Preis**. Ob der Preis **brutto** (inkl. Umsatzsteuer) oder **netto** (zzgl.
+     Umsatzsteuer) gemeint ist, legt die Absendefirma fest. Neben dem Preisfeld steht „€ brutto“ bzw. „€ netto“,
+     über den Positionen ein Hinweis wie „Einzelpreise brutto – die Umsatzsteuer ist enthalten.“
    - Bei der Einheit **Tsd. Stk** gilt der Preis **je 1000 Stück**: 25 Tsd. Stk zu 12,50 € ergeben 312,50 €.
    - **Umsatzsteuer**: „Steuerpflichtig“ mit 19 % oder 7 %, oder ein steuerfreier Fall (siehe Kapitel „Steuerfälle“).
    - **Leeren** (Position 1) löscht die Eingaben, **Entfernen** (Position 2 und 3) nimmt die Position heraus – eine
@@ -198,7 +204,12 @@ beim Übernehmen automatisch.
 
 ### Wie gerechnet wird
 
-Alle Preise sind brutto. Das Programm rechnet für jeden Steuersatz die enthaltene Umsatzsteuer heraus:
+Jede Absendefirma ist auf **Bruttopreise** oder **Nettopreise** eingestellt (Anleitung „Einrichtung“, Kapitel
+„Absendefirmen anlegen“). Die Rechnung merkt sich beim Anlegen, mit welcher Preisart sie erfasst wurde.
+
+#### Bruttopreise (inkl. Umsatzsteuer)
+
+Das Programm rechnet für jeden Steuersatz die enthaltene Umsatzsteuer heraus – so wie im Beispiel oben:
 
 | | Beispiel |
 |---|---|
@@ -211,6 +222,41 @@ Alle Preise sind brutto. Das Programm rechnet für jeden Steuersatz die enthalte
 > 1,22 € brutto bei 19 %: Netto 1,03 € plus 19 % ergibt 1,23 €. Dann zeigt die Rechnung „Nettobetrag 1,03 €,
 > zzgl. 19 % USt 0,20 €, Summe 1,23 €, Rundungsdifferenz −0,01 €, Zahlbetrag 1,22 €“. Der Kunde zahlt immer genau
 > den Bruttobetrag, den Sie erfasst haben. Das ist so gewollt und korrekt.
+
+#### Nettopreise (zzgl. Umsatzsteuer)
+
+Die Positionen werden netto addiert, die Umsatzsteuer wird je Steuersatz auf die Nettosumme aufgeschlagen. Eine
+Rundungsdifferenz gibt es hier nicht. Beispiel der Muster Service GmbH (Entwurf SV-2026-0041 in den Demodaten):
+
+| Pos. | Leistung | Menge | Einzelpreis netto | USt | Gesamt |
+|---|---|---|---|---|---|
+| 1 | Etiketten 50 × 30 mm | 25 Tsd. Stk | 10,50 € je 1000 Stück | 19 % | 262,50 € |
+| 2 | Fachbuch | 3 Stk | 23,36 € | 7 % | 70,08 € |
+| 3 | Montage vor Ort | 2,5 Std | 75,00 € | 19 % | 187,50 € |
+| | Nettobetrag | | | | 520,08 € |
+| | zzgl. 19 % USt (auf 450,00 €) | | | | 85,50 € |
+| | zzgl. 7 % USt (auf 70,08 €) | | | | 4,91 € |
+| | **Gesamtbetrag** | | | | **610,49 €** |
+
+![Rechnungsmaske mit Nettopreisen](bilder/b11-nettopreise.png)
+*Abb. 4: Rechnungsmaske einer Firma mit Nettopreisen – „€ netto“ am Preisfeld, Summen von netto zum Gesamtbetrag*{.bild}
+
+Auf der fertigen Rechnung heißt die Spalte dann „Einzelpreis netto“, darüber steht „Einzelpreise und Positionswerte
+in Euro zzgl. Umsatzsteuer“:
+
+![Rechnung mit Nettopreisen](bilder/b12-netto-pdf.png)
+*Abb. 5: Fertige Rechnung mit Nettopreisen*{.bild}
+
+#### Wechsel der Preisart
+
+- Wählen Sie in der Rechnungsmaske eine **andere Absendefirma**, übernimmt die Rechnung deren Preisart. Waren schon
+  Preise eingetragen, gelten sie danach in der neuen Preisart – das Programm weist darauf hin („… gelten jetzt als
+  netto. Bitte prüfen.“). Die Summen rechts zeigen sofort den neuen Betrag.
+- Wird die Einstellung einer Firma später geändert, behalten **finalisierte Rechnungen und gespeicherte Entwürfe**
+  ihre Preisart. Ein solcher Entwurf zeigt einen Hinweis; er wird weiter mit seiner bisherigen Preisart berechnet.
+  Soll er die neue Preisart verwenden, legen Sie die Rechnung neu an.
+- **Duplizieren** übernimmt die Preisart der kopierten Rechnung, damit die Beträge gleich bleiben.
+- **Storno und Rechnungskorrektur** verwenden immer die Preisart der Ursprungsrechnung.
 
 ## Prüfen, Vorschau und Finalisieren
 
@@ -226,7 +272,7 @@ Oben rechts zeigt die Maske laufend, ob die Rechnung vollständig ist. Es gibt z
   nicht; der Status lautet dann „Bereit zum Finalisieren – 1 Hinweis(e) prüfen“.
 
 ![Hinweise](bilder/b04-hinweise.png)
-*Abb. 4: Entwurf mit einem offenen Fehler – die Rechnungsnummer fehlt noch*{.bild}
+*Abb. 6: Entwurf mit einem offenen Fehler – die Rechnungsnummer fehlt noch*{.bild}
 
 Gibt es weder Fehler noch Hinweise, erscheint in Grün **„Bereit zum Finalisieren“**.
 
@@ -254,7 +300,7 @@ Rückfrage – prüfen Sie sie, bevor Sie mit „Ja“ bestätigen. Das Programm
 > (Grundsätze ordnungsmäßiger Buchführung, GoBD). Fehler korrigieren Sie per Storno oder Rechnungskorrektur.
 
 ![Fertige Rechnung](bilder/b05-rechnung-pdf.png)
-*Abb. 5: Die fertige Rechnung als PDF – ohne Wasserzeichen, mit eingebettetem XML*{.bild}
+*Abb. 7: Die fertige Rechnung als PDF – ohne Wasserzeichen, mit eingebettetem XML*{.bild}
 
 ## Steuerfälle
 
@@ -282,7 +328,7 @@ Regeln:
 Die Muster Service GmbH berechnet einer deutschen Baufirma eine Bauleistung für pauschal 1.500,00 €.
 Wählen Sie bei der Position **Reverse Charge (§ 13b UStG)** und tragen Sie beim Empfänger dessen **USt-IdNr.** ein.
 Die Rechnung weist keine Umsatzsteuer aus und trägt den Hinweis „Steuerschuldnerschaft des Leistungsempfängers“
-(siehe Abb. 4).
+(siehe Abb. 6).
 
 ### Beispiel: Innergemeinschaftliche Lieferung
 
@@ -307,8 +353,9 @@ Nummer, Art, Datum, Firma, Kundennummer, Empfänger, **Netto**, **USt**, **Brutt
 **Korrekturen und Stornos stehen mit negativem Betrag** in der Liste, damit die Summe stimmt. Nach dem Speichern
 fragt Ferdinand, ob die Datei gleich geöffnet werden soll.
 
-Netto und USt werden aus den Positionen berechnet. Bei Rechnungen mit Rundungsdifferenz (siehe „Wie gerechnet wird“)
-weicht Netto + USt um wenige Cent vom Brutto ab (Brutto ist der Zahlbetrag).
+Netto und USt werden aus den Positionen berechnet. **Brutto** ist immer der Zahlbetrag – bei Rechnungen mit
+Nettopreisen also Netto + USt. Bei Rechnungen mit Bruttopreisen und Rundungsdifferenz (siehe „Wie gerechnet wird“)
+weicht Netto + USt um wenige Cent vom Brutto ab.
 
 ## Nach dem Finalisieren
 
@@ -359,10 +406,10 @@ die Anschrift des Kunden inzwischen geändert, bleibt im Storno trotzdem die alt
 Korrektur darf nicht vor dem Datum der Ursprungsrechnung liegen.
 
 ![Storno](bilder/b06-storno.png)
-*Abb. 6: Entwurf einer Stornorechnung (hier zu Rechnung RE-2026-0102) – Positionen und Bezug sind gesperrt*{.bild}
+*Abb. 8: Entwurf einer Stornorechnung (hier zu Rechnung RE-2026-0102) – Positionen und Bezug sind gesperrt*{.bild}
 
 ![Storno als PDF](bilder/b09-storno-pdf.png)
-*Abb. 7: Die fertige Stornorechnung*{.bild}
+*Abb. 9: Die fertige Stornorechnung*{.bild}
 
 In der Liste steht die Ursprungsrechnung danach als **storniert**. Weitere Korrekturen sind nicht mehr möglich.
 
@@ -377,15 +424,17 @@ Beispiel: Der Kunde reklamiert 2 Tsd. der 25 Tsd. Etiketten aus Rechnung RE-2026
 4. Nummer eintragen, **Finalisieren…**. Der Korrekturbetrag ist 25,00 €.
 
 ![Rechnungskorrektur](bilder/b07-teilkorrektur.png)
-*Abb. 8: Entwurf einer Rechnungskorrektur (hier zu Rechnung SV-2026-0040) mit Anzeige des noch nicht korrigierten Betrags*{.bild}
+*Abb. 10: Entwurf einer Rechnungskorrektur (hier zu Rechnung SV-2026-0040) mit Anzeige des noch nicht korrigierten Betrags*{.bild}
 
 ![Korrektur als PDF](bilder/b10-korrektur-pdf.png)
-*Abb. 9: Die fertige Rechnungskorrektur*{.bild}
+*Abb. 11: Die fertige Rechnungskorrektur*{.bild}
 
 Das Programm achtet darauf, dass nicht mehr erstattet wird, als berechnet wurde:
 
 - Je Steuersatz darf die Summe aller Korrekturen den Betrag der Ursprungsrechnung nicht übersteigen.
 - Es sind nur Steuersätze erlaubt, die auch in der Ursprungsrechnung vorkommen.
+- Preise gelten in der Preisart der Ursprungsrechnung (brutto oder netto) – auch wenn die Firma inzwischen anders
+  eingestellt ist. Verglichen wird je Steuersatz der Betrag einschließlich Umsatzsteuer.
 - Nach einer Teilkorrektur ist kein Storno mehr möglich – den Rest gleichen Sie mit einer weiteren
   Rechnungskorrektur aus.
 
@@ -399,7 +448,7 @@ Empfänger und die zu erstattenden Positionen von Hand ein. Eine Betragsprüfung
 sorgfältig mit der Altrechnung abgleichen.
 
 ![Altrechnung](bilder/b08-altrechnung.png)
-*Abb. 10: Leere Korrektur zu einer Altrechnung – Nummer und Datum der Ursprungsrechnung sind frei einzugeben*{.bild}
+*Abb. 12: Leere Korrektur zu einer Altrechnung – Nummer und Datum der Ursprungsrechnung sind frei einzugeben*{.bild}
 
 ## Häufige Meldungen
 
@@ -423,6 +472,9 @@ sorgfältig mit der Altrechnung abgleichen.
 | Das Datum der Korrektur darf nicht vor dem Datum der Ursprungsrechnung liegen. | Rechnungsdatum des Stornos bzw. der Korrektur prüfen. |
 | In der Ablage liegt bereits eine Datei mit diesem Namen, die in der Datenbank nicht bekannt ist. | Nicht selbst löschen – die Einrichtung informieren (siehe Anleitung „Einrichtung“, Datensicherung). |
 | Die Korrektur übersteigt den noch nicht korrigierten Betrag von Rechnung … | Menge oder Preis der Korrektur verringern. Der mögliche Restbetrag steht oben in der Maske. |
+| Die Absendefirma arbeitet mit Nettopreisen/Bruttopreisen – die eingegebenen Einzelpreise gelten jetzt als … | Sie haben die Absendefirma gewechselt. Preise prüfen und ggf. auf die neue Preisart umrechnen (Hinweis, blockiert nicht). |
+| Dieser Entwurf wurde mit … erfasst; die Absendefirma ist inzwischen auf … eingestellt. | Die Einstellung der Firma wurde nach dem Anlegen geändert. Der Entwurf rechnet weiter mit seiner Preisart (Hinweis, blockiert nicht). Soll er die neue verwenden: Rechnung neu anlegen – oder, wenn es mehrere Absendefirmen gibt, die Absendefirma kurz wechseln und zurückwählen und die Preise prüfen. |
+| Die Korrektur muss wie Rechnung … mit Bruttopreisen/Nettopreisen erfasst werden. | Korrektur über **Rechnungskorrektur** bzw. **Stornieren** in der Liste neu anlegen – sie übernimmt die Preisart automatisch. |
 | Rechnung … ist bereits storniert. | Die Rechnung ist schon vollständig storniert; keine weitere Korrektur nötig. |
 | Der Briefbogen der Absendefirma ist für PDF/A-3 nicht geeignet. | Die Einrichtung muss den Briefbogen austauschen (siehe Anleitung „Einrichtung“). |
 | Der Datenbestand wird gerade von … verwendet. | Jemand anderes arbeitet mit dem Programm. Warten bzw. bitten, das Programm zu schließen, dann „Ja“. |

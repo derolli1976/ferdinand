@@ -78,7 +78,7 @@ public class InvoiceValidatorTests
 
     [Fact]
     public void PriceWithTooManyDecimals() =>
-        AssertIssue(Validate(Invoice(Line(1, 0.00001m))), "Lines[0].GrossUnitPrice");
+        AssertIssue(Validate(Invoice(Line(1, 0.00001m))), "Lines[0].UnitPrice");
 
     [Fact]
     public void UnknownUnit() =>
@@ -234,7 +234,7 @@ public class InvoiceValidatorTests
     [Fact]
     public void LineGross_AboveLimit_IsInvalid_ExactLimitAllowed()
     {
-        AssertIssue(Validate(Invoice(Line(1, 1_000_000_000m))), "Lines[0].GrossUnitPrice");
+        AssertIssue(Validate(Invoice(Line(1, 1_000_000_000m))), "Lines[0].UnitPrice");
         Assert.Empty(Validate(Invoice(Line(1, InvoiceValidator.MaxLineGross))));
     }
 
@@ -242,8 +242,8 @@ public class InvoiceValidatorTests
     public void HugeAmounts_DoNotThrowOverflow()
     {
         var issues = Validate(Invoice(Line(999_999_999m, decimal.MaxValue / 10), Line(999_999_999m, decimal.MaxValue / 10)));
-        AssertIssue(issues, "Lines[0].GrossUnitPrice");
-        AssertIssue(issues, "Lines[1].GrossUnitPrice");
+        AssertIssue(issues, "Lines[0].UnitPrice");
+        AssertIssue(issues, "Lines[1].UnitPrice");
     }
 
     [Theory]

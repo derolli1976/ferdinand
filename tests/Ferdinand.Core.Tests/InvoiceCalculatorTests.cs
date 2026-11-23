@@ -45,11 +45,11 @@ public class InvoiceCalculatorTests
             b => { Assert.Equal(7m, b.Rate); Assert.Equal(70.07m, b.Net); Assert.Equal(4.90m, b.Tax); });
 
         var etiketten = calc.Lines[0];
-        Assert.Equal(312.50m, etiketten.Gross);
+        Assert.Equal(312.50m, etiketten.Amount);
         Assert.Equal(25000m, etiketten.BilledQuantity);
         Assert.Equal(1000m, etiketten.BasisQuantity);
         Assert.Equal("H87", etiketten.UneceCode);
-        Assert.Equal(223.13m, calc.Lines[2].Gross); // 2,5 × 89,25 = 223,125 → kaufmännisch 223,13
+        Assert.Equal(223.13m, calc.Lines[2].Amount); // 2,5 × 89,25 = 223,125 → kaufmännisch 223,13
     }
 
     [Theory]

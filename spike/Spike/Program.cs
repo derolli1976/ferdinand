@@ -263,11 +263,11 @@ static class CoreAdapter
     {
         var core = Ferdinand.Core.Calculation.InvoiceCalculator.Calculate(lines.Select(l => new Ferdinand.Core.Model.InvoiceLine
         {
-            Name = l.Name, Description = l.Description, Quantity = l.Qty, UnitKey = Key(l.Unit), GrossUnitPrice = l.GrossPrice,
+            Name = l.Name, Description = l.Description, Quantity = l.Qty, UnitKey = Key(l.Unit), UnitPrice = l.GrossPrice,
             TaxCategory = Enum.Parse<Ferdinand.Core.Model.TaxCategory>(l.Cat.ToString()), TaxRate = l.Rate,
         }).ToList());
         return new CalcResult(
-            core.Lines.Select(x => new LineResult(x.Gross, x.Net, x.NetPrice, x.BasisQuantity, x.BilledQuantity)).ToList(),
+            core.Lines.Select(x => new LineResult(x.Amount, x.Net, x.NetPrice, x.BasisQuantity, x.BilledQuantity)).ToList(),
             core.TaxBreakdowns.Select(b => new TaxGroup(Enum.Parse<TaxCategoryCodes>(b.Category.ToString()), b.Rate, b.Gross, b.Net, b.Tax)).ToList(),
             core.GrossTotal, core.NetTotal, core.TaxTotal, core.GrandTotal, core.RoundingAmount, core.DuePayable);
     }

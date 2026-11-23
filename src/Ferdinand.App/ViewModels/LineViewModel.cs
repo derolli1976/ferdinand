@@ -31,11 +31,17 @@ public sealed partial class LineViewModel : ObservableObject
     [ObservableProperty] public partial string Description { get; set; } = "";
     [ObservableProperty] public partial string Quantity { get; set; } = "";
     [ObservableProperty] public partial string UnitKey { get; set; } = Units.Piece.Key;
-    [ObservableProperty] public partial string GrossPrice { get; set; } = "";
+    [ObservableProperty] public partial string Price { get; set; } = "";
+    /// <summary>Preisart der Rechnung (vom Editor gesetzt) – bestimmt Beschriftung und Tooltip des Preisfelds.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PriceUnitLabel), nameof(PriceToolTip))]
+    public partial PriceMode PriceMode { get; set; } = PriceMode.Gross;
+    public string PriceUnitLabel => $"€ {PriceTexts.Adjective(PriceMode)}";
+    public string PriceToolTip => $"Einzelpreis {PriceTexts.Adjective(PriceMode).ToUpperInvariant()} je Einheit (bei „Tsd. Stk“ je 1000 Stück)";
     [ObservableProperty] public partial TaxCategory TaxCategory { get; set; } = TaxCategory.S;
     [ObservableProperty] public partial string TaxRate { get; set; } = "19";
     [ObservableProperty] public partial string ExemptionReason { get; set; } = "";
-    /// <summary>Berechneter Positionswert (brutto), vom Editor gesetzt.</summary>
+    /// <summary>Berechneter Positionswert in der Preisart der Rechnung, vom Editor gesetzt.</summary>
     [ObservableProperty] public partial string LineTotal { get; set; } = "";
 
     /// <summary>Auswahl aus früheren Positionen; wird sofort übernommen und zurückgesetzt.</summary>
@@ -52,7 +58,7 @@ public sealed partial class LineViewModel : ObservableObject
 
     public bool IsEmpty =>
         string.IsNullOrWhiteSpace(Name) && string.IsNullOrWhiteSpace(Description) &&
-        string.IsNullOrWhiteSpace(Quantity) && string.IsNullOrWhiteSpace(GrossPrice);
+        string.IsNullOrWhiteSpace(Quantity) && string.IsNullOrWhiteSpace(Price);
 
     partial void OnTaxCategoryChanged(TaxCategory oldValue, TaxCategory newValue)
     {
@@ -69,7 +75,7 @@ public sealed partial class LineViewModel : ObservableObject
         if (IsEmpty) return null;
         var label = $"Position {Position}";
         if (!De.TryDecimal(Quantity, out var qty)) errors.Add(De.InvalidNumber($"{label}: Menge", Quantity));
-        if (!De.TryDecimal(GrossPrice, out var price)) errors.Add(De.InvalidNumber($"{label}: Einzelpreis", GrossPrice));
+        if (!De.TryDecimal(Price, out var price)) errors.Add(De.InvalidNumber($"{label}: Einzelpreis", Price));
         decimal rate = 0m;
         if (TaxCategory == TaxCategory.S && !De.TryDecimal(TaxRate, out rate)) errors.Add(De.InvalidNumber($"{label}: Steuersatz", TaxRate));
 
@@ -81,7 +87,7 @@ public sealed partial class LineViewModel : ObservableObject
             Description = string.IsNullOrWhiteSpace(description) ? null : description.TrimEnd(),
             Quantity = qty,
             UnitKey = UnitKey,
-            GrossUnitPrice = price,
+            UnitPrice = price,
             TaxCategory = TaxCategory,
             TaxRate = TaxCategory == TaxCategory.S ? rate : 0m,
             ExemptionReason = TaxCategory == TaxCategory.S ? null : (TextCleaner.Clean(ExemptionReason) ?? "").Trim(),
@@ -94,7 +100,7 @@ public sealed partial class LineViewModel : ObservableObject
         Description = line.Description ?? "";
         Quantity = De.Number(line.Quantity);
         UnitKey = line.UnitKey;
-        GrossPrice = De.Price(line.GrossUnitPrice);
+        Price = De.Price(line.UnitPrice);
         TaxCategory = line.TaxCategory;
         TaxRate = De.Number(line.TaxRate);
         ExemptionReason = line.ExemptionReason ?? "";
@@ -106,7 +112,7 @@ public sealed partial class LineViewModel : ObservableObject
         Name = s.Name;
         Description = s.Description ?? "";
         UnitKey = s.UnitKey;
-        GrossPrice = De.Price(s.GrossUnitPrice);
+        Price = De.Price(s.UnitPrice);
         TaxCategory = s.TaxCategory;
         TaxRate = De.Number(s.TaxRate);
         ExemptionReason = s.ExemptionReason ?? "";
@@ -120,7 +126,7 @@ public sealed partial class LineViewModel : ObservableObject
         Description = other.Description;
         Quantity = other.Quantity;
         UnitKey = other.UnitKey;
-        GrossPrice = other.GrossPrice;
+        Price = other.Price;
         TaxCategory = other.TaxCategory; // setzt Satz/Hinweis vor – danach mit den Werten des anderen Platzes überschreiben
         TaxRate = other.TaxRate;
         ExemptionReason = other.ExemptionReason;
@@ -128,7 +134,7 @@ public sealed partial class LineViewModel : ObservableObject
 
     public void Clear()
     {
-        Name = Description = Quantity = GrossPrice = ExemptionReason = LineTotal = "";
+        Name = Description = Quantity = Price = ExemptionReason = LineTotal = "";
         UnitKey = Units.Piece.Key;
         TaxCategory = TaxCategory.S;
         TaxRate = "19";

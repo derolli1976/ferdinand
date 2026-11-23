@@ -186,6 +186,14 @@ Start-Sleep -Seconds 6
 Shot $editor 'b04-hinweise.png'
 CloseWin $editor
 
+SelectRow $main 'SV-2026-0041'         # Entwurf der Service GmbH mit Nettopreisen
+Click $main 'Öffnen'
+$editor = Find $A::RootElement 'Rechnung SV-2026-0041 (Entwurf)' $CT::Window
+Resize $editor 1900 1250
+Start-Sleep -Seconds 6
+Shot $editor 'b11-nettopreise.png'
+CloseWin $editor
+
 # ---------------------------------------------------------------- Bedienung: Storno, Korrektur, Altrechnung
 SelectRow $main 'RE-2026-0102'
 Click $main 'Stornieren'
@@ -248,7 +256,7 @@ finally {
 
 # ---------------------------------------------------------------- Beispiel-PDFs als Bild
 $ablage = Join-Path $data 'Ablage'
-foreach ($pair in @(@('RE-2026-0101.pdf', 'b05-rechnung-pdf.png'), @('ST-2026-0001.pdf', 'b09-storno-pdf.png'), @('KO-2026-0001.pdf', 'b10-korrektur-pdf.png'))) {
+foreach ($pair in @(@('RE-2026-0101.pdf', 'b05-rechnung-pdf.png'), @('ST-2026-0001.pdf', 'b09-storno-pdf.png'), @('KO-2026-0001.pdf', 'b10-korrektur-pdf.png'), @('SV-2026-0040.pdf', 'b12-netto-pdf.png'))) {
     $pdf = Get-ChildItem -Recurse $ablage -Filter $pair[0] | Select-Object -First 1
     & dotnet run --project (Join-Path $Repo 'tools\DocBuild') -- render $pdf.FullName (Join-Path $out $pair[1]) 1100 | Out-Null
     Write-Host "  $($pair[1])"

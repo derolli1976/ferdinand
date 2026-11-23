@@ -41,7 +41,7 @@ public static class Samples
     public static InvoiceLine Line(string name, decimal qty, string unit, decimal price, decimal rate = 19m,
         TaxCategory cat = TaxCategory.S, string? description = null) => new()
     {
-        Name = name, Description = description, Quantity = qty, UnitKey = unit, GrossUnitPrice = price,
+        Name = name, Description = description, Quantity = qty, UnitKey = unit, UnitPrice = price,
         TaxCategory = cat, TaxRate = cat == TaxCategory.S ? rate : 0m, ExemptionReason = TaxTexts.DefaultExemptionReason(cat),
     };
 
@@ -118,6 +118,22 @@ public static class Samples
         yield return ("zeitraum", Invoice("T-13", Line("Wartung", 1, "PAU", 595m, description: "Monatliche Wartung")) with
         {
             ServiceDate = null, ServicePeriodStart = new DateOnly(2026, 11, 1), ServicePeriodEnd = new DateOnly(2026, 11, 30),
+        });
+        // Phase 11: Nettoeinzelpreise (Steuer aufgeschlagen, kein Rundungsbetrag)
+        yield return ("netto_gemischt_tsd", Invoice("N-01",
+            Line("Etiketten", 25, "TSD", 10.50m, description: "Format 50x30 mm\nweiß, permanent haftend"),
+            Line("Fachbuch", 3, "STK", 23.36m, 7, description: "Druckausgabe"),
+            Line("Montage", 2.5m, "STD", 75m, description: "Vor-Ort-Service")) with { PriceMode = PriceMode.Net });
+        yield return ("netto_kg_bruch", Invoice("N-02", Line("Granulat", 2.345m, "KG", 8.39m), Line("Nieten", 99_999, "STK", 0.0011m),
+            Line("Granulat fein", 0.333m, "KG", 1153.79m, 7)) with { PriceMode = PriceMode.Net });
+        yield return ("netto_kleinstpreis", Invoice("N-03", Line("Kleinteil", 12_500, "STK", 0.0234m)) with { PriceMode = PriceMode.Net });
+        yield return ("netto_gemischt_S_E", Invoice("N-04", Line("Etiketten", 2, "TSD", 10.50m),
+            Line("Schulung", 1, "PAU", 300m, cat: TaxCategory.E)) with { PriceMode = PriceMode.Net });
+        yield return ("netto_teilkorrektur", Invoice("NK-01", Line("Etiketten", 2, "TSD", 10.50m, description: "Reklamation")) with
+        {
+            PriceMode = PriceMode.Net, Kind = InvoiceKind.Correction, CorrectedInvoiceId = 98,
+            CorrectedInvoiceNumber = "RE-2026-0004", CorrectedInvoiceDate = new DateOnly(2026, 11, 2),
+            PaymentTerms = CorrectionTexts.RefundNote, DueDate = null,
         });
     }
 }

@@ -164,7 +164,7 @@ public static partial class InvoiceValidator
         {
             try
             {
-                if (InvoiceCalculator.Calculate(invoice.Lines).DuePayable <= 0m)
+                if (InvoiceCalculator.Calculate(invoice).DuePayable <= 0m)
                     Error(nameof(invoice.Lines), "Der Rechnungsbetrag muss größer als 0 sein.");
             }
             catch (OverflowException)
@@ -297,12 +297,12 @@ public static partial class InvoiceValidator
         else if (Money.DecimalPlaces(line.Quantity) > MaxQuantityDecimals)
             error($"{field}.Quantity", $"{label}: Höchstens {MaxQuantityDecimals} Nachkommastellen bei der Menge.");
 
-        if (line.GrossUnitPrice < 0m)
-            error($"{field}.GrossUnitPrice", $"{label}: Der Preis darf nicht negativ sein.");
-        else if (Money.DecimalPlaces(line.GrossUnitPrice) > MaxPriceDecimals)
-            error($"{field}.GrossUnitPrice", $"{label}: Höchstens {MaxPriceDecimals} Nachkommastellen beim Preis.");
+        if (line.UnitPrice < 0m)
+            error($"{field}.UnitPrice", $"{label}: Der Preis darf nicht negativ sein.");
+        else if (Money.DecimalPlaces(line.UnitPrice) > MaxPriceDecimals)
+            error($"{field}.UnitPrice", $"{label}: Höchstens {MaxPriceDecimals} Nachkommastellen beim Preis.");
         else if (!WithinLineLimit(line))
-            error($"{field}.GrossUnitPrice", $"{label}: Der Positionswert darf höchstens {MaxLineGross.ToString("N2", De)} € betragen.");
+            error($"{field}.UnitPrice", $"{label}: Der Positionswert darf höchstens {MaxLineGross.ToString("N2", De)} € betragen.");
 
         if (line.TaxCategory == TaxCategory.S)
         {
@@ -323,7 +323,7 @@ public static partial class InvoiceValidator
     /// <summary>Brutto der Position (Menge × Preis) ≤ <see cref="MaxLineGross"/>; ein Überlauf zählt als zu groß.</summary>
     private static bool WithinLineLimit(InvoiceLine line)
     {
-        try { return Math.Abs(Money.Round2(line.Quantity * line.GrossUnitPrice)) <= MaxLineGross; }
+        try { return Math.Abs(Money.Round2(line.Quantity * line.UnitPrice)) <= MaxLineGross; }
         catch (OverflowException) { return false; }
     }
 

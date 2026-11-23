@@ -26,7 +26,7 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
     /// </summary>
     public RenderResult Preview(Invoice invoice, SenderCompany sender, byte[]? templatePdf, LayoutConfig layout, bool watermark = true)
     {
-        var calc = InvoiceCalculator.Calculate(invoice.Lines);
+        var calc = InvoiceCalculator.Calculate(invoice);
         var render = InvoicePdfRenderer.Render(new RenderRequest(WithPaymentTerms(invoice, calc), sender, calc, templatePdf, layout, Draft: watermark));
         return render with { Pdf = PdfASanitizer.Sanitize(render.Pdf, out _) };
     }
@@ -47,7 +47,7 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
     /// </summary>
     public FinalDocument CreateFinal(Invoice invoice, SenderCompany sender, byte[]? templatePdf, LayoutConfig layout)
     {
-        var calc = InvoiceCalculator.Calculate(invoice.Lines);
+        var calc = InvoiceCalculator.Calculate(invoice);
         invoice = WithPaymentTerms(invoice, calc); // PDF und XML mit derselben Zahlungsbedingung
         var render = InvoicePdfRenderer.Render(new RenderRequest(invoice, sender, calc, templatePdf, layout, Draft: false));
         // Überlappung und Überlauf: Inhalt wäre überdeckt bzw. abgeschnitten – nicht ablegen

@@ -3,38 +3,47 @@ using Ferdinand.Core.Model;
 namespace Ferdinand.Core.Calculation;
 
 /// <summary>Berechnete Werte einer Position.</summary>
-/// <param name="Gross">Positionswert brutto = round(Menge × Bruttopreis).</param>
-/// <param name="Net">Positionswert netto (BT-131), aus der Steuergruppe verteilt.</param>
+/// <param name="Amount">
+/// Positionswert in der Preisart der Rechnung = round(Menge × Einzelpreis): brutto bei <see cref="PriceMode.Gross"/>,
+/// netto bei <see cref="PriceMode.Net"/>. So steht er in der Spalte „Gesamt“ von PDF und Maske.
+/// </param>
+/// <param name="Net">Positionswert netto (BT-131); bei Bruttopreisen aus der Steuergruppe verteilt.</param>
 /// <param name="NetPrice">Nettopreis (BT-146), max. 4 Nachkommastellen, bezogen auf <paramref name="BasisQuantity"/>.</param>
 /// <param name="BasisQuantity">Basismenge (BT-149) in UN/ECE-Einheiten.</param>
 /// <param name="BilledQuantity">Abgerechnete Menge (BT-129) in UN/ECE-Einheiten.</param>
 public sealed record LineCalculation(
-    decimal Gross, decimal Net, decimal NetPrice, decimal BasisQuantity, decimal BilledQuantity,
+    decimal Amount, decimal Net, decimal NetPrice, decimal BasisQuantity, decimal BilledQuantity,
     string UneceCode, TaxCategory Category, decimal Rate);
 
-/// <summary>Eine Zeile der Umsatzsteueraufschlüsselung (BG-23).</summary>
+/// <summary>Eine Zeile der Umsatzsteueraufschlüsselung (BG-23). <c>Gross</c> = Netto + Steuer der Gruppe (bei Bruttopreisen: erfasstes Brutto).</summary>
 public sealed record TaxBreakdown(
     TaxCategory Category, decimal Rate, decimal Gross, decimal Net, decimal Tax, string? ExemptionReason);
 
-/// <param name="GrossTotal">Summe der Bruttopositionen = Zahlbetrag.</param>
+/// <param name="PriceMode">Preisart, mit der gerechnet wurde.</param>
+/// <param name="GrossTotal">Bruttosumme = Zahlbetrag (bei Bruttopreisen: Summe der Bruttopositionen).</param>
 /// <param name="NetTotal">Summe netto (BT-106 = BT-109).</param>
 /// <param name="TaxTotal">Summe USt (BT-110).</param>
 /// <param name="GrandTotal">Netto + USt (BT-112).</param>
-/// <param name="RoundingAmount">Rundungsbetrag (BT-114) = Zahlbetrag − BT-112.</param>
-/// <param name="DuePayable">Zahlbetrag (BT-115) = erfasster Bruttobetrag.</param>
+/// <param name="RoundingAmount">Rundungsbetrag (BT-114) = Zahlbetrag − BT-112; bei Nettopreisen immer 0.</param>
+/// <param name="DuePayable">Zahlbetrag (BT-115).</param>
 public sealed record InvoiceCalculation(
     IReadOnlyList<LineCalculation> Lines,
     IReadOnlyList<TaxBreakdown> TaxBreakdowns,
     decimal GrossTotal, decimal NetTotal, decimal TaxTotal, decimal GrandTotal,
-    decimal RoundingAmount, decimal DuePayable);
+    decimal RoundingAmount, decimal DuePayable,
+    PriceMode PriceMode = PriceMode.Gross);
 
 /// <summary>
-/// Rechnet Bruttoerfassung in die netto-basierte Darstellung von EN 16931 um.
+/// Rechnet die erfassten Positionen in die netto-basierte Darstellung von EN 16931 um.
 /// <para>
-/// Verfahren (Entscheidung 9.1 b): Je Steuergruppe wird ein Netto gesucht, für das
+/// <b>Bruttopreise</b> (Entscheidung 9.1 b): Je Steuergruppe wird ein Netto gesucht, für das
 /// <c>Netto + round(Netto × Satz) = Brutto</c> gilt. Existiert keins, wird die Steuer
 /// BR-CO-17-konform aus dem Netto berechnet und die Differenz über BT-114 ausgeglichen,
 /// sodass der Zahlbetrag exakt dem erfassten Brutto entspricht.
+/// </para>
+/// <para>
+/// <b>Nettopreise</b> (Plan Abschnitt 24): Positionsnetto = round(Menge × Preis), Steuer je Gruppe =
+/// round(Gruppennetto × Satz), Zahlbetrag = Netto + Steuer – ohne Rundungsbetrag.
 /// </para>
 /// </summary>
 public static class InvoiceCalculator
@@ -42,10 +51,13 @@ public static class InvoiceCalculator
     /// <summary>Maximale Nachkommastellen für Preise im XML.</summary>
     public const int PriceDecimals = 4;
 
-    public static InvoiceCalculation Calculate(IReadOnlyList<InvoiceLine> lines)
+    /// <summary>Berechnet eine Rechnung in ihrer gespeicherten Preisart.</summary>
+    public static InvoiceCalculation Calculate(Invoice invoice) => Calculate(invoice.Lines, invoice.PriceMode);
+
+    public static InvoiceCalculation Calculate(IReadOnlyList<InvoiceLine> lines, PriceMode priceMode = PriceMode.Gross)
     {
-        var gross = lines.Select(l => Money.Round2(l.Quantity * l.GrossUnitPrice)).ToArray();
-        var net = new decimal[lines.Count];
+        var amount = lines.Select(l => Money.Round2(l.Quantity * l.UnitPrice)).ToArray();
+        var net = priceMode == PriceMode.Net ? amount.ToArray() : new decimal[lines.Count];
         var breakdowns = new List<TaxBreakdown>();
 
         var groups = lines
@@ -57,9 +69,19 @@ public static class InvoiceCalculator
         foreach (var group in groups)
         {
             var items = group.ToList();
-            var groupGross = items.Sum(x => gross[x.index]);
-            var (groupNet, groupTax) = SplitGross(groupGross, group.Key.Rate);
-            DistributeNet(items.Select(x => x.index).ToList(), gross, groupGross, groupNet, net);
+            decimal groupGross, groupNet, groupTax;
+            if (priceMode == PriceMode.Net)
+            {
+                groupNet = items.Sum(x => amount[x.index]);
+                groupTax = TaxOf(groupNet, group.Key.Rate);
+                groupGross = groupNet + groupTax;
+            }
+            else
+            {
+                groupGross = items.Sum(x => amount[x.index]);
+                (groupNet, groupTax) = SplitGross(groupGross, group.Key.Rate);
+                DistributeNet(items.Select(x => x.index).ToList(), amount, groupGross, groupNet, net);
+            }
 
             // EN 16931 erlaubt nur eine Aufschlüsselung je Kategorie+Satz: unterschiedliche Befreiungsgründe zusammenführen
             var reasons = items.Select(x => x.line.ExemptionReason?.Trim())
@@ -75,15 +97,16 @@ public static class InvoiceCalculator
             var billed = l.Quantity * unit.Factor;
             var (price, basis) = PriceFor(net[i], billed, unit.Factor);
             var rate = l.TaxCategory == TaxCategory.S ? l.TaxRate : 0m;
-            return new LineCalculation(gross[i], net[i], price, basis, billed, unit.UneceCode, l.TaxCategory, rate);
+            return new LineCalculation(amount[i], net[i], price, basis, billed, unit.UneceCode, l.TaxCategory, rate);
         }).ToList();
 
-        var grossTotal = gross.Sum();
         var netTotal = breakdowns.Sum(b => b.Net);
         var taxTotal = breakdowns.Sum(b => b.Tax);
         var grandTotal = netTotal + taxTotal;
+        // Bruttopreise: Zahlbetrag = erfasstes Brutto (Ausgleich über BT-114); Nettopreise: Zahlbetrag = Netto + USt
+        var grossTotal = priceMode == PriceMode.Net ? grandTotal : amount.Sum();
         return new InvoiceCalculation(lineResults, breakdowns, grossTotal, netTotal, taxTotal, grandTotal,
-            RoundingAmount: grossTotal - grandTotal, DuePayable: grossTotal);
+            RoundingAmount: grossTotal - grandTotal, DuePayable: grossTotal, priceMode);
     }
 
     /// <summary>

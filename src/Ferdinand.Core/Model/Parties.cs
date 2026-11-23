@@ -33,6 +33,8 @@ public sealed record SenderCompany
     public string? ContactEmail { get; init; }
     /// <summary>Elektronische Adresse des Verkäufers (BT-34), i. d. R. Rechnungs-E-Mail.</summary>
     public string? ElectronicAddress { get; init; }
+    /// <summary>Preisart neuer Rechnungen dieser Firma (Brutto- oder Nettoeinzelpreise).</summary>
+    public PriceMode PriceMode { get; init; } = PriceMode.Gross;
 }
 
 /// <summary>Wiederverwendbarer Rechnungsempfänger.</summary>

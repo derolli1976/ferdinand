@@ -38,7 +38,7 @@ public sealed class Phase7UiTests : IDisposable
         vm.Lines[0].Name = "Etiketten";
         vm.Lines[0].Quantity = "25";
         vm.Lines[0].UnitKey = "TSD";
-        vm.Lines[0].GrossPrice = "12,50";
+        vm.Lines[0].Price = "12,50";
     }
 
     /// <summary>Speichert eine erste Rechnung an „Müller GmbH“ und öffnet den Entwurf erneut.</summary>

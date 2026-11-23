@@ -47,7 +47,7 @@ public class ValidatorTests
     {
         var invoice = Samples.All().First().Invoice;
         var template = File.ReadAllBytes(Path.Combine(Mustang.RepoRoot, "assets", "vorlagen", "briefbogen-muster-etiketten.pdf"));
-        var calc = Ferdinand.Core.Calculation.InvoiceCalculator.Calculate(invoice.Lines);
+        var calc = Ferdinand.Core.Calculation.InvoiceCalculator.Calculate(invoice);
         var visual = Ferdinand.Output.Pdf.InvoicePdfRenderer.Render(
             new(invoice, Samples.Sender(), calc, template, LayoutConfig.Default, Draft: false)).Pdf;
         var pdf = new Ferdinand.Output.Xml.ZugferdCsharpWriter().CreatePdfA3(visual, invoice, Samples.Sender(), calc);

@@ -17,8 +17,9 @@ public sealed record InvoiceSummary(
     string? CustomerNumber = null);
 
 /// <summary>Zuletzt verwendete Position (Vorschlagsliste, kein Artikelstamm).</summary>
-public sealed record LineSuggestion(string Name, string? Description, string UnitKey, decimal GrossUnitPrice,
-    TaxCategory TaxCategory, decimal TaxRate, string? ExemptionReason);
+/// <param name="PriceMode">Preisart der Rechnung, aus der die Position stammt (Vorschläge nur aus derselben Preisart).</param>
+public sealed record LineSuggestion(string Name, string? Description, string UnitKey, decimal UnitPrice,
+    TaxCategory TaxCategory, decimal TaxRate, string? ExemptionReason, PriceMode PriceMode = PriceMode.Gross);
 
 public sealed class InvoiceRepository(Database db)
 {
@@ -113,9 +114,9 @@ public sealed class InvoiceRepository(Database db)
     }
 
     /// <summary>Leerer Entwurf einer Korrektur zu einer Rechnung aus dem Altsystem (Nummer/Datum frei, ohne Betragsprüfung).</summary>
-    public long CreateExternalCorrection(long senderId, DateOnly invoiceDate) => CreateDraft(new Invoice
+    public long CreateExternalCorrection(long senderId, DateOnly invoiceDate, PriceMode priceMode = PriceMode.Gross) => CreateDraft(new Invoice
     {
-        Kind = InvoiceKind.Correction, SenderId = senderId, InvoiceDate = invoiceDate, ServiceDate = invoiceDate,
+        Kind = InvoiceKind.Correction, SenderId = senderId, InvoiceDate = invoiceDate, ServiceDate = invoiceDate, PriceMode = priceMode,
         PaymentTerms = CorrectionTexts.RefundNote,
     });
 
@@ -143,7 +144,7 @@ public sealed class InvoiceRepository(Database db)
             """, new { originalId });
         if (row.Count == 0) return CorrectionState.None;
         if (row.Cancelled == 1) return CorrectionState.Cancelled;
-        var corrected = FinalCorrectionsOf(originalId).Sum(i => InvoiceCalculator.Calculate(i.Lines).GrossTotal);
+        var corrected = FinalCorrectionsOf(originalId).Sum(i => InvoiceCalculator.Calculate(i).GrossTotal);
         return corrected >= DbText.Dec(row.Total ?? "0") ? CorrectionState.FullyCorrected : CorrectionState.Partial;
     }
 
@@ -283,17 +284,20 @@ public sealed class InvoiceRepository(Database db)
 
     public IReadOnlyList<string> RecentFreeTexts(int limit = 20) => RecentTexts("free_text", limit);
 
+    /// <summary>Zuletzt verwendete Positionen, je Preisart bis zu <paramref name="limit"/> Einträge.</summary>
     public IReadOnlyList<LineSuggestion> RecentLines(int limit = 30)
     {
         using var c = db.Open();
-        return c.Query<LineRow>("""
-                SELECT l.* FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
+        return c.Query<SuggestionRow>("""
+                SELECT l.*, i.price_mode FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
                 ORDER BY i.created_at DESC, l.position
                 """)
-            .Select(FromRow)
-            .Select(l => new LineSuggestion(l.Name, l.Description, l.UnitKey, l.GrossUnitPrice, l.TaxCategory, l.TaxRate, l.ExemptionReason))
+            .Select(r => (Line: FromRow(r), Mode: Enum.Parse<PriceMode>(r.PriceMode)))
+            .Select(x => new LineSuggestion(x.Line.Name, x.Line.Description, x.Line.UnitKey, x.Line.UnitPrice, x.Line.TaxCategory,
+                x.Line.TaxRate, x.Line.ExemptionReason, x.Mode))
             .Distinct()
-            .Take(limit)
+            .GroupBy(s => s.PriceMode)
+            .SelectMany(g => g.Take(limit))
             .ToList();
     }
 
@@ -314,7 +318,7 @@ public sealed class InvoiceRepository(Database db)
         "kind", "sender_id", "recipient_id", "recipient", "delivery_address", "number", "invoice_date",
         "service_date", "service_period_start", "service_period_end", "order_number", "buyer_reference",
         "contact_person", "corrected_invoice_number", "corrected_invoice_date", "payment_terms", "due_date",
-        "free_text", "gross_total", "corrected_invoice_id", "is_cancellation",
+        "free_text", "gross_total", "corrected_invoice_id", "is_cancellation", "price_mode",
     ];
 
     /// <summary>Beim Ändern eines Entwurfs: ohne Art und Bezug (BT-25/26 bleiben für Korrekturen zu Altrechnungen änderbar).</summary>
@@ -346,7 +350,7 @@ public sealed class InvoiceRepository(Database db)
                 """, new
             {
                 invoiceId, position = i + 1, l.Name, Description = DbText.NullIfBlank(l.Description),
-                Quantity = DbText.Dec(l.Quantity), l.UnitKey, GrossUnitPrice = DbText.Dec(l.GrossUnitPrice),
+                Quantity = DbText.Dec(l.Quantity), l.UnitKey, GrossUnitPrice = DbText.Dec(l.UnitPrice),
                 TaxCategory = l.TaxCategory.ToString(), TaxRate = DbText.Dec(l.TaxRate), ExemptionReason = DbText.NullIfBlank(l.ExemptionReason),
             }, tx);
         }
@@ -393,7 +397,8 @@ public sealed class InvoiceRepository(Database db)
         PaymentTerms = DbText.NullIfBlank(i.PaymentTerms),
         DueDate = DbText.Date(i.DueDate),
         FreeText = DbText.NullIfBlank(i.FreeText),
-        GrossTotal = DbText.Dec(InvoiceCalculator.Calculate(i.Lines).GrossTotal),
+        GrossTotal = DbText.Dec(InvoiceCalculator.Calculate(i).GrossTotal),
+        PriceMode = i.PriceMode.ToString(),
         CreatedAt = DbText.Time(i.CreatedAt)!,
     };
 
@@ -402,6 +407,7 @@ public sealed class InvoiceRepository(Database db)
         Id = r.Id,
         Status = Enum.Parse<InvoiceStatus>(r.Status),
         Kind = Enum.Parse<InvoiceKind>(r.Kind),
+        PriceMode = Enum.Parse<PriceMode>(r.PriceMode),
         SenderId = r.SenderId,
         SenderSnapshot = DbText.FromJson<SenderCompany>(r.SenderSnapshot),
         RecipientId = r.RecipientId,
@@ -436,7 +442,7 @@ public sealed class InvoiceRepository(Database db)
         Description = r.Description,
         Quantity = DbText.Dec(r.Quantity),
         UnitKey = r.UnitKey,
-        GrossUnitPrice = DbText.Dec(r.GrossUnitPrice),
+        UnitPrice = DbText.Dec(r.GrossUnitPrice),
         TaxCategory = Enum.Parse<TaxCategory>(r.TaxCategory),
         TaxRate = DbText.Dec(r.TaxRate),
         ExemptionReason = r.ExemptionReason,
@@ -468,6 +474,7 @@ public sealed class InvoiceRepository(Database db)
         public string? DueDate { get; set; }
         public string? FreeText { get; set; }
         public string GrossTotal { get; set; } = "0";
+        public string PriceMode { get; set; } = nameof(Core.Model.PriceMode.Gross);
         public string CreatedAt { get; set; } = "";
         public string? FinalizedAt { get; set; }
         public string? SentAt { get; set; }
@@ -490,7 +497,7 @@ public sealed class InvoiceRepository(Database db)
         public string? CorrectedTotals { get; set; }
     }
 
-    private sealed class LineRow
+    private class LineRow
     {
         public long InvoiceId { get; set; }
         public long Position { get; set; }
@@ -498,9 +505,15 @@ public sealed class InvoiceRepository(Database db)
         public string? Description { get; set; }
         public string Quantity { get; set; } = "0";
         public string UnitKey { get; set; } = "";
+        /// <summary>Spalte <c>gross_unit_price</c>: Einzelpreis in der Preisart der Rechnung (Name aus Schema 1).</summary>
         public string GrossUnitPrice { get; set; } = "0";
         public string TaxCategory { get; set; } = "";
         public string TaxRate { get; set; } = "0";
         public string? ExemptionReason { get; set; }
+    }
+
+    private sealed class SuggestionRow : LineRow
+    {
+        public string PriceMode { get; set; } = nameof(Core.Model.PriceMode.Gross);
     }
 }

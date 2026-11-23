@@ -152,7 +152,7 @@ public sealed class DatabaseTests : IDisposable
         Invoice Draft(string number) => new()
         {
             SenderId = senderId, Number = number, InvoiceDate = new DateOnly(2026, 11, 21),
-            Lines = [new InvoiceLine { Name = "A", Quantity = 1, GrossUnitPrice = 1m }],
+            Lines = [new InvoiceLine { Name = "A", Quantity = 1, UnitPrice = 1m }],
         };
 
         invoices.MarkFinalized(invoices.CreateDraft(Draft("RE-1")), new SenderCompany(), @"F\2026\RE-1.pdf", "h", DateTimeOffset.Now);

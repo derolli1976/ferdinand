@@ -23,7 +23,7 @@ internal static class TestData
         Name = name,
         Quantity = qty,
         UnitKey = unit,
-        GrossUnitPrice = grossPrice,
+        UnitPrice = grossPrice,
         TaxCategory = cat,
         TaxRate = cat == TaxCategory.S ? rate : 0m,
         ExemptionReason = TaxTexts.DefaultExemptionReason(cat),

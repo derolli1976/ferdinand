@@ -47,3 +47,16 @@ public enum InvoiceStatus
     Finalized,
     Sent,
 }
+
+/// <summary>
+/// Preisart der Einzelpreise einer Rechnung. Eingestellt je Absendefirma; jede Rechnung speichert die Preisart, mit der
+/// sie erfasst wurde (Plan Abschnitt 24). Im JSON (Stammdaten der Absendefirma) als Text gespeichert.
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PriceMode>))]
+public enum PriceMode
+{
+    /// <summary>Bruttopreise (inkl. USt): Die Steuer wird herausgerechnet, der Zahlbetrag entspricht dem erfassten Brutto.</summary>
+    Gross,
+    /// <summary>Nettopreise (zzgl. USt): Die Steuer wird je Steuersatz auf die Nettosumme aufgeschlagen.</summary>
+    Net,
+}

@@ -13,7 +13,7 @@ namespace Ferdinand.Output.Tests;
 public class SollTests
 {
     private static RenderResult Render(Invoice inv, LayoutConfig? layout = null) =>
-        InvoicePdfRenderer.Render(new RenderRequest(inv, Sender(), InvoiceCalculator.Calculate(inv.Lines), null,
+        InvoicePdfRenderer.Render(new RenderRequest(inv, Sender(), InvoiceCalculator.Calculate(inv), null,
             layout ?? LayoutConfig.Default, Draft: false));
 
     private static Invoice Simple(params InvoiceLine[] lines) =>
@@ -64,7 +64,7 @@ public class SollTests
     {
         var inv = LayoutSample.WorstCase(1, new DateOnly(2026, 11, 22));
         Assert.NotNull(InvoicePdfRenderer.DeliveryLine(inv, Sender()));
-        Assert.Contains(inv.Lines, l => l.GrossUnitPrice >= 99_999m);
+        Assert.Contains(inv.Lines, l => l.UnitPrice >= 99_999m);
         Assert.Contains(inv.Lines, l => l.Quantity >= 1000m);
     }
 
@@ -130,7 +130,7 @@ public class SollTests
     public void PaymentTerms_DefaultWhenNeitherDueDateNorTerms()
     {
         var inv = Simple() with { DueDate = null, PaymentTerms = null };
-        var calc = InvoiceCalculator.Calculate(inv.Lines);
+        var calc = InvoiceCalculator.Calculate(inv);
         Assert.Equal(InvoiceDocumentGenerator.DefaultPaymentTerms, InvoiceDocumentGenerator.WithPaymentTerms(inv, calc).PaymentTerms);
 
         var correction = inv with { Kind = InvoiceKind.Correction, CorrectedInvoiceNumber = "RE-0", CorrectedInvoiceDate = new DateOnly(2026, 11, 1) };
@@ -142,7 +142,7 @@ public class SollTests
         Assert.Same(terms, InvoiceDocumentGenerator.WithPaymentTerms(terms, calc));
 
         var zero = Simple(Line("Kostenlos", 1, "STK", 0m)) with { DueDate = null, PaymentTerms = null };
-        Assert.Null(InvoiceDocumentGenerator.WithPaymentTerms(zero, InvoiceCalculator.Calculate(zero.Lines)).PaymentTerms);
+        Assert.Null(InvoiceDocumentGenerator.WithPaymentTerms(zero, InvoiceCalculator.Calculate(zero)).PaymentTerms);
     }
 
     [Fact]
@@ -157,5 +157,21 @@ public class SollTests
         var withDue = gen.Preview(inv with { DueDate = new DateOnly(2026, 12, 5) }, Sender(), null, LayoutConfig.Default);
         Assert.True(preview.Extents.ContentBottom > withDue.Extents.ContentBottom + 3);
         Assert.Null(inv.PaymentTerms); // gespeicherte Rechnung unverändert
+    }
+
+    // ------------------------------------------------------------------ Phase 11 Nettopreise
+
+    [Fact]
+    public void NetPrices_RenderWithoutWarnings_AndShorterTotalsThanGrossWithRounding()
+    {
+        var gross = Invoice("RE-1", Line("Kleinteil", 1, "STK", 1.22m), Line("Buch", 1, "STK", 1.22m, 7));
+        Assert.NotEqual(0m, InvoiceCalculator.Calculate(gross).RoundingAmount);
+        var net = gross with { PriceMode = PriceMode.Net };
+
+        var g = Render(gross);
+        var n = Render(net);
+        Assert.Empty(n.Warnings);
+        // brutto mit Rundung: Netto, 2× USt, Summe, Rundung, Zahlbetrag – netto: Netto, 2× USt, Gesamtbetrag
+        Assert.True(n.Extents.ContentBottom < g.Extents.ContentBottom - 5, $"{n.Extents.ContentBottom} / {g.Extents.ContentBottom}");
     }
 }

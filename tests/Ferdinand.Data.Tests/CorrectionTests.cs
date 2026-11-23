@@ -32,7 +32,7 @@ public sealed class CorrectionTests : IDisposable
     }
 
     private static InvoiceLine Line(decimal qty, decimal price, decimal rate = 19m) =>
-        new() { Name = "Artikel", Quantity = qty, UnitKey = "STK", GrossUnitPrice = price, TaxRate = rate };
+        new() { Name = "Artikel", Quantity = qty, UnitKey = "STK", UnitPrice = price, TaxRate = rate };
 
     private long Finalized(string number, Invoice? template = null)
     {

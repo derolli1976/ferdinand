@@ -60,7 +60,7 @@ public static class LayoutSample
 
     private static InvoiceLine Line(string name, decimal qty, string unit, decimal price, decimal rate, string description) => new()
     {
-        Name = name, Description = description, Quantity = qty, UnitKey = unit, GrossUnitPrice = price,
+        Name = name, Description = description, Quantity = qty, UnitKey = unit, UnitPrice = price,
         TaxCategory = TaxCategory.S, TaxRate = rate,
     };
 }

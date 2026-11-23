@@ -13,7 +13,7 @@ namespace Ferdinand.Output.Tests;
 public class RendererTests
 {
     private static RenderResult Render(Invoice inv, byte[]? template = null, LayoutConfig? layout = null, bool draft = false) =>
-        InvoicePdfRenderer.Render(new RenderRequest(inv, Sender(), InvoiceCalculator.Calculate(inv.Lines), template, layout ?? LayoutConfig.Default, draft));
+        InvoicePdfRenderer.Render(new RenderRequest(inv, Sender(), InvoiceCalculator.Calculate(inv), template, layout ?? LayoutConfig.Default, draft));
 
     private static int PageCount(byte[] pdf) => PdfReader.Open(new MemoryStream(pdf), PdfDocumentOpenMode.Import).PageCount;
 

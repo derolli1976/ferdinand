@@ -10,7 +10,7 @@ namespace Ferdinand.Data;
 /// </summary>
 internal static class Schema
 {
-    public const int Version = 4;
+    public const int Version = 5;
 
     /// <summary>Spalten, die sich nach dem Finalisieren nicht mehr ändern dürfen (alle außer status und sent_at).</summary>
     private static readonly string[] LockedInvoiceColumns =
@@ -23,6 +23,9 @@ internal static class Schema
 
     /// <summary>In Version 2 hinzugekommene, ebenfalls gesperrte Spalten.</summary>
     private static readonly string[] LockedInvoiceColumnsV2 = ["corrected_invoice_id", "is_cancellation"];
+
+    /// <summary>In Version 5 hinzugekommene, ebenfalls gesperrte Spalte.</summary>
+    private static readonly string[] LockedInvoiceColumnsV5 = ["price_mode"];
 
     private static string LockTrigger(IEnumerable<string> columns)
     {
@@ -69,6 +72,18 @@ internal static class Schema
             key    TEXT PRIMARY KEY,
             value  TEXT NOT NULL
         );
+        """;
+
+    /// <summary>
+    /// Version 5 (Phase 11): Preisart je Rechnung (<c>Gross</c> = Bruttoeinzelpreise, <c>Net</c> = Nettoeinzelpreise).
+    /// Alle vorhandenen Rechnungen wurden brutto erfasst und erhalten <c>Gross</c>. Die Spalte <c>gross_unit_price</c>
+    /// behält ihren Namen und enthält den Einzelpreis in der Preisart der Rechnung. Der Sperr-Trigger wird mit der neuen
+    /// Spalte neu angelegt. Die Preisart der Absendefirmen steht in deren JSON (<c>senders.data</c>, fehlt = brutto).
+    /// </summary>
+    public static string MigrateV5() => $"""
+        ALTER TABLE invoices ADD COLUMN price_mode TEXT NOT NULL DEFAULT 'Gross' CHECK (price_mode IN ('Gross', 'Net'));
+        DROP TRIGGER trg_invoices_locked;
+        {LockTrigger([.. LockedInvoiceColumns, .. LockedInvoiceColumnsV2, .. LockedInvoiceColumnsV5])}
         """;
 
     /// <summary>Ablagepfade, die bei finalisierten Rechnungen mehrfach vorkommen (verhindern Version 3).</summary>

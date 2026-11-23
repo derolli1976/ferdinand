@@ -8,7 +8,8 @@ namespace Ferdinand.Core.Validation;
 /// Prüfregeln für Korrekturen und Stornos mit festem Bezug auf eine Rechnung dieses Programms
 /// (Entscheidung Phase 5, 3a). Korrekturen zu Altrechnungen (ohne Bezug) werden nicht geprüft.
 /// <para>Beträge werden je Steuergruppe (Kategorie + Satz) brutto verglichen: Die Summe aller finalisierten
-/// Korrekturen darf das Brutto der Ursprungsrechnung in keiner Gruppe übersteigen.</para>
+/// Korrekturen darf das Brutto der Ursprungsrechnung in keiner Gruppe übersteigen. Eine Korrektur verwendet stets die
+/// Preisart der Ursprungsrechnung (Plan Abschnitt 24).</para>
 /// </summary>
 public static class CorrectionRules
 {
@@ -32,6 +33,8 @@ public static class CorrectionRules
             Error(nameof(Invoice.CorrectedInvoiceId), "Korrigiert werden können nur finalisierte Rechnungen (keine Korrekturen).");
         if (original.SenderId != correction.SenderId)
             Error(nameof(Invoice.SenderId), "Die Absendefirma muss die der Ursprungsrechnung sein.");
+        if (original.PriceMode != correction.PriceMode)
+            Error(nameof(Invoice.PriceMode), $"Die Korrektur muss wie Rechnung {original.Number} mit {PriceTexts.Plural(original.PriceMode)} erfasst werden.");
 
         // Bezug (BT-25/26) muss der Ursprungsrechnung entsprechen; beim Finalisieren wird er zusätzlich daraus übernommen
         var number = original.Number ?? "";
@@ -81,7 +84,7 @@ public static class CorrectionRules
             if (prior.Count > 0)
                 Error(nameof(Invoice.CorrectedInvoiceId),
                     $"Rechnung {number} wurde bereits teilweise korrigiert – ein Storno ist nicht mehr möglich. Bitte den Restbetrag per Rechnungskorrektur ausgleichen.");
-            if (!SameLines(correction.Lines, original.Lines))
+            if (correction.PriceMode != original.PriceMode || !SameLines(correction.Lines, original.Lines))
                 Error(nameof(Invoice.Lines), "Ein Storno muss alle Positionen der Ursprungsrechnung unverändert enthalten.");
             return issues;
         }
@@ -123,18 +126,18 @@ public static class CorrectionRules
 
     /// <summary>Noch nicht korrigierter Bruttobetrag der Rechnung.</summary>
     public static decimal Remaining(Invoice original, IEnumerable<Invoice> priorCorrections) =>
-        InvoiceCalculator.Calculate(original.Lines).GrossTotal
-        - priorCorrections.Where(p => p.Status != InvoiceStatus.Draft).Sum(p => InvoiceCalculator.Calculate(p.Lines).GrossTotal);
+        InvoiceCalculator.Calculate(original).GrossTotal
+        - priorCorrections.Where(p => p.Status != InvoiceStatus.Draft).Sum(p => InvoiceCalculator.Calculate(p).GrossTotal);
 
     private static Dictionary<(TaxCategory Category, decimal Rate), decimal> Groups(Invoice invoice) =>
-        InvoiceCalculator.Calculate(invoice.Lines).TaxBreakdowns
+        InvoiceCalculator.Calculate(invoice).TaxBreakdowns
             .GroupBy(t => (t.Category, t.Rate))
             .ToDictionary(g => g.Key, g => g.Sum(t => t.Gross));
 
     private static bool SameLines(IReadOnlyList<InvoiceLine> a, IReadOnlyList<InvoiceLine> b) =>
         a.Count == b.Count && a.Zip(b).All(p =>
             p.First.Name == p.Second.Name && p.First.Quantity == p.Second.Quantity && p.First.UnitKey == p.Second.UnitKey
-            && p.First.GrossUnitPrice == p.Second.GrossUnitPrice && p.First.TaxCategory == p.Second.TaxCategory
+            && p.First.UnitPrice == p.Second.UnitPrice && p.First.TaxCategory == p.Second.TaxCategory
             && p.First.TaxRate == p.Second.TaxRate);
 
     private static string Label((TaxCategory Category, decimal Rate) key) =>

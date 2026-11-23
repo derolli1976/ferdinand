@@ -25,7 +25,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private static readonly HashSet<string> DerivedProperties =
     [
         nameof(IsDirty), nameof(Title), nameof(HasIssues), nameof(HasWarnings), nameof(IsCorrectionText), nameof(StatusText),
-        nameof(CanAddLine),
+        nameof(CanAddLine), nameof(RecentLines), nameof(PriceModeHint),
     ];
 
     private readonly AppServices _services;
@@ -45,7 +45,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         Recipients = new ObservableCollection<Recipient>(services.Recipients.Search(null, 1000));
         RecentPaymentTerms = services.Invoices.RecentPaymentTerms();
         RecentFreeTexts = services.Invoices.RecentFreeTexts();
-        RecentLines = services.Invoices.RecentLines();
+        _allRecentLines = services.Invoices.RecentLines();
         Lines = [new LineViewModel(1), new LineViewModel(2), new LineViewModel(3)];
         foreach (var line in Lines)
             line.PropertyChanged += (_, e) =>
@@ -61,6 +61,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             InvoiceDate = today;
             ServiceDate = today;
             SelectedSender = Senders.FirstOrDefault();
+            PriceMode = SelectedSender?.PriceMode ?? PriceMode.Gross;
         }
         else
         {
@@ -78,7 +79,9 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     public ObservableCollection<Recipient> Recipients { get; }
     public IReadOnlyList<string> RecentPaymentTerms { get; }
     public IReadOnlyList<string> RecentFreeTexts { get; }
-    public IReadOnlyList<LineSuggestion> RecentLines { get; }
+    private readonly IReadOnlyList<LineSuggestion> _allRecentLines;
+    /// <summary>Frühere Positionen in der Preisart dieser Rechnung (Preise anderer Preisart würden falsch übernommen).</summary>
+    public IReadOnlyList<LineSuggestion> RecentLines => _allRecentLines.Where(l => l.PriceMode == PriceMode).ToList();
     public IReadOnlyList<UnitOfMeasure> UnitOptions => Units.All;
     public IReadOnlyList<Option<TaxCategory>> TaxCategoryOptions { get; } =
         Enum.GetValues<TaxCategory>().Select(c => new Option<TaxCategory>(c, TaxTexts.Label(c))).ToList();
@@ -117,6 +120,27 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private IReadOnlyList<Invoice> _priorCorrections = [];
 
     [ObservableProperty] public partial SenderCompany? SelectedSender { get; set; }
+
+    /// <summary>
+    /// Preisart der Einzelpreise: bei neuen Rechnungen und beim Wechsel der Absendefirma deren Einstellung; ein geöffneter
+    /// Entwurf behält seine gespeicherte Preisart; Korrekturen mit Bezug die der Ursprungsrechnung (Plan Abschnitt 24).
+    /// </summary>
+    [ObservableProperty] public partial PriceMode PriceMode { get; set; } = PriceMode.Gross;
+
+    /// <summary>Die Preisart wurde durch einen Wechsel der Absendefirma bei schon erfassten Preisen umgestellt.</summary>
+    private bool _priceModeSwitched;
+
+    /// <summary>Hinweis über den Positionen, z. B. „Einzelpreise netto (zzgl. USt)“.</summary>
+    public string PriceModeHint => PriceMode == PriceMode.Net
+        ? "Einzelpreise netto – die Umsatzsteuer wird aufgeschlagen."
+        : "Einzelpreise brutto – die Umsatzsteuer ist enthalten.";
+
+    partial void OnPriceModeChanged(PriceMode value)
+    {
+        foreach (var line in Lines) line.PriceMode = value;
+        OnPropertyChanged(nameof(RecentLines));
+        OnPropertyChanged(nameof(PriceModeHint));
+    }
     [ObservableProperty] public partial bool IsCorrection { get; set; }
     [ObservableProperty] public partial string CorrectedInvoiceNumber { get; set; } = "";
     [ObservableProperty] public partial DateTime? CorrectedInvoiceDate { get; set; }
@@ -202,6 +226,12 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     partial void OnSelectedSenderChanged(SenderCompany? value)
     {
         (_template, _layout) = value is null ? (null, LayoutConfig.Default) : _services.Workflow.LoadTemplate(value.Id);
+        // Wechsel der Firma durch den Benutzer: deren Preisart übernehmen (beim Laden bleibt die gespeicherte)
+        if (!_loading && value is not null && !IsLinkedCorrection && value.PriceMode != PriceMode)
+        {
+            if (Lines.Any(l => !string.IsNullOrWhiteSpace(l.Price))) _priceModeSwitched = true;
+            PriceMode = value.PriceMode;
+        }
         CheckNumber(recalculate: false);
     }
 
@@ -380,15 +410,24 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
 
     private void Recalculate(Invoice invoice, List<string> errors)
     {
-        var calc = InvoiceCalculator.Calculate(invoice.Lines);
+        var calc = InvoiceCalculator.Calculate(invoice);
 
         int index = 0;
         foreach (var line in Lines)
-            line.LineTotal = line.IsEmpty || index >= calc.Lines.Count ? "" : De.Euro(calc.Lines[index++].Gross);
+            line.LineTotal = line.IsEmpty || index >= calc.Lines.Count ? "" : De.Euro(calc.Lines[index++].Amount);
 
         Totals.Clear();
         var sGroups = calc.TaxBreakdowns.Where(t => t.Category == TaxCategory.S).ToList();
-        if (calc.RoundingAmount == 0m)
+        if (invoice.PriceMode == PriceMode.Net)
+        {
+            if (sGroups.Count > 0)
+            {
+                Totals.Add(new("Nettobetrag", De.Euro(calc.NetTotal)));
+                foreach (var t in sGroups) Totals.Add(new($"zzgl. {De.Number(t.Rate)} % USt", De.Euro(t.Tax)));
+            }
+            Totals.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: false), De.Euro(calc.DuePayable), true));
+        }
+        else if (calc.RoundingAmount == 0m)
         {
             Totals.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: false), De.Euro(calc.DuePayable), true));
             foreach (var t in sGroups) Totals.Add(new($"darin {De.Number(t.Rate)} % USt", De.Euro(t.Tax)));
@@ -412,6 +451,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             else checks.AddRange(InvoiceValidator.Validate(invoice, SelectedSender, DateOnly.FromDateTime(DateTime.Today)));
             if (_numberTaken) checks.Add(new("Number", $"Die Rechnungsnummer „{Number.Trim()}“ ist für diese Absendefirma bereits vergeben."));
             if (IsLinkedCorrection) checks.AddRange(CorrectionRules.Validate(invoice, _original, _priorCorrections));
+            checks.AddRange(PriceModeWarnings());
             if (ExtraChecks is { } extra) checks.AddRange(extra(invoice));
             // Fehler blockieren, Hinweise nur anzeigen
             issues.AddRange(checks.Where(i => i.IsError).Select(i => i.Message));
@@ -424,6 +464,20 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         foreach (var issue in issues) Issues.Add(issue);
         Warnings.Clear();
         foreach (var warning in warnings) Warnings.Add(warning);
+    }
+
+    /// <summary>Hinweise zur Preisart: nach einem Wechsel durch die Absendefirma und bei abweichender Firmeneinstellung.</summary>
+    private IEnumerable<ValidationIssue> PriceModeWarnings()
+    {
+        if (_priceModeSwitched)
+            yield return new(nameof(PriceMode),
+                $"Die Absendefirma arbeitet mit {PriceTexts.Plural(PriceMode)} – die eingegebenen Einzelpreise gelten jetzt als {PriceTexts.Adjective(PriceMode)}. Bitte prüfen.",
+                IssueSeverity.Warning);
+        else if (SelectedSender is { } sender && sender.PriceMode != PriceMode && !IsLinkedCorrection)
+            yield return new(nameof(PriceMode),
+                $"Dieser Entwurf wurde mit {PriceTexts.Plural(PriceMode)} erfasst; die Absendefirma ist inzwischen auf {PriceTexts.Plural(sender.PriceMode)} eingestellt. " +
+                "Der Entwurf bleibt bei seiner Preisart.",
+                IssueSeverity.Warning);
     }
 
     /// <summary>Meldung bei leerem Rechnungsdatum (früher still durch heute ersetzt).</summary>
@@ -441,6 +495,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         {
             Id = InvoiceId ?? 0,
             Kind = IsCorrection ? InvoiceKind.Correction : InvoiceKind.Invoice,
+            PriceMode = PriceMode,
             SenderId = SelectedSender?.Id ?? 0,
             RecipientId = RecipientId,
             Recipient = new Recipient
@@ -492,7 +547,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         var invoice = BuildInvoice(errors);
         if (SelectedSender is null) errors.Add("Bitte eine Absendefirma wählen.");
         // Beim Speichern wird die Summe berechnet (Rechnungsliste) – zu große Beträge vorher abfangen
-        try { InvoiceCalculator.Calculate(invoice.Lines); }
+        try { InvoiceCalculator.Calculate(invoice); }
         catch (OverflowException) { errors.Add(AmountTooLarge); }
         if (errors.Count > 0)
         {
@@ -716,6 +771,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     {
         InvoiceId = inv.Id;
         SelectedSender = Senders.FirstOrDefault(s => s.Id == inv.SenderId);
+        PriceMode = inv.PriceMode;
         IsCorrection = inv.Kind == InvoiceKind.Correction;
         CorrectedInvoiceId = inv.CorrectedInvoiceId;
         IsCancellation = inv.IsCancellation;

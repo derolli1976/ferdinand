@@ -108,6 +108,8 @@ public sealed class Database
         }
         if (version < 4)
             c.Execute(Schema.MigrateV4, transaction: tx);
+        if (version < 5)
+            c.Execute(Schema.MigrateV5(), transaction: tx);
         c.Execute($"PRAGMA user_version = {Schema.Version};", transaction: tx);
         tx.Commit();
     }

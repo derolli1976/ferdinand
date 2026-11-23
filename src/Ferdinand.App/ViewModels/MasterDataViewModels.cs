@@ -56,7 +56,7 @@ public sealed partial class SendersViewModel : ObservableObject
     [
         nameof(ShortName), nameof(Name), nameof(Street), nameof(Postcode), nameof(City), nameof(CountryCode), nameof(VatId),
         nameof(TaxNumber), nameof(CommercialRegister), nameof(Iban), nameof(Bic), nameof(BankName), nameof(ContactName),
-        nameof(ContactPhone), nameof(ContactEmail), nameof(ElectronicAddress),
+        nameof(ContactPhone), nameof(ContactEmail), nameof(ElectronicAddress), nameof(PriceMode),
     ];
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -82,6 +82,10 @@ public sealed partial class SendersViewModel : ObservableObject
     [ObservableProperty] public partial string ContactPhone { get; set; } = "";
     [ObservableProperty] public partial string ContactEmail { get; set; } = "";
     [ObservableProperty] public partial string ElectronicAddress { get; set; } = "";
+    /// <summary>Preisart neuer Rechnungen (bestehende Rechnungen und Entwürfe behalten ihre).</summary>
+    [ObservableProperty] public partial PriceMode PriceMode { get; set; } = PriceMode.Gross;
+    public IReadOnlyList<Option<PriceMode>> PriceModeOptions { get; } =
+        Enum.GetValues<PriceMode>().Select(m => new Option<PriceMode>(m, PriceTexts.Label(m))).ToList();
     [ObservableProperty] public partial string TemplateInfo { get; set; } = "";
 
     public bool IsEditing => Selected is not null || _isNew;
@@ -145,6 +149,7 @@ public sealed partial class SendersViewModel : ObservableObject
         CommercialRegister = s.CommercialRegister ?? ""; Iban = s.Iban; Bic = s.Bic ?? ""; BankName = s.BankName ?? "";
         ContactName = s.ContactName ?? ""; ContactPhone = s.ContactPhone ?? ""; ContactEmail = s.ContactEmail ?? "";
         ElectronicAddress = s.ElectronicAddress ?? "";
+        PriceMode = s.PriceMode;
         TemplateInfo = TemplateText(s.Id);
     }
 
@@ -162,6 +167,7 @@ public sealed partial class SendersViewModel : ObservableObject
         VatId = VatIdOrNull(VatId), TaxNumber = Blank(TaxNumber), CommercialRegister = Blank(CommercialRegister),
         Iban = Text(Iban), Bic = Blank(Bic), BankName = Blank(BankName), ContactName = Blank(ContactName),
         ContactPhone = Blank(ContactPhone), ContactEmail = Blank(ContactEmail), ElectronicAddress = Blank(ElectronicAddress),
+        PriceMode = PriceMode,
     };
 
     // Steuerzeichen (z. B. aus Word kopiert) still bereinigen – im XML nicht zulässig

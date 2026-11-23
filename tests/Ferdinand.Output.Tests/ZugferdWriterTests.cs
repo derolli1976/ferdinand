@@ -15,7 +15,7 @@ public class ZugferdWriterTests
 
     private static XDocument Xml(Invoice inv, SenderCompany? sender = null)
     {
-        var bytes = new ZugferdCsharpWriter().CreateXml(inv, sender ?? Sender(), InvoiceCalculator.Calculate(inv.Lines));
+        var bytes = new ZugferdCsharpWriter().CreateXml(inv, sender ?? Sender(), InvoiceCalculator.Calculate(inv));
         return XDocument.Load(new MemoryStream(bytes));
     }
 
@@ -154,4 +154,27 @@ public class ZugferdWriterTests
     [Fact]
     public void MissingNumber_Throws() =>
         Assert.Throws<InvalidOperationException>(() => Xml(Invoice(" ", Line("x", 1, "STK", 1))));
+
+    // ---- Phase 11: Nettoeinzelpreise ----
+
+    [Fact]
+    public void NetPrices_LineNetEqualsEntered_TaxAdded_NoRounding()
+    {
+        var x = Xml(All().Single(c => c.Name == "netto_gemischt_tsd").Invoice);
+        Assert.Null(Val(x, "RoundingAmount"));
+        Assert.Equal(520.08m, Dec(Val(x, "TaxBasisTotalAmount")!));
+        Assert.Equal(90.41m, Dec(x.Descendants(Ram + "TaxTotalAmount").First().Value));
+        Assert.Equal(610.49m, Dec(Val(x, "GrandTotalAmount")!));
+        Assert.Equal(610.49m, Dec(Val(x, "DuePayableAmount")!));
+        var lineTotals = x.Descendants(Ram + "IncludedSupplyChainTradeLineItem")
+            .Select(i => Dec(i.Descendants(Ram + "LineTotalAmount").Single().Value));
+        Assert.Equal([262.50m, 70.08m, 187.50m], lineTotals);
+    }
+
+    [Fact]
+    public void NetPrices_SimplePrice_IsWrittenUnchanged()
+    {
+        var x = Xml(Invoice("N-9", Line("Wartung", 3, "STD", 75m)) with { PriceMode = PriceMode.Net });
+        Assert.Equal(75m, Dec(x.Descendants(Ram + "NetPriceProductTradePrice").Single().Descendants(Ram + "ChargeAmount").Single().Value));
+    }
 }

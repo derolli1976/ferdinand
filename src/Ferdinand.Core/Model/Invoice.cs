@@ -1,6 +1,6 @@
 namespace Ferdinand.Core.Model;
 
-/// <summary>Rechnungsposition. Alle Preise sind BRUTTO.</summary>
+/// <summary>Rechnungsposition. Der Einzelpreis ist brutto oder netto – je nach <see cref="Invoice.PriceMode"/>.</summary>
 public sealed record InvoiceLine
 {
     /// <summary>Bezeichnung (BT-153).</summary>
@@ -10,8 +10,11 @@ public sealed record InvoiceLine
     /// <summary>Menge in der erfassten Einheit (bei „1000 Stück“: Anzahl Tausender).</summary>
     public decimal Quantity { get; init; }
     public string UnitKey { get; init; } = Units.Piece.Key;
-    /// <summary>Bruttopreis je erfasster Einheit (bei „1000 Stück“: je 1000 Stück).</summary>
-    public decimal GrossUnitPrice { get; init; }
+    /// <summary>
+    /// Einzelpreis je erfasster Einheit (bei „1000 Stück“: je 1000 Stück), brutto oder netto nach
+    /// <see cref="Invoice.PriceMode"/>. In der Datenbank Spalte <c>gross_unit_price</c> (Name aus Schema 1).
+    /// </summary>
+    public decimal UnitPrice { get; init; }
     public TaxCategory TaxCategory { get; init; } = TaxCategory.S;
     /// <summary>Steuersatz in Prozent (bei S z. B. 19 oder 7, sonst 0).</summary>
     public decimal TaxRate { get; init; } = 19m;
@@ -26,6 +29,11 @@ public sealed record Invoice
     public long Id { get; init; }
     public InvoiceStatus Status { get; init; } = InvoiceStatus.Draft;
     public InvoiceKind Kind { get; init; } = InvoiceKind.Invoice;
+    /// <summary>
+    /// Preisart der Einzelpreise. Beim Anlegen von der Absendefirma übernommen; danach gespeichert, damit ein späterer
+    /// Wechsel der Einstellung bestehende Rechnungen nicht verändert. Korrekturen übernehmen die Preisart der Ursprungsrechnung.
+    /// </summary>
+    public PriceMode PriceMode { get; init; } = PriceMode.Gross;
 
     public long SenderId { get; init; }
     /// <summary>Stand der Absendefirma beim Finalisieren (danach unveränderlich).</summary>

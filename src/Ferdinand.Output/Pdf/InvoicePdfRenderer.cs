@@ -185,7 +185,7 @@ public static class InvoicePdfRenderer
         y += 4;
         if (inv.Lines.Any(l => l.TaxCategory == TaxCategory.S))
         {
-            y += w.Text("Alle Beträge in Euro inkl. Umsatzsteuer.", w.Small, x, y, width);
+            y += w.Text(PriceTexts.TableNote(inv.PriceMode), w.Small, x, y, width);
             y += 1;
         }
 
@@ -201,7 +201,7 @@ public static class InvoicePdfRenderer
             w.Text("Bezeichnung", w.Bold, xDesc, y, cDesc),
             w.Text("Menge", w.Bold, xQty, y, cQty - 2, XStringAlignment.Far),
             w.Text("USt", w.Bold, xTax, y, cTax, XStringAlignment.Far),
-            w.Text("Einzelpreis", w.Bold, xPrice, y, cPrice, XStringAlignment.Far),
+            w.Text(PriceTexts.UnitPriceHeader(inv.PriceMode), w.Bold, xPrice, y, cPrice, XStringAlignment.Far),
             w.Text("Gesamt", w.Bold, xTotal, y, cTotal, XStringAlignment.Far));
         y += headerHeight + 1;
         w.Line(x, y, x + width, y, 0.6);
@@ -219,8 +219,8 @@ public static class InvoicePdfRenderer
                 w.Text($"{i + 1}", w.Regular, xPos, y, cPos),
                 w.Text($"{Qty(line.Quantity)} {unit?.Label}", w.Regular, xQty, y, cQty - 2, XStringAlignment.Far),
                 w.Text(line.TaxCategory == TaxCategory.S ? $"{line.TaxRate.ToString("0.##", De)} %" : "0 %", w.Regular, xTax, y, cTax, XStringAlignment.Far),
-                w.Text(Price(line.GrossUnitPrice), w.Regular, xPrice, y, cPrice, XStringAlignment.Far),
-                w.Text(Euro(lc.Gross), w.Regular, xTotal, y, cTotal, XStringAlignment.Far));
+                w.Text(Price(line.UnitPrice), w.Regular, xPrice, y, cPrice, XStringAlignment.Far),
+                w.Text(Euro(lc.Amount), w.Regular, xTotal, y, cTotal, XStringAlignment.Far));
 
             var descY = rowTop + w.Text(line.Name, w.Bold, xDesc, rowTop, cDesc - 2);
             if (!string.IsNullOrWhiteSpace(line.Description))
@@ -251,7 +251,17 @@ public static class InvoicePdfRenderer
             y += Max(w.Text(label, f, tx, y, labelW), w.Text(Euro(amount), f, tx + labelW, y, cTotal, XStringAlignment.Far)) + 0.5;
         }
 
-        if (calc.RoundingAmount == 0m)
+        if (inv.PriceMode == PriceMode.Net)
+        {
+            // Nettopreise: vom Netto zum Gesamtbetrag (Plan Abschnitt 24)
+            if (sGroups.Count > 0)
+            {
+                Row("Nettobetrag", calc.NetTotal);
+                foreach (var t in sGroups) Row($"zzgl. {t.Rate.ToString("0.##", De)} % USt", t.Tax);
+            }
+            Row(CorrectionTexts.TotalLabel(inv, withRounding: false), calc.DuePayable, bold: true, lineAbove: sGroups.Count > 0);
+        }
+        else if (calc.RoundingAmount == 0m)
         {
             Row(CorrectionTexts.TotalLabel(inv, withRounding: false), calc.DuePayable, bold: true);
             foreach (var t in sGroups) Row($"darin enthalten {t.Rate.ToString("0.##", De)} % USt", t.Tax);

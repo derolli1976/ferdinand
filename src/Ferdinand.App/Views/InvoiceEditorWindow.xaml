@@ -165,7 +165,8 @@
                     </Grid>
                 </GroupBox>
 
-                <!-- Positionen -->
+                <!-- Positionen (Preisart je Absendefirma, Plan Abschnitt 24) -->
+                <TextBlock Text="{Binding PriceModeHint}" Foreground="{StaticResource Muted}" Margin="2,0,0,6" />
                 <ItemsControl ItemsSource="{Binding Lines}" IsEnabled="{Binding CanEditLines}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -184,7 +185,7 @@
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate>
                                                 <TextBlock>
-                                                    <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding GrossUnitPrice, Mode=OneWay, StringFormat=N2}" /> €
+                                                    <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding UnitPrice, Mode=OneWay, StringFormat=N2}" /> €
                                                 </TextBlock>
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
@@ -197,9 +198,9 @@
                                     <ComboBox Grid.Row="2" Grid.Column="2" ItemsSource="{Binding DataContext.UnitOptions, ElementName=Root}" DisplayMemberPath="Label"
                                               SelectedValuePath="Key" SelectedValue="{Binding UnitKey}" />
                                     <DockPanel Grid.Row="2" Grid.Column="3">
-                                        <TextBlock DockPanel.Dock="Right" Text="€ brutto" Style="{StaticResource FieldLabel}" Margin="0,2,6,2" />
-                                        <TextBox Text="{Binding GrossPrice, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"
-                                                 ToolTip="Einzelpreis BRUTTO je Einheit (bei „Tsd. Stk“ je 1000 Stück)" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding PriceUnitLabel}" Style="{StaticResource FieldLabel}" Margin="0,2,6,2" />
+                                        <TextBox Text="{Binding Price, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"
+                                                 ToolTip="{Binding PriceToolTip}" />
                                     </DockPanel>
                                     <TextBlock Grid.Row="3" Text="Umsatzsteuer" Style="{StaticResource FieldLabel}" />
                                     <ComboBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding DataContext.TaxCategoryOptions, ElementName=Root}"

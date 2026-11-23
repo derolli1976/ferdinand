@@ -1,4 +1,5 @@
-﻿// Füllt einen Datenordner mit fiktiven Demodaten (zwei Musterfirmen, Empfänger, Rechnungen in allen Status).
+﻿// Füllt einen Datenordner mit fiktiven Demodaten (zwei Musterfirmen – Etiketten mit Brutto-, Service mit Nettopreisen –,
+// Empfänger, Rechnungen in allen Status).
 // Aufruf: dotnet run --project tools/DemoData -- <Datenordner>
 using Ferdinand.Application;
 using Ferdinand.Core.Model;
@@ -28,7 +29,7 @@ var invoices = new InvoiceRepository(db);
 var workflow = new InvoiceWorkflow(db, settings.EffectiveArchiveDirectory);
 
 var etiketten = senders.Insert(Samples.Sender() with { Id = 0 });
-var service = senders.Insert(Samples.ServiceSender() with { Id = 0 });
+var service = senders.Insert(Samples.ServiceSender() with { Id = 0, PriceMode = PriceMode.Net });
 senders.SetTemplate(etiketten, "briefbogen-muster-etiketten.pdf",
     File.ReadAllBytes(Path.Combine(repoRoot, "assets", "vorlagen", "briefbogen-muster-etiketten.pdf")));
 senders.SetTemplate(service, "briefbogen-muster-service.pdf",
@@ -54,7 +55,11 @@ recipients.Insert(new Recipient
 var kundeAgNumber = recipients.Get(kundeAg)!.CustomerNumber;
 Invoice Pick(string name, string? number, long senderId)
 {
-    var inv = Samples.All().Single(c => c.Name == name).Invoice with { SenderId = senderId, Number = number };
+    // Preisart der Firma übernehmen (wie eine neue Rechnung in der Maske)
+    var inv = Samples.All().Single(c => c.Name == name).Invoice with
+    {
+        SenderId = senderId, Number = number, PriceMode = senderId == service ? PriceMode.Net : PriceMode.Gross,
+    };
     var isKundeAg = inv.Recipient.Address is { Name: "Kunde AG", CountryCode: "DE" };
     return inv with
     {
@@ -88,6 +93,7 @@ Check(workflow.Finalize(teil));
 invoices.CreateDraft(Pick("rundung_122", "RE-2026-0103", etiketten));
 invoices.CreateDraft(Pick("gemischt_tsd", "RE-2026-0105", etiketten)); // Beispiel der Bedienungsanleitung
 invoices.CreateDraft(Pick("reverse_charge", null, service));
+invoices.CreateDraft(Pick("netto_gemischt_tsd", "SV-2026-0041", service)); // Nettopreise (Phase 11)
 
 Console.WriteLine($"Demodaten angelegt in {settings.DataDirectory}");
 return 0;

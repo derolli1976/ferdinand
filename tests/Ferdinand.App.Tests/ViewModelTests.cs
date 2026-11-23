@@ -107,7 +107,7 @@ public sealed class ViewModelTests : IDisposable
         vm.Lines[0].Description = "Format 50x30 mm\nweiß";
         vm.Lines[0].Quantity = "25";
         vm.Lines[0].UnitKey = "TSD";
-        vm.Lines[0].GrossPrice = "12,50";
+        vm.Lines[0].Price = "12,50";
     }
 
     // ------------------------------------------------------------------ Positionen
@@ -119,18 +119,18 @@ public sealed class ViewModelTests : IDisposable
     [InlineData("25", 25)]
     public void Line_ParsesGermanNumbers(string input, double expected)
     {
-        var line = new LineViewModel(1) { Name = "x", Quantity = "1", GrossPrice = input };
+        var line = new LineViewModel(1) { Name = "x", Quantity = "1", Price = input };
         var errors = new List<string>();
         var model = line.ToModel(errors);
         Assert.Empty(errors);
-        Assert.Equal((decimal)expected, model!.GrossUnitPrice);
+        Assert.Equal((decimal)expected, model!.UnitPrice);
     }
 
     [Fact]
     public void Line_InvalidNumber_IsReported()
     {
         var errors = new List<string>();
-        new LineViewModel(2) { Name = "x", Quantity = "abc", GrossPrice = "1" }.ToModel(errors);
+        new LineViewModel(2) { Name = "x", Quantity = "abc", Price = "1" }.ToModel(errors);
         Assert.Contains(errors, e => e.StartsWith("Position 2: Menge"));
     }
 
@@ -164,7 +164,7 @@ public sealed class ViewModelTests : IDisposable
     {
         var vm = NewEditor();
         FillValid(vm);
-        vm.Lines[0].GrossPrice = "12,00"; // 25 Tsd. × 12,00 = 300,00 (ohne Rundungsdifferenz)
+        vm.Lines[0].Price = "12,00"; // 25 Tsd. × 12,00 = 300,00 (ohne Rundungsdifferenz)
 
         Assert.Equal("300,00 €", vm.Lines[0].LineTotal);
         Assert.Contains(vm.Totals, t => t.Label == "Gesamtbetrag" && t.Amount == "300,00 €" && t.Bold);
@@ -179,7 +179,7 @@ public sealed class ViewModelTests : IDisposable
         FillValid(vm);
         vm.Lines[0].Quantity = "1";
         vm.Lines[0].UnitKey = "STK";
-        vm.Lines[0].GrossPrice = "1,22";
+        vm.Lines[0].Price = "1,22";
 
         Assert.Contains(vm.Totals, t => t.Label == "Rundungsdifferenz" && t.Amount == "-0,01 €");
         Assert.Contains(vm.Totals, t => t.Label == "Zahlbetrag" && t.Amount == "1,22 €");
@@ -293,7 +293,7 @@ public sealed class ViewModelTests : IDisposable
     {
         var vm = NewEditor();
         FillValid(vm);
-        vm.Lines[0].GrossPrice = "zwölf";
+        vm.Lines[0].Price = "zwölf";
         Assert.False(vm.TrySave());
         Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR") && m.Contains("Einzelpreis"));
         Assert.Null(vm.InvoiceId);
@@ -363,7 +363,7 @@ public sealed class ViewModelTests : IDisposable
     public void Line_DotAsDecimalSeparator_IsRejected_WithHint(string input)
     {
         var errors = new List<string>();
-        new LineViewModel(1) { Name = "x", Quantity = "1", GrossPrice = input, TaxRate = input }.ToModel(errors);
+        new LineViewModel(1) { Name = "x", Quantity = "1", Price = input, TaxRate = input }.ToModel(errors);
         Assert.Contains(errors, e => e.StartsWith("Position 1: Einzelpreis") && e.Contains(De.CommaHint));
         Assert.Contains(errors, e => e.StartsWith("Position 1: Steuersatz") && e.Contains(De.CommaHint));
     }
@@ -376,16 +376,16 @@ public sealed class ViewModelTests : IDisposable
     public void Line_ThousandsDots_AreAccepted(string input, double expected)
     {
         var errors = new List<string>();
-        var model = new LineViewModel(1) { Name = "x", Quantity = "1", GrossPrice = input }.ToModel(errors);
+        var model = new LineViewModel(1) { Name = "x", Quantity = "1", Price = input }.ToModel(errors);
         Assert.Empty(errors);
-        Assert.Equal((decimal)expected, model!.GrossUnitPrice);
+        Assert.Equal((decimal)expected, model!.UnitPrice);
     }
 
     [Fact]
     public void Line_InvalidNumber_WithoutDot_HasNoCommaHint()
     {
         var errors = new List<string>();
-        new LineViewModel(1) { Name = "x", Quantity = "abc", GrossPrice = "1" }.ToModel(errors);
+        new LineViewModel(1) { Name = "x", Quantity = "abc", Price = "1" }.ToModel(errors);
         Assert.Equal(["Position 1: Menge ist keine gültige Zahl."], errors);
     }
 
@@ -415,7 +415,7 @@ public sealed class ViewModelTests : IDisposable
         var vm = NewEditor();
         FillValid(vm);
         vm.Lines[0].Quantity = "99999999999999999999";
-        vm.Lines[0].GrossPrice = "99999999999999999999";
+        vm.Lines[0].Price = "99999999999999999999";
 
         Assert.Contains(InvoiceEditorViewModel.AmountTooLarge, vm.Issues);
         Assert.NotEqual("Bereit zum Finalisieren", vm.StatusText);
@@ -428,7 +428,7 @@ public sealed class ViewModelTests : IDisposable
         Assert.Null(vm.InvoiceId);
 
         vm.Lines[0].Quantity = "1";
-        vm.Lines[0].GrossPrice = "1";
+        vm.Lines[0].Price = "1";
         Assert.False(vm.HasIssues, string.Join("; ", vm.Issues));
     }
 

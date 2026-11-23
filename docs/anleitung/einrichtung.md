@@ -62,6 +62,10 @@ und liest Einstellungen auch an den alten Orten (`%APPDATA%\ERechnung`, `C:\Prog
 `erechnung.settings.json`). Ältere Versionen finden die umbenannte Datenbank nicht mehr – auch deshalb alle Benutzer
 gleichzeitig aktualisieren.
 
+Version 0.4.0 ergänzt die Preisart (brutto/netto) und stellt die Datenbank dabei um (Sicherung
+`ferdinand.db.v4.bak`). Alle vorhandenen Rechnungen und Firmen bleiben bei Bruttopreisen. Version 0.3.0 kann die
+Datenbank danach nicht mehr öffnen.
+
 **Deinstallation:** entfernt nur das Programm. Datenordner, Ablage und Einstellungen bleiben erhalten.
 
 ## Speicherorte festlegen
@@ -146,7 +150,7 @@ versehentliche Änderungen – gegen Absicht schützen nur die Dateirechte und e
 Jede Firma, die Rechnungen stellt, wird unter **Stammdaten → Absendefirmen…** einmal angelegt. Die Firmen werden in einem eigenen Fenster gepflegt; **Speichern** steht unten rechts.
 
 ![Absendefirmen](bilder/e02-absendefirmen.png)
-*Abb. 3: Absendefirma mit Steuer-, Bank- und Kontaktdaten*{.bild}
+*Abb. 3: Absendefirma mit Steuer-, Bank- und Kontaktdaten und der Preisart der Rechnungen*{.bild}
 
 | Feld | Hinweis |
 |---|---|
@@ -155,7 +159,17 @@ Jede Firma, die Rechnungen stellt, wird unter **Stammdaten → Absendefirmen…*
 | USt-IdNr. / Steuernummer | mindestens eins von beiden ist Pflicht. Für innergemeinschaftliche Lieferungen ist die USt-IdNr. nötig. Die USt-IdNr. wird auf ihre Form geprüft (Länderkürzel + 2–12 Zeichen, z. B. DE123456789) und ohne Leerzeichen gespeichert. |
 | Handelsregister | z. B. „HRB 12345 AG Musterstadt“. Pflicht, wenn keine USt-IdNr. vorhanden ist, und bei nicht steuerbaren Leistungen. Empfohlen immer. |
 | IBAN, BIC, Bank | Bankverbindung für die Zahlung. IBAN ist Pflicht und wird geprüft. |
+| Einzelpreise erfassen als | **Bruttopreise (inkl. USt)** – Standard – oder **Nettopreise (zzgl. USt)**. Siehe unten. |
 | Kontakt, Rechnungs-E-Mail | erscheinen in den XML-Daten der E-Rechnung. |
+
+**Preisart.** Bei **Bruttopreisen** geben die Benutzer Endpreise ein; das Programm rechnet die enthaltene
+Umsatzsteuer heraus, der Zahlbetrag ist genau die Summe der Positionen (Cent-Differenzen werden als
+Rundungsdifferenz ausgewiesen). Bei **Nettopreisen** wird die Umsatzsteuer je Steuersatz auf die Nettosumme
+aufgeschlagen; die Rechnung zeigt „Nettobetrag – zzgl. USt – Gesamtbetrag“ und die Spalte „Einzelpreis netto“. Beide
+Varianten ergeben gültige E-Rechnungen (EN 16931). Die Einstellung gilt für **neue** Rechnungen dieser Firma:
+finalisierte Rechnungen, gespeicherte Entwürfe, Korrekturen und Stornos behalten ihre Preisart. Die Auswahl ist wie
+alle Firmendaten durch die Admin-PIN geschützt. Wie die Benutzer damit arbeiten, beschreibt die Bedienungsanleitung
+im Abschnitt „Wie gerechnet wird“.
 
 Wechseln Sie zu einer anderen Firma, ohne gespeichert zu haben, fragt das Programm nach (Speichern, Verwerfen
 oder Abbrechen). Änderungen an einer Firma wirken nur auf **neue** Rechnungen. Finalisierte Rechnungen behalten die Firmendaten vom

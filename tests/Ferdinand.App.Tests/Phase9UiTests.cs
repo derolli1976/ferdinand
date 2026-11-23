@@ -33,7 +33,7 @@ public sealed class Phase9UiTests : IDisposable
     {
         line.Name = name;
         line.Quantity = qty;
-        line.GrossPrice = price;
+        line.Price = price;
     }
 
     // ------------------------------------------------------------------ Positionen
@@ -68,7 +68,7 @@ public sealed class Phase9UiTests : IDisposable
         vm.RemoveLineCommand.Execute(vm.Lines[1]);
 
         Assert.Equal("Drei", vm.Lines[1].Name);
-        Assert.Equal("abc", vm.Lines[1].GrossPrice);
+        Assert.Equal("abc", vm.Lines[1].Price);
         Assert.Equal(TaxCategory.E, vm.Lines[1].TaxCategory);
         Assert.Equal("Eigener Grund", vm.Lines[1].ExemptionReason);
         Assert.False(vm.Lines[2].IsShown);
