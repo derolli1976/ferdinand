@@ -1075,3 +1075,13 @@ Entscheidungen (2026-11-23, Rückfragen 1–8; Nr. 1 abweichend von der Empfehlu
 - Gesamt **580 Tests**, alle grün (neu: Demodaten in allen Zuständen, Sitzung/Aufräumen, `IsDemo` nicht gespeichert,
   Demo-PDFs mit Mustang, Hauptfenster/Export im Demo-Modus, Wasserzeichen in Renderer und Liste).
 
+### 25.2 Release 0.4.0 (2026-11-23)
+
+- Umfang: Phasen 11 und 12 (Brutto- oder Nettoeinzelpreise je Absendefirma, Demo-Modus), MIT-Lizenz.
+- Beim lokalen Probelauf fiel auf: Ein lokal gebauter Installer enthielt die `ferdinand.settings.json` des
+  Bildschirmfoto-Skripts (Demodaten-Pfad) und hatte damit Vorrang vor den Benutzereinstellungen. Behoben (Skript räumt
+  auf, Installer schließt Einstellungsdateien aus); die Release-Action baut ohnehin auf einem sauberen Rechner.
+- Tag `v0.4.0` (annotiert), Release-Action erfolgreich (Build, 580 Tests, Installer); Release
+  https://github.com/derolli1976/ferdinand/releases/tag/v0.4.0 mit `Ferdinand-Setup-0.4.0.exe` und `.sha256`.
+- **Rollout:** alle Benutzer gleichzeitig aktualisieren – Schema 5; 0.3.0 öffnet die Datenbank danach nicht mehr.
+

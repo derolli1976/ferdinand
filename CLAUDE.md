@@ -29,7 +29,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - **Phase 11** (Brutto- oder Nettoeinzelpreise je Absendefirma, Schema 5, Version 0.4.0; PLAN 24) ist umgesetzt.
   Nach Schema 5 lehnt 0.3.0 die Datenbank ab – Release nur mit Update aller Benutzer. Lizenz: MIT (`LICENSE`).
 - **Phase 12** (Demo-Modus `Ferdinand.exe --demo`: temporäre Demodaten aus `DemoSeeder`, Wasserzeichen „DEMO“;
-  PLAN 25) ist umgesetzt – kommt mit Phase 11 in 0.4.0 (noch nicht veröffentlicht).
+  PLAN 25) ist umgesetzt.
+- Release **v0.4.0** veröffentlicht (Phasen 11–12; PLAN 25.2).
 - **Phase 6** (Test auf Terminal Server inkl. `Windows.Data.Pdf`, AppLocker, Signatur, Betriebsdoku/NTFS/Snapshots,
   PLAN 17.4) ist vom Nutzer **aufgeschoben** – nicht von sich aus starten, nur wenn er sie wieder aufgreift.
 - Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen
