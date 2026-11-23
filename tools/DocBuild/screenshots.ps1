@@ -1,4 +1,4 @@
-﻿﻿<#
+﻿<#
   Erzeugt die Bildschirmfotos der Anleitungen (docs/anleitung/bilder) mit fiktiven Demodaten.
   Voraussetzungen: veröffentlichte App unter artifacts/app (siehe docs/anleitung/README.md),
   Windows PowerShell 5.1, Bildschirm nicht gesperrt. Das Skript startet und beendet die App selbst.
