@@ -1,4 +1,4 @@
-# Lädt den Mustang-Validator (Apache-2.0) für die Integrationstests herunter und prüft die SHA-256-Prüfsumme.
+﻿# Lädt den Mustang-Validator (Apache-2.0) für die Integrationstests herunter und prüft die SHA-256-Prüfsumme.
 # Benötigt Java 17+ im PATH.
 $ErrorActionPreference = "Stop"
 $version = "2.26.0"
