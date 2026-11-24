@@ -2,7 +2,7 @@ using System.Data;
 using System.Data.Common;
 using Dapper;
 using Ferdinand.Core.Model;
-using Row = (long Id, string? CustomerNumber, string Data);
+using Row = (long Id, string? CustomerNumber, string Data, string UpdatedAt);
 
 namespace Ferdinand.Data;
 
@@ -12,7 +12,7 @@ namespace Ferdinand.Data;
 /// </summary>
 public sealed class RecipientRepository(Database db)
 {
-    private const string Columns = "id, customer_number, data";
+    private const string Columns = "id, customer_number, data, updated_at";
 
     private SqlDialect Sql => db.Sql;
 
@@ -52,21 +52,32 @@ public sealed class RecipientRepository(Database db)
         return id;
     }
 
-    /// <summary>Aktualisiert den Empfänger; eine leere Kundennummer behält die bisherige.</summary>
+    /// <summary>
+    /// Aktualisiert den Empfänger; eine leere Kundennummer behält die bisherige. Ist <see cref="Recipient.RowVersion"/>
+    /// gesetzt, wird nur gespeichert, wenn der Stammsatz seit dem Laden unverändert ist (Mehrbenutzerbetrieb).
+    /// </summary>
+    /// <returns>Neuer <see cref="Recipient.RowVersion"/>.</returns>
     /// <exception cref="CustomerNumberInUseException">Die Kundennummer gehört schon einem anderen Empfänger.</exception>
-    public void Update(Recipient recipient)
+    /// <exception cref="ConcurrencyConflictException">Der Empfänger wurde inzwischen geändert; nichts gespeichert.</exception>
+    /// <exception cref="RecordDeletedException">Der Empfänger wurde gelöscht.</exception>
+    public string Update(Recipient recipient)
     {
         var number = CustomerNumbers.Normalize(recipient.CustomerNumber);
+        var now = DbText.Time(DateTimeOffset.Now)!;
         using var c = db.Open();
         using var tx = db.BeginWrite(c);
+        var current = c.ExecuteScalar<string?>($"SELECT updated_at FROM {Sql.Recipients} WHERE id = @Id;", new { recipient.Id }, tx)
+                      ?? throw new RecordDeletedException("Der Empfänger existiert nicht mehr (z. B. in einer anderen Sitzung gelöscht).");
+        if (recipient.RowVersion is not null && current != recipient.RowVersion)
+            throw new ConcurrencyConflictException($"Der Empfänger „{recipient.Address.Name}“ wurde inzwischen in einer anderen Sitzung geändert.");
         RememberHighestNumber(c, tx); // die bisherige Nummer bleibt vergeben, auch wenn sie sich ändert
-        var n = Execute(number, () => c.Execute($"""
-            UPDATE {Sql.Recipients} SET name = @Name, customer_number = COALESCE(@number, customer_number), data = @Data, updated_at = @Now
+        Execute(number, () => c.Execute($"""
+            UPDATE {Sql.Recipients} SET name = @Name, customer_number = COALESCE(@number, customer_number), data = @Data, updated_at = @now
             WHERE id = @Id;
-            """, new { recipient.Id, recipient.Address.Name, number, Data = Json(recipient), Now = DbText.Time(DateTimeOffset.Now) }, tx));
-        if (n == 0) throw new KeyNotFoundException($"Empfänger {recipient.Id} nicht gefunden.");
+            """, new { recipient.Id, recipient.Address.Name, number, Data = Json(recipient), now }, tx));
         RememberHighestNumber(c, tx);
         tx.Commit();
+        return now;
     }
 
     private void RememberHighestNumber(DbConnection c, IDbTransaction tx)
@@ -122,7 +133,7 @@ public sealed class RecipientRepository(Database db)
         tx.Commit();
     }
 
-    private static string Json(Recipient r) => DbText.ToJson(r with { Id = 0, CustomerNumber = null })!;
+    private static string Json(Recipient r) => DbText.ToJson(r with { Id = 0, CustomerNumber = null, RowVersion = null })!;
 
     /// <summary>Verletzung des eindeutigen Index als fachliche Ausnahme melden.</summary>
     private T Execute<T>(string? number, Func<T> action)
@@ -135,7 +146,7 @@ public sealed class RecipientRepository(Database db)
     }
 
     private static Recipient? ToModel(Row row) =>
-        row.Data is null ? null : DbText.FromJson<Recipient>(row.Data)! with { Id = row.Id, CustomerNumber = row.CustomerNumber };
+        row.Data is null ? null : DbText.FromJson<Recipient>(row.Data)! with { Id = row.Id, CustomerNumber = row.CustomerNumber, RowVersion = row.UpdatedAt };
 }
 
 /// <summary>Die Kundennummer ist schon an einen anderen Empfänger vergeben.</summary>

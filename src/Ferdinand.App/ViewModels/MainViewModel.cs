@@ -14,13 +14,24 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly AppServices _services;
     private readonly IUiService _ui;
 
-    public MainViewModel(AppServices services, IUiService ui, SettingsStore? settingsStore = null)
+    /// <param name="time">Uhr für die Pause zwischen zwei Aktualisierungen (Tests); Standard: Systemuhr.</param>
+    public MainViewModel(AppServices services, IUiService ui, SettingsStore? settingsStore = null, TimeProvider? time = null)
     {
         _services = services;
         _ui = ui;
         _settingsStore = settingsStore ?? new SettingsStore();
+        _time = time ?? TimeProvider.System;
         Refresh();
     }
+
+    private readonly TimeProvider _time;
+    private long _lastLoad;
+
+    /// <summary>
+    /// Mindestabstand zum letzten Laden, bevor <see cref="RefreshOnActivation"/> erneut lädt (kein doppeltes Laden,
+    /// z. B. nach dem Schließen der Rechnungsmaske, die selbst aktualisiert).
+    /// </summary>
+    public static readonly TimeSpan ActivationPause = TimeSpan.FromSeconds(2);
 
     private readonly SettingsStore _settingsStore;
 
@@ -75,6 +86,26 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSenderFilterChanged(Option<long?>? value) => LoadInvoices();
     partial void OnSearchChanged(string value) => LoadInvoices();
 
+    /// <summary>
+    /// Das Hauptfenster ist wieder aktiv (z. B. nach Outlook oder einem anderen Fenster): Liste neu laden, damit
+    /// Änderungen anderer Sitzungen erscheinen – nicht, wenn eben erst geladen wurde. Filter, Suche und Auswahl bleiben.
+    /// </summary>
+    public void RefreshOnActivation()
+    {
+        if (_time.GetElapsedTime(_lastLoad) < ActivationPause) return;
+        // Auch ein Fehlversuch zählt als Laden: Sonst würde die Fehlermeldung das Fenster erneut aktivieren und
+        // sofort den nächsten Versuch auslösen (Endlosschleife bei getrenntem Netzlaufwerk oder SQL Server).
+        _lastLoad = _time.GetTimestamp();
+        try
+        {
+            Refresh();
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            // Aktualisieren beim Aktivieren ist nur eine Bequemlichkeit: still übergehen, F5 meldet den Fehler
+        }
+    }
+
     [RelayCommand]
     public void Refresh()
     {
@@ -94,6 +125,7 @@ public sealed partial class MainViewModel : ObservableObject
         // Firmennamen aus der Filterauswahl (geladen in Refresh, also nach Stammdatenänderungen) – nicht bei jedem
         // Tastendruck der Suche die Datenbank (Netzlaufwerk) abfragen
         var names = SenderOptions.Where(o => o.Value is not null).ToDictionary(o => o.Value!.Value, o => o.Label);
+        _lastLoad = _time.GetTimestamp();
         var selectedId = Selected?.Summary.Id;
         Invoices.Clear();
         foreach (var s in _services.Invoices.List(StatusFilter.Value, SenderFilter.Value, Search))
@@ -148,8 +180,26 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Selected is null) return;
         if (Selected.HasArchivedPdf) { OpenPdf(); return; }
-        var invoice = _services.Invoices.Get(Selected.Summary.Id)!;
+        // Die Liste kann veraltet sein (Mehrbenutzerbetrieb): Stand der Datenbank zählt
+        var invoice = _services.Invoices.Get(Selected.Summary.Id);
+        if (invoice is null) { ReportDeleted(Selected); return; }
+        if (invoice.Status != InvoiceStatus.Draft)
+        {
+            _ui.Info($"Der Entwurf {Selected.Number} wurde inzwischen in einer anderen Sitzung finalisiert und kann nicht mehr " +
+                     "bearbeitet werden. Die abgelegte PDF wird geöffnet.");
+            Refresh(); // markiert dieselbe Rechnung, jetzt als finalisiert
+            if (Selected?.HasArchivedPdf == true) OpenPdf();
+            return;
+        }
         _ui.ShowEditor(new InvoiceEditorViewModel(_services, _ui, invoice));
+        Refresh();
+    }
+
+    /// <summary>Die markierte Rechnung gibt es nicht mehr (in einer anderen Sitzung gelöscht): Hinweis, Liste neu laden.</summary>
+    private void ReportDeleted(InvoiceRow row)
+    {
+        _ui.Info($"{(row.IsDraft ? "Der Entwurf" : "Die Rechnung")} {row.Number} existiert nicht mehr (in einer anderen Sitzung gelöscht). " +
+                 "Die Liste wird aktualisiert.");
         Refresh();
     }
 
@@ -157,7 +207,9 @@ public sealed partial class MainViewModel : ObservableObject
     private void Duplicate()
     {
         if (Selected is null) return;
-        var id = _services.Invoices.Duplicate(Selected.Summary.Id, DateOnly.FromDateTime(DateTime.Today));
+        long id;
+        try { id = _services.Invoices.Duplicate(Selected.Summary.Id, DateOnly.FromDateTime(DateTime.Today)); }
+        catch (KeyNotFoundException) { ReportDeleted(Selected); return; }
         _ui.ShowEditor(new InvoiceEditorViewModel(_services, _ui, _services.Invoices.Get(id)!));
         Refresh();
     }
@@ -258,7 +310,12 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Selected is null) return;
         if (!_ui.Confirm($"Entwurf {Selected.Number} an {Selected.Recipient} wirklich löschen?")) return;
-        _services.Invoices.DeleteDraft(Selected.Summary.Id);
+        try { _services.Invoices.DeleteDraft(Selected.Summary.Id); }
+        catch (RecordDeletedException) { } // schon in einer anderen Sitzung gelöscht – Ziel erreicht
+        catch (InvoiceLockedException)
+        {
+            _ui.Info($"Der Entwurf {Selected.Number} wurde inzwischen in einer anderen Sitzung finalisiert und wird nicht gelöscht.");
+        }
         Refresh();
     }
 

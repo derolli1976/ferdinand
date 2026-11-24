@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Ferdinand.Core.Model;
 
 /// <summary>Postanschrift. Ländercode nach ISO 3166-1 alpha-2 (z. B. "DE").</summary>
@@ -35,6 +37,12 @@ public sealed record SenderCompany
     public string? ElectronicAddress { get; init; }
     /// <summary>Preisart neuer Rechnungen dieser Firma (Brutto- oder Nettoeinzelpreise).</summary>
     public PriceMode PriceMode { get; init; } = PriceMode.Gross;
+    /// <summary>
+    /// Bearbeitungsstand des Stammsatzes (Spalte <c>updated_at</c>) für die Konfliktprüfung beim Speichern: wird beim
+    /// Lesen gesetzt und beim Speichern verglichen. Nicht Teil der gespeicherten Daten (kein JSON, kein Fingerprint).
+    /// </summary>
+    [JsonIgnore]
+    public string? RowVersion { get; init; }
 }
 
 /// <summary>Wiederverwendbarer Rechnungsempfänger.</summary>
@@ -52,4 +60,10 @@ public sealed record Recipient
     public string? DefaultContact { get; init; }
     /// <summary>Elektronische Adresse des Käufers (BT-49), i. d. R. E-Mail.</summary>
     public string? ElectronicAddress { get; init; }
+    /// <summary>
+    /// Bearbeitungsstand des Stammsatzes (Spalte <c>updated_at</c>) für die Konfliktprüfung beim Speichern: wird beim
+    /// Lesen gesetzt und beim Speichern verglichen. Nicht Teil der gespeicherten Daten (kein JSON, kein Fingerprint).
+    /// </summary>
+    [JsonIgnore]
+    public string? RowVersion { get; init; }
 }

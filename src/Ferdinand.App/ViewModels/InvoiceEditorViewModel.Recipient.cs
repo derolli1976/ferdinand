@@ -16,6 +16,23 @@ public sealed partial class InvoiceEditorViewModel
     /// <summary>Verknüpfter Stammsatz – maßgeblich für „aktualisieren oder neu anlegen“ (nicht der Name).</summary>
     public long? RecipientId { get; private set; }
     /// <summary>
+    /// Bearbeitungsstand (<see cref="Recipient.RowVersion"/>) des verknüpften Stammsatzes, dessen Angaben die Maske
+    /// übernommen hat – beim Aktualisieren des Stamms verglichen, damit keine Änderung einer anderen Sitzung verloren geht.
+    /// </summary>
+    private string? _recipientRowVersion;
+
+    /// <summary>
+    /// Empfängerangaben, mit denen die Maske zuletzt gefüllt bzw. gespeichert wurde. Der Stamm wird nur aktualisiert,
+    /// wenn die Maske davon abweicht – sonst meldete eine Änderung des Stamms in einer anderen Sitzung einen Konflikt,
+    /// obwohl hier niemand den Empfänger angefasst hat (und ein älterer Stand würde den Stamm überschreiben).
+    /// </summary>
+    private Recipient? _recipientBaseline;
+
+    /// <summary>Gleiche Empfängerangaben (ohne Id, Kundennummer und Bearbeitungsstand).</summary>
+    private static bool SameRecipientData(Recipient? a, Recipient? b) =>
+        a is not null && b is not null
+        && a with { Id = 0, CustomerNumber = null, RowVersion = null } == b with { Id = 0, CustomerNumber = null, RowVersion = null };
+    /// <summary>
     /// Kundennummer. Bei einem verknüpften Kunden dessen Nummer; eine eingetippte vorhandene Nummer übernimmt diesen
     /// Kunden (die Maske bindet beim Verlassen des Feldes). Ohne Verknüpfung: eigene Nummer für den neuen Kunden,
     /// leer = automatisch beim Speichern.
@@ -67,6 +84,8 @@ public sealed partial class InvoiceEditorViewModel
         }
 
         RecipientId = value.Id;
+        _recipientRowVersion = value.RowVersion;
+        _recipientBaseline = value;
         SetCustomerNumber(value.CustomerNumber);
         FillRecipientFields(value);
     }
@@ -149,6 +168,8 @@ public sealed partial class InvoiceEditorViewModel
     {
         if (!CanChangeRecipient) return;
         RecipientId = null;
+        _recipientRowVersion = null;
+        _recipientBaseline = null;
         SelectedRecipient = null;
         SetCustomerNumber(null);
         RecipientName = RecipientLine2 = RecipientStreet = RecipientPostcode = RecipientCity = RecipientVatId = RecipientEmail = "";
@@ -160,12 +181,22 @@ public sealed partial class InvoiceEditorViewModel
     /// <summary>
     /// Legt den Empfänger im Stamm an bzw. aktualisiert den verknüpften (<see cref="RecipientId"/>). Hat sich der Name
     /// eines verknüpften Kunden deutlich geändert, wird gefragt: umbenennen, als neuen Kunden anlegen oder abbrechen.
+    /// Mehrbenutzerbetrieb: Wurde der verknüpfte Kunde seit der Übernahme in einer anderen Sitzung geändert oder
+    /// gelöscht, wird nichts gespeichert (Meldung).
     /// </summary>
     /// <returns>Gespeicherter Stammsatz (mit Kundennummer) oder <c>null</c> bei Abbruch/Fehler.</returns>
     private Recipient? SaveToRecipientMaster(Recipient recipient)
     {
         var linked = RecipientId is long id ? _services.Recipients.Get(id) : null;
-        if (linked is not null && CustomerNumbers.NameChangedSignificantly(linked.Address.Name, recipient.Address.Name))
+        if (linked is null && RecipientId is not null && _recipientRowVersion is not null)
+        {
+            // Der Kunde war beim Übernehmen noch im Stamm – nicht still unter derselben Nummer neu anlegen
+            RecipientDeletedElsewhere();
+            return null;
+        }
+        // Nur fragen, wenn hier der Name geändert wurde – nicht, wenn eine andere Sitzung den Kunden umbenannt hat
+        if (linked is not null && !SameRecipientData(recipient, _recipientBaseline)
+            && CustomerNumbers.NameChangedSignificantly(linked.Address.Name, recipient.Address.Name))
         {
             var answer = _ui.AskYesNoCancel(
                 $"Der Name von Kunde {linked.CustomerNumber} wurde geändert:\n„{linked.Address.Name}“ → „{recipient.Address.Name}“\n\n" +
@@ -181,8 +212,11 @@ public sealed partial class InvoiceEditorViewModel
             long savedId;
             if (linked is not null)
             {
-                // Die Nummer eines vorhandenen Kunden ändert sich nur im Empfänger-Stamm
-                _services.Recipients.Update(recipient with { Id = linked.Id, CustomerNumber = linked.CustomerNumber });
+                // Die Nummer eines vorhandenen Kunden ändert sich nur im Empfänger-Stamm. Nur speichern, wenn die Maske
+                // gegenüber ihrem Ausgangsstand geändert wurde (und vom Stamm abweicht) – mit Konfliktprüfung
+                var update = recipient with { Id = linked.Id, CustomerNumber = linked.CustomerNumber, RowVersion = _recipientRowVersion };
+                if (!SameRecipientData(recipient, _recipientBaseline) && !SameRecipientData(recipient, linked))
+                    _services.Recipients.Update(update);
                 savedId = linked.Id;
             }
             else
@@ -199,6 +233,8 @@ public sealed partial class InvoiceEditorViewModel
             }
             var saved = _services.Recipients.Get(savedId)!;
             RecipientId = saved.Id;
+            _recipientRowVersion = saved.RowVersion;
+            _recipientBaseline = recipient;
             SetCustomerNumber(saved.CustomerNumber);
             SyncSelection(ShowInList(saved)); // Auswahl zeigt den tatsächlich verknüpften Kunden (neu oder umbenannt)
             return saved;
@@ -208,6 +244,46 @@ public sealed partial class InvoiceEditorViewModel
             _ui.Error(ex.Message);
             return null;
         }
+        catch (ConcurrencyConflictException)
+        {
+            _ui.Error($"Der Kunde {linked!.CustomerNumber} „{linked.Address.Name}“ wurde inzwischen in einer anderen Sitzung im " +
+                      "Empfänger-Stamm geändert. Es wurde nichts gespeichert.\n\n" +
+                      "Um nur die Rechnung zu speichern, „Im Empfänger-Stamm speichern/aktualisieren“ abwählen. Um die aktuellen " +
+                      "Angaben des Kunden zu übernehmen, ihn unter „Aus Stamm“ erneut wählen.");
+            ShowInList(linked); // „Aus Stamm“ bietet den aktuellen Stand an
+            return null;
+        }
+        catch (RecordDeletedException)
+        {
+            RecipientDeletedElsewhere();
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Der verknüpfte Kunde wurde in einer anderen Sitzung aus dem Stamm gelöscht: Meldung, Verknüpfung lösen (die
+    /// Empfängerfelder bleiben). Beim nächsten Speichern wird er als neuer Kunde angelegt.
+    /// </summary>
+    private void RecipientDeletedElsewhere()
+    {
+        var number = RecipientCustomerNumber.Trim();
+        var name = RecipientName.Trim();
+        _ui.Error($"Der Kunde {number} „{name}“ wurde inzwischen in einer anderen Sitzung aus dem Empfänger-Stamm gelöscht. Es wurde nichts gespeichert.\n\n" +
+                  "Beim nächsten Speichern wird der Empfänger als neuer Kunde angelegt. Soll er nicht wieder in den Stamm, " +
+                  "„Im Empfänger-Stamm speichern/aktualisieren“ abwählen.");
+        if (RecipientId is long id && Recipients.FirstOrDefault(r => r.Id == id) is { } entry)
+        {
+            _syncingSelection = true;
+            try
+            {
+                if (ReferenceEquals(SelectedRecipient, entry)) SelectedRecipient = null;
+                Recipients.Remove(entry);
+            }
+            finally { _syncingSelection = false; }
+        }
+        RecipientId = null;
+        _recipientRowVersion = null;
+        _recipientBaseline = null;
     }
 
     /// <summary>Empfänger und Lieferanschrift einer gespeicherten Rechnung laden.</summary>
@@ -224,6 +300,8 @@ public sealed partial class InvoiceEditorViewModel
             linked ??= _services.Recipients.GetByCustomerNumber(inv.Recipient.CustomerNumber);
             if (linked is not null) RecipientId = linked.Id;
         }
+        _recipientRowVersion = linked?.RowVersion;
+        _recipientBaseline = inv.Recipient;
         SetCustomerNumber(linked?.CustomerNumber ?? inv.Recipient.CustomerNumber);
         // Verknüpften Kunden in der Auswahl zeigen (ohne die Felder zu überschreiben – beim Laden greift der Handler nicht)
         if (linked is not null) SelectedRecipient = Recipients.FirstOrDefault(r => r.Id == linked.Id);

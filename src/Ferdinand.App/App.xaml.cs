@@ -109,7 +109,8 @@ public partial class App : System.Windows.Application
 
             try
             {
-                if (!SessionLock.TryAcquire(settings.DataDirectory, out _sessionLock, out var holder))
+                // Sitzungssperre nur bei SQLite; mit SQL Server arbeiten mehrere Sitzungen gleichzeitig
+                if (settings.UsesSessionLock && !SessionLock.TryAcquire(settings.DataDirectory, out _sessionLock, out var holder))
                 {
                     var who = holder is null
                         ? "von einer anderen Sitzung"
@@ -139,6 +140,15 @@ public partial class App : System.Windows.Application
                 _sessionLock?.Dispose();
                 _sessionLock = null;
                 splash.CloseNow();
+                if (!settings.UsesSessionLock)
+                {
+                    // SQL Server: kein Datenordner; die Verbindung wird erst in Phase M4 in der Oberfläche einstellbar
+                    var retry = MessageBox.Show(
+                        $"Die Datenbank ist nicht erreichbar:\n{settings.CreateDatabase().Location}\n\n{ex.Message}\n\nErneut versuchen?",
+                        AppInfo.Name, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    if (retry != MessageBoxResult.Yes) { Shutdown(); return; }
+                    continue;
+                }
                 var answer = MessageBox.Show(
                     $"Der Datenordner ist nicht erreichbar:\n{settings.DataDirectory}\n\n{ex.Message}\n\nSpeicherorte jetzt ändern?",
                     AppInfo.Name, MessageBoxButton.YesNo, MessageBoxImage.Warning);
@@ -147,7 +157,8 @@ public partial class App : System.Windows.Application
             }
         }
 
-        if (services.AdminLock.ApplyResetFile(settings.DataDirectory) is { } resetMessage)
+        // Notfall-Datei „pin-reset“ nur im Datenordner (SQLite); bei SQL Server entfernt die IT die PIN per SQL
+        if (settings.UsesSessionLock && services.AdminLock.ApplyResetFile(settings.DataDirectory) is { } resetMessage)
         {
             splash.CloseNow();
             MessageBox.Show(resetMessage, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);

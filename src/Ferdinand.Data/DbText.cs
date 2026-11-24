@@ -25,6 +25,18 @@ internal static class DbText
     public static string? NullIfBlank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }
 
+/// <summary>
+/// Der Datensatz wurde seit dem Laden in einer anderen Sitzung geändert (Mehrbenutzerbetrieb); es wurde nichts
+/// gespeichert. Die Oberfläche bietet „neu laden“ oder „weiter bearbeiten“ an, kein Überschreiben.
+/// </summary>
+public sealed class ConcurrencyConflictException(string message) : InvalidOperationException(message);
+
+/// <summary>
+/// Der Datensatz existiert nicht (mehr), z. B. weil er in einer anderen Sitzung gelöscht wurde. Abgeleitet von
+/// <see cref="KeyNotFoundException"/>, wie es die Repositories bisher für fehlende Datensätze werfen.
+/// </summary>
+public sealed class RecordDeletedException(string message) : KeyNotFoundException(message);
+
 /// <summary>Die Rechnung ist finalisiert und darf nicht mehr geändert oder gelöscht werden.</summary>
 public sealed class InvoiceLockedException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
 

@@ -20,7 +20,14 @@ public sealed partial class InvoiceRepository(Database db)
 
     // ------------------------------------------------------------------ Entwürfe
 
-    public long CreateDraft(Invoice invoice)
+    public long CreateDraft(Invoice invoice) => CreateDraft(invoice, out _);
+
+    /// <summary>Legt einen Entwurf an.</summary>
+    /// <param name="fingerprint">
+    /// <see cref="Fingerprint"/> des angelegten Stands, aus derselben Transaktion (für die Konfliktprüfung beim nächsten
+    /// <see cref="UpdateDraft"/>; ein späteres Lesen könnte schon den Stand einer anderen Sitzung liefern).
+    /// </param>
+    public long CreateDraft(Invoice invoice, out string fingerprint)
     {
         using var c = db.Open();
         using var tx = db.BeginWrite(c);
@@ -30,6 +37,7 @@ public sealed partial class InvoiceRepository(Database db)
             VALUES ({string.Join(", ", HeaderColumns.Select(Param))}, 'Draft', @CreatedAt)
             """), row, tx);
         InsertLines(c, tx, id, invoice.Lines);
+        fingerprint = Fingerprint(Get(c, tx, id)!);
         tx.Commit();
         return id;
     }
@@ -38,20 +46,35 @@ public sealed partial class InvoiceRepository(Database db)
     /// Überschreibt Kopf und Positionen eines Entwurfs. Art, Bezug und Storno-Kennzeichen (<see cref="Invoice.Kind"/>,
     /// <see cref="Invoice.CorrectedInvoiceId"/>, <see cref="Invoice.IsCancellation"/>) werden nur beim Anlegen gesetzt
     /// und hier nicht geändert.
+    /// <para>
+    /// Mehrbenutzerbetrieb: Mit <paramref name="expectedFingerprint"/> (<see cref="Fingerprint"/> des zuletzt geladenen
+    /// bzw. gespeicherten Stands) wird innerhalb der Schreibsperre geprüft, ob der Entwurf inzwischen in einer anderen
+    /// Sitzung geändert wurde.
+    /// </para>
     /// </summary>
-    public void UpdateDraft(Invoice invoice)
+    /// <param name="expectedFingerprint">Erwarteter Stand; <c>null</c> überspringt den Vergleich.</param>
+    /// <returns><see cref="Fingerprint"/> des gespeicherten Stands (für das nächste Speichern).</returns>
+    /// <exception cref="ConcurrencyConflictException">Der Entwurf wurde inzwischen geändert; nichts gespeichert.</exception>
+    /// <exception cref="RecordDeletedException">Der Entwurf wurde gelöscht.</exception>
+    /// <exception cref="InvoiceLockedException">Der Entwurf wurde inzwischen finalisiert.</exception>
+    public string UpdateDraft(Invoice invoice, string? expectedFingerprint = null)
     {
+        var fingerprint = "";
         Execute(() =>
         {
             using var c = db.Open();
             using var tx = db.BeginWrite(c);
             EnsureDraft(c, tx, invoice.Id);
+            if (expectedFingerprint is not null && Fingerprint(Get(c, tx, invoice.Id)!) != expectedFingerprint)
+                throw new ConcurrencyConflictException("Der Entwurf wurde inzwischen in einer anderen Sitzung geändert.");
             var row = ToRow(invoice);
             c.Execute($"UPDATE {Sql.Invoices} SET {string.Join(", ", UpdateColumns.Select(col => $"{col} = {Param(col)}"))} WHERE id = @Id;", row, tx);
             c.Execute($"DELETE FROM {Sql.InvoiceLines} WHERE invoice_id = @Id;", new { invoice.Id }, tx);
             InsertLines(c, tx, invoice.Id, invoice.Lines);
+            fingerprint = Fingerprint(Get(c, tx, invoice.Id)!);
             tx.Commit();
         }, invoice.Number);
+        return fingerprint;
     }
 
     public void DeleteDraft(long id)
@@ -317,7 +340,7 @@ public sealed partial class InvoiceRepository(Database db)
     private void EnsureDraft(DbConnection c, IDbTransaction tx, long id)
     {
         var status = c.ExecuteScalar<string?>($"SELECT status FROM {Sql.Invoices} WHERE id = @id;", new { id }, tx)
-                     ?? throw new KeyNotFoundException($"Rechnung {id} nicht gefunden.");
+                     ?? throw new RecordDeletedException("Der Entwurf existiert nicht mehr (z. B. in einer anderen Sitzung gelöscht).");
         if (status != nameof(InvoiceStatus.Draft))
             throw new InvoiceLockedException("Die Rechnung ist finalisiert und kann nicht mehr geändert werden.");
     }

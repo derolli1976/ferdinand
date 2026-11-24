@@ -70,6 +70,12 @@ public sealed class UiService : IUiService
         return dialog.ShowDialog() == true ? dialog.Result : null;
     }
 
+    public string? AskText(string title, string message, string initial, Func<string, string?> validate)
+    {
+        var dialog = new TextWindow(title, message, initial, validate) { Owner = Owner };
+        return dialog.ShowDialog() == true ? dialog.Result : null;
+    }
+
     public void ShowPrint(string pdfPath, string title) =>
         new PrintWindow(pdfPath, title) { Owner = Owner }.ShowDialog();
 

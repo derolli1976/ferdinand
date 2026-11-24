@@ -15,6 +15,15 @@ public sealed class DemoModeUiTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
+    public void DemoSession_RecordsDataLevel()
+    {
+        using var demo = DemoSession.Start(DateOnly.FromDateTime(DateTime.Today), _temp.Path);
+        var services = new AppServices(demo.Settings);
+        // Datenstand eingetragen: ein Programm mit niedrigerem Stand würde abgelehnt
+        Assert.Throws<Ferdinand.Data.IncompatibleDatabaseException>(() => Ferdinand.Data.DataLevel.Ensure(services.Database, Ferdinand.Data.DataLevel.Current - 1));
+    }
+
+    [Fact]
     public void DemoSession_MainWindow_ShowsBanner_LocksSettings_MarksExports()
     {
         using var demo = DemoSession.Start(DateOnly.FromDateTime(DateTime.Today), _temp.Path);

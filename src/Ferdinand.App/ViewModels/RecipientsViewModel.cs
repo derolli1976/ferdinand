@@ -27,6 +27,9 @@ public sealed partial class RecipientsViewModel : MasterDetailViewModel<Recipien
 
     protected override string GuardLabel => Name;
 
+    /// <summary>Bezeichnung des gespeicherten Empfängers für Konfliktmeldungen.</summary>
+    private string Subject => $"Der Empfänger „{Selected?.Address.Name ?? Name}“";
+
     /// <summary>Suche; bei ungespeicherten Änderungen wird vorher gefragt.</summary>
     public string Search
     {
@@ -106,6 +109,8 @@ public sealed partial class RecipientsViewModel : MasterDetailViewModel<Recipien
                 CountryCode = Text(CountryCode).ToUpperInvariant(),
             },
             VatId = VatIdOrNull(VatId), DefaultContact = OrNull(DefaultContact), ElectronicAddress = OrNull(Email),
+            // erwarteter Stand: wie geladen (nach dem eigenen Speichern wird die Liste neu geladen)
+            RowVersion = id == 0 ? null : Selected?.RowVersion,
         };
         try
         {
@@ -115,6 +120,24 @@ public sealed partial class RecipientsViewModel : MasterDetailViewModel<Recipien
         catch (CustomerNumberInUseException ex)
         {
             Ui.Error(ex.Message);
+            return false;
+        }
+        catch (ConcurrencyConflictException)
+        {
+            // nie überschreiben: neu laden (eigene Änderungen verwerfen) oder weiter bearbeiten
+            if (EditConflict.AskReload(Ui, Subject))
+            {
+                IsDirty = false;
+                Load(id);
+            }
+            return false;
+        }
+        catch (RecordDeletedException)
+        {
+            EditConflict.ReportDeleted(Ui, Subject);
+            IsDirty = false;
+            IsNew = false;
+            Load();
             return false;
         }
         IsDirty = false;

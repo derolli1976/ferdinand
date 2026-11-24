@@ -71,6 +71,22 @@ public sealed class WorkflowTests : IDisposable
     }
 
     [Fact]
+    public void Finalize_WithStaleFingerprint_WritesNothing()
+    {
+        var id = Draft();
+        var seen = InvoiceRepository.Fingerprint(_invoices.Get(id)!);
+        _invoices.UpdateDraft(_invoices.Get(id)! with { FreeText = "andere Sitzung" }); // ändert nach dem letzten Speichern der Maske
+
+        var result = _workflow.Finalize(id, seen);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, i => i.Field == "Status" && i.Message.Contains("anderen Sitzung"));
+        Assert.False(Directory.Exists(Path.Combine(_dir, "Ablage")));
+        Assert.Equal(InvoiceStatus.Draft, _invoices.Get(id)!.Status);
+        Assert.True(_workflow.Finalize(id, InvoiceRepository.Fingerprint(_invoices.Get(id)!)).Success);
+    }
+
+    [Fact]
     public void Finalize_DuplicateNumber_IsRejected()
     {
         Assert.True(_workflow.Finalize(Draft("RE-1")).Success);
@@ -319,6 +335,29 @@ public sealed class WorkflowTests : IDisposable
         var (template, loaded) = _workflow.LoadTemplate(_senderId);
         Assert.Null(template);
         Assert.Equal(layout, loaded);
+    }
+
+    [Fact]
+    public void SaveTemplateAndLayout_CheckExpectedRowVersion_AndReturnNewOne()
+    {
+        var loaded = _senders.RowVersionOf(_senderId)!;
+        Assert.True(_workflow.SaveTemplate(_senderId, "rgb.pdf", TestTemplates.Create("rgb_sauber"), loaded, out var afterTemplate).Accepted);
+        Assert.Equal(_senders.RowVersionOf(_senderId), afterTemplate);
+
+        // abgelehnter Briefbogen: nichts gespeichert, kein neuer Stand
+        Assert.False(_workflow.SaveTemplate(_senderId, "cmyk.pdf", TestTemplates.Create("cmyk_fuellung"), afterTemplate, out var rejected).Accepted);
+        Assert.Null(rejected);
+
+        var afterLayout = _workflow.SaveLayout(_senderId, LayoutConfig.Default with { FontSize = 10 }, afterTemplate);
+        Assert.Equal(_senders.RowVersionOf(_senderId), afterLayout);
+
+        // veralteter Stand (in einer anderen Sitzung geändert): nichts gespeichert
+        Assert.Throws<ConcurrencyConflictException>(() => _workflow.SaveLayout(_senderId, LayoutConfig.Default, loaded));
+        Assert.Throws<ConcurrencyConflictException>(() => _workflow.SaveTemplate(_senderId, "x.pdf", TestTemplates.Create("rgb_sauber"), loaded, out _));
+        Assert.Equal(10, _workflow.LoadTemplate(_senderId).Layout.FontSize);
+        Assert.Equal("rgb.pdf", _senders.GetTemplate(_senderId)!.Value.FileName);
+
+        Assert.Throws<RecordDeletedException>(() => _workflow.SaveTemplate(9999, "x.pdf", TestTemplates.Create("rgb_sauber"), null, out _));
     }
 
     [Fact]

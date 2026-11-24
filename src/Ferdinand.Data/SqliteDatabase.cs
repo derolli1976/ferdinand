@@ -26,6 +26,8 @@ public sealed class SqliteDatabase : Database
 
     public string FilePath { get; }
 
+    public override string Location => FilePath;
+
     internal override SqlDialect Sql => SqliteDialect.Instance;
 
     /// <summary>

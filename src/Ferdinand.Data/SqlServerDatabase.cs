@@ -24,7 +24,7 @@ public sealed class SqlServerDatabase : Database
     }
 
     /// <summary>Server und Datenbank für Meldungen.</summary>
-    public string Location { get; }
+    public override string Location { get; }
 
     /// <summary>
     /// Wartezeit auf die Schreibsperre (<see cref="BeginWrite"/>), wie <c>busy_timeout</c> bei SQLite. Danach

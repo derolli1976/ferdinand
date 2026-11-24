@@ -9,8 +9,8 @@ public sealed class AppServices
     public AppServices(AppSettings settings)
     {
         Settings = settings;
-        Database = new SqliteDatabase(settings.DatabasePath);
-        Database.EnsureCreated();
+        // SQLite oder SQL Server je nach Einstellung; prüft Schema und Datenstand (ältere Programme werden abgelehnt)
+        Database = settings.OpenDatabase();
         Senders = new SenderRepository(Database);
         Recipients = new RecipientRepository(Database);
         Invoices = new InvoiceRepository(Database);

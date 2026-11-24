@@ -14,7 +14,16 @@ internal sealed class FakeUi : IUiService
 
     public void Info(string message) => Messages.Add("INFO: " + message);
     public void Error(string message) => Messages.Add("ERROR: " + message);
-    public bool Confirm(string message) { Messages.Add("CONFIRM: " + message); return ConfirmAnswer; }
+    /// <summary>Antworten auf Ja/Nein-Fragen in Reihenfolge; leer = <see cref="ConfirmAnswer"/>.</summary>
+    public Queue<bool> ConfirmAnswers { get; } = new();
+    /// <summary>Wird vor jeder Antwort auf eine Ja/Nein-Frage aufgerufen (z. B. „andere Sitzung ändert währenddessen“).</summary>
+    public Action<string>? WhileConfirming { get; set; }
+    public bool Confirm(string message)
+    {
+        Messages.Add("CONFIRM: " + message);
+        WhileConfirming?.Invoke(message);
+        return ConfirmAnswers.Count > 0 ? ConfirmAnswers.Dequeue() : ConfirmAnswer;
+    }
     /// <summary>Antwort auf Ja/Nein/Abbrechen (<c>null</c> = Abbrechen).</summary>
     public bool? AskAnswer { get; set; }
     public bool? AskYesNoCancel(string message) { Messages.Add("ASK: " + message); return AskAnswer; }
@@ -52,6 +61,29 @@ internal sealed class FakeUi : IUiService
     {
         Messages.Add($"DATE: {title}: {message} [{min:yyyy-MM-dd}..{max:yyyy-MM-dd}]");
         return DateAnswer(initial, min, max);
+    }
+    /// <summary>
+    /// Eingaben in Textabfragen in Reihenfolge (<c>null</c> = Abbrechen); leer = Vorbelegung übernehmen. Wie im Dialog
+    /// wird jede Eingabe geprüft: Bei einer Meldung („TEXT-FEHLER: …“) gilt die nächste Eingabe, ohne weitere Abbrechen.
+    /// </summary>
+    public Queue<string?> TextAnswers { get; } = new();
+    /// <summary>Vorbelegung der letzten Textabfrage.</summary>
+    public string? LastTextInitial { get; private set; }
+    /// <summary>Prüfung der letzten Textabfrage (zum direkten Aufruf im Test).</summary>
+    public Func<string, string?>? LastTextValidate { get; private set; }
+    public string? AskText(string title, string message, string initial, Func<string, string?> validate)
+    {
+        Messages.Add($"TEXT: {title}: {message} [{initial}]");
+        LastTextInitial = initial;
+        LastTextValidate = validate;
+        var answer = TextAnswers.Count > 0 ? TextAnswers.Dequeue() : initial;
+        while (answer is not null)
+        {
+            if (validate(answer.Trim()) is not { } problem) return answer.Trim();
+            Messages.Add("TEXT-FEHLER: " + problem);
+            answer = TextAnswers.Count > 0 ? TextAnswers.Dequeue() : null;
+        }
+        return null;
     }
     public List<string> PrintedFiles { get; } = [];
     public void ShowPrint(string pdfPath, string title)

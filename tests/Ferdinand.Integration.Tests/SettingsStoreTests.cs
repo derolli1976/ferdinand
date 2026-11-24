@@ -1,4 +1,5 @@
 using Ferdinand.Application;
+using Ferdinand.Data;
 using Ferdinand.TestSupport;
 
 namespace Ferdinand.Integration.Tests;
@@ -133,5 +134,88 @@ public sealed class SettingsStoreTests : IDisposable
         store.Save(new AppSettings { DataDirectory = @"C:\Daten", IsDemo = true });
         Assert.DoesNotContain("IsDemo", File.ReadAllText(store.UserFile));
         Assert.False(store.Load().IsDemo);
+    }
+
+    // ------------------------------------------------------------------ Datenbankart (SQLite / SQL Server)
+
+    [Fact]
+    public void OldFile_WithoutDatabaseKind_IsSqlite_WithSessionLock()
+    {
+        var store = Store();
+        Directory.CreateDirectory(Dir("user"));
+        File.WriteAllText(store.UserFile, """{ "DataDirectory": "C:\\Daten", "ArchiveDirectory": null }""");
+
+        var settings = store.Load();
+        Assert.Equal(DatabaseKind.Sqlite, settings.DatabaseKind);
+        Assert.True(settings.IsConfigured);
+        Assert.True(settings.UsesSessionLock);
+        Assert.Null(settings.SqlServerConnectionString);
+        var db = Assert.IsType<SqliteDatabase>(settings.CreateDatabase());
+        Assert.Equal(Path.Combine(@"C:\Daten", "ferdinand.db"), db.FilePath);
+    }
+
+    [Fact]
+    public void SqlServerSettings_RoundTrip_WithoutSessionLock()
+    {
+        var store = Store();
+        var settings = new AppSettings
+        {
+            DatabaseKind = DatabaseKind.SqlServer,
+            SqlServerConnectionString = "Server=sql01;Database=Buchhaltung;Integrated Security=True",
+            ArchiveDirectory = @"\\server\ablage",
+        };
+        store.Save(settings);
+
+        var text = File.ReadAllText(store.UserFile);
+        Assert.Contains("\"SqlServer\"", text); // lesbar für Vorgabedateien der IT
+        foreach (var computed in new[] { "IsConfigured", "UsesSessionLock", "DatabasePath", "EffectiveArchiveDirectory" })
+            Assert.DoesNotContain(computed, text);
+
+        var loaded = store.Load();
+        Assert.Equal(settings, loaded);
+        Assert.True(loaded.IsConfigured);
+        Assert.False(loaded.UsesSessionLock);
+        var db = Assert.IsType<SqlServerDatabase>(loaded.CreateDatabase()); // ohne Verbindungsaufbau
+        Assert.Equal("sql01/Buchhaltung", db.Location);
+    }
+
+    [Fact]
+    public void SqlServer_FromCommonOverrideFile()
+    {
+        var common = _temp.Create("common");
+        File.WriteAllText(Path.Combine(common, "ferdinand.settings.json"), """
+            { "DatabaseKind": "SqlServer", "SqlServerConnectionString": "Server=sql01;Database=Buchhaltung;Integrated Security=True",
+              "ArchiveDirectory": "\\\\server\\ablage" }
+            """);
+        var settings = Store().Load();
+        Assert.Equal(DatabaseKind.SqlServer, settings.DatabaseKind);
+        Assert.Equal(@"\\server\ablage", settings.EffectiveArchiveDirectory);
+        Assert.Equal("", settings.DataDirectory); // kein Datenordner nötig
+        Assert.True(settings.IsConfigured);
+    }
+
+    [Fact]
+    public void SqlServer_IsConfigured_NeedsConnectionAndArchive()
+    {
+        var sql = new AppSettings { DatabaseKind = DatabaseKind.SqlServer };
+        Assert.False(sql.IsConfigured);
+        Assert.False((sql with { SqlServerConnectionString = "Server=x;Database=y" }).IsConfigured); // keine Ablage
+        Assert.False((sql with { ArchiveDirectory = @"\\server\ablage" }).IsConfigured);              // keine Verbindung
+        Assert.True((sql with { SqlServerConnectionString = "Server=x;Database=y", ArchiveDirectory = @"\\server\ablage" }).IsConfigured);
+        // Ablage unter einem angegebenen Datenordner genügt auch
+        Assert.True((sql with { SqlServerConnectionString = "Server=x;Database=y", DataDirectory = @"\\server\daten" }).IsConfigured);
+        Assert.Equal("", sql.EffectiveArchiveDirectory);
+    }
+
+    [Fact]
+    public void OpenDatabase_RecordsDataLevel_AndRejectsNewerLevel()
+    {
+        var settings = new AppSettings { DataDirectory = _temp.Create("daten") };
+        var db = settings.OpenDatabase();
+        Assert.Throws<IncompatibleDatabaseException>(() => DataLevel.Ensure(db, DataLevel.Current - 1)); // Stand eingetragen
+
+        DataLevel.Ensure(db, DataLevel.Current + 1);
+        var ex = Assert.Throws<IncompatibleDatabaseException>(settings.OpenDatabase);
+        Assert.Contains("Bitte Ferdinand aktualisieren", ex.Message);
     }
 }

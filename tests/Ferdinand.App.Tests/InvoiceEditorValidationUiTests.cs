@@ -96,11 +96,13 @@ public sealed class InvoiceEditorValidationUiTests : AppTestContext
         vm.CheckNumber();
         Assert.DoesNotContain(vm.Issues, i => i.Contains("bereits vergeben"));
 
-        // Ohne entprellte Prüfung: spätestens das Finalisieren fragt die Datenbank
+        // Ohne entprellte Prüfung: spätestens das Finalisieren fragt die Datenbank – und bietet eine neue Nummer an
         var other = new InvoiceEditorViewModel(Services, Ui);
         FillValid(other, "RE-9");
+        Ui.TextAnswers.Enqueue(null);
         other.FinalizeInvoiceCommand.Execute(null);
-        Assert.Contains(Ui.Messages, m => m.StartsWith("ERROR:") && m.Contains("bereits vergeben"));
+        Assert.Contains(Ui.Messages, m => m.StartsWith("TEXT:") && m.Contains("„RE-9“") && m.Contains("bereits vergeben"));
+        Assert.Equal("RE-10", Ui.LastTextInitial);
     }
 
     [Fact]

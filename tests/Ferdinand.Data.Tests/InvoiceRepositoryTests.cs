@@ -605,5 +605,5 @@ public abstract class InvoiceRepositoryTests : IDisposable
 
     [Fact]
     public void Senders_SetLayout_UnknownSender_Throws() =>
-        Assert.Throws<KeyNotFoundException>(() => _senders.SetLayout(9999, "{}"));
+        Assert.Throws<RecordDeletedException>(() => _senders.SetLayout(9999, "{}"));
 }

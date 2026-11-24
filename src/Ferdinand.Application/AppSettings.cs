@@ -1,27 +1,97 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Ferdinand.Data;
 
 namespace Ferdinand.Application;
 
+/// <summary>Art der Datenbank: SQLite-Datei im Datenordner (Einzelplatz) oder SQL Server (Mehrbenutzerbetrieb).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<DatabaseKind>))]
+public enum DatabaseKind
+{
+    /// <summary>Standard; gilt auch für Einstellungsdateien ohne diese Angabe (ältere Versionen).</summary>
+    Sqlite = 0,
+    SqlServer = 1,
+}
+
 /// <summary>
-/// Speicherorte. Empfohlen: Netzlaufwerk (zentrale Datensicherung), z. B. \\server\buchhaltung\ferdinand.
+/// Speicherorte und Datenbank. Empfohlen: Netzlaufwerk (zentrale Datensicherung), z. B. \\server\buchhaltung\ferdinand.
 /// </summary>
 public sealed record AppSettings
 {
-    /// <summary>Ordner der Datenbank (ferdinand.db) und der Sitzungssperre.</summary>
+    /// <summary>Art der Datenbank; fehlt die Angabe in der Datei, gilt SQLite.</summary>
+    public DatabaseKind DatabaseKind { get; init; } = DatabaseKind.Sqlite;
+    /// <summary>
+    /// SQLite: Ordner der Datenbank (ferdinand.db) und der Sitzungssperre. Bei SQL Server ohne Bedeutung für die
+    /// Datenbank (optional; ist er gesetzt, liegt die Ablage standardmäßig darunter).
+    /// </summary>
     public string DataDirectory { get; init; } = "";
     /// <summary>Ablage der finalisierten Rechnungen; leer = &lt;DataDirectory&gt;\Ablage.</summary>
     public string? ArchiveDirectory { get; init; }
+    /// <summary>
+    /// Nur SQL Server: Verbindungszeichenfolge, z. B. <c>Server=sql01;Database=Buchhaltung;Integrated Security=True</c>
+    /// (Schema <c>ferdinand</c>, von der IT eingerichtet). In der Oberfläche noch nicht wählbar (Phase M4) – bis dahin
+    /// nur über eine Einstellungsdatei.
+    /// </summary>
+    public string? SqlServerConnectionString { get; init; }
 
     /// <summary>
     /// Demo-Modus (<c>Ferdinand.exe --demo</c>, <see cref="Demo.DemoSession"/>): temporärer Datenordner, Wasserzeichen
     /// „DEMO“, „Speicherorte“ gesperrt. Wird nie gespeichert.
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
+    [JsonIgnore]
     public bool IsDemo { get; init; }
 
+    /// <summary>SQLite-Datei im Datenordner.</summary>
+    [JsonIgnore]
     public string DatabasePath => Path.Combine(DataDirectory, "ferdinand.db");
-    public string EffectiveArchiveDirectory => string.IsNullOrWhiteSpace(ArchiveDirectory) ? Path.Combine(DataDirectory, "Ablage") : ArchiveDirectory;
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(DataDirectory);
+
+    /// <summary>Ablageordner; leer, wenn weder Ablage noch Datenordner angegeben sind.</summary>
+    [JsonIgnore]
+    public string EffectiveArchiveDirectory =>
+        !string.IsNullOrWhiteSpace(ArchiveDirectory) ? ArchiveDirectory
+        : string.IsNullOrWhiteSpace(DataDirectory) ? "" : Path.Combine(DataDirectory, "Ablage");
+
+    /// <summary>
+    /// Vollständig: SQLite braucht den Datenordner; SQL Server die Verbindung und eine Ablage (Ablage- oder Datenordner),
+    /// weil finalisierte Rechnungen weiterhin als Datei abgelegt werden.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsConfigured => DatabaseKind switch
+    {
+        DatabaseKind.SqlServer => !string.IsNullOrWhiteSpace(SqlServerConnectionString) && EffectiveArchiveDirectory.Length > 0,
+        _ => !string.IsNullOrWhiteSpace(DataDirectory),
+    };
+
+    /// <summary>
+    /// Sitzungssperre (<see cref="SessionLock"/>), Datenordner und Notfall-Datei <c>pin-reset</c> nur bei SQLite: dort
+    /// arbeitet immer nur eine Sitzung. Bei SQL Server arbeiten mehrere Sitzungen gleichzeitig (Konfliktprüfung beim
+    /// Speichern).
+    /// </summary>
+    [JsonIgnore]
+    public bool UsesSessionLock => DatabaseKind == DatabaseKind.Sqlite;
+
+    /// <summary>Datenbank dieser Einstellungen (noch nicht geöffnet, keine Verbindung).</summary>
+    public Database CreateDatabase() => DatabaseKind switch
+    {
+        DatabaseKind.SqlServer => new SqlServerDatabase(SqlServerConnectionString ?? ""),
+        _ => new SqliteDatabase(DatabasePath),
+    };
+
+    /// <summary>
+    /// Öffnet die Datenbank für eine Sitzung: Schema prüfen bzw. anlegen (<see cref="Database.EnsureCreated"/>), dann
+    /// den Datenstand dieses Programms eintragen (<see cref="DataLevel.Ensure"/>).
+    /// </summary>
+    /// <exception cref="IncompatibleDatabaseException">
+    /// Das Schema passt nicht, oder eine neuere Programmversion hat die Datenbank schon genutzt („Bitte Ferdinand
+    /// aktualisieren“).
+    /// </exception>
+    public Database OpenDatabase()
+    {
+        var db = CreateDatabase();
+        db.EnsureCreated();
+        DataLevel.Ensure(db);
+        return db;
+    }
 }
 
 /// <summary>

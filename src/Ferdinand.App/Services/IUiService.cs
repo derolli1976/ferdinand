@@ -31,6 +31,12 @@ public interface IUiService
     string? AskPin(string title, string message, bool confirm = false);
     /// <summary>Fragt ein Datum zwischen <paramref name="min"/> und <paramref name="max"/> ab; <c>null</c> bei Abbruch.</summary>
     DateOnly? AskDate(string title, string message, DateOnly initial, DateOnly min, DateOnly max);
+    /// <summary>
+    /// Fragt einen Text ab (z. B. eine neue Rechnungsnummer), vorbelegt mit <paramref name="initial"/>. OK übernimmt die
+    /// Eingabe nur, wenn <paramref name="validate"/> für den bereinigten Text <c>null</c> liefert – sonst zeigt der Dialog
+    /// die Meldung und bleibt offen. Ergebnis ohne Leerraum außen; <c>null</c> bei Abbruch.
+    /// </summary>
+    string? AskText(string title, string message, string initial, Func<string, string?> validate);
     /// <summary>Zeigt eine abgelegte PDF und öffnet den Windows-Druckdialog.</summary>
     void ShowPrint(string pdfPath, string title);
     /// <summary>Speichern-Dialog; <c>null</c> bei Abbruch.</summary>

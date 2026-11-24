@@ -14,7 +14,8 @@ namespace Ferdinand.App.ViewModels;
 
 /// <summary>
 /// Rechnungsmaske: Erfassen, live rechnen und prüfen, speichern, finalisieren. Aufgeteilt in Teildateien:
-/// Empfänger und Kundennummer (<c>.Recipient</c>), Rechnen und Prüfen (<c>.Validation</c>), Vorschau (<c>.Preview</c>).
+/// Empfänger und Kundennummer (<c>.Recipient</c>), Rechnen und Prüfen (<c>.Validation</c>), Vorschau (<c>.Preview</c>),
+/// Mehrbenutzerbetrieb – Konflikte beim Speichern und vergebene Rechnungsnummer (<c>.Sessions</c>).
 /// </summary>
 public sealed partial class InvoiceEditorViewModel : ObservableObject
 {
@@ -75,8 +76,16 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         else
         {
             Load(existing);
+            // Stand, den die Maske zeigt – nicht neu lesen, sonst ginge eine Änderung seit dem Laden der Liste unter
+            if (existing.Id != 0) _fingerprint = InvoiceRepository.Fingerprint(existing);
         }
         _loading = false;
+        FinishLoading();
+    }
+
+    /// <summary>Nach dem Füllen der Felder: Preisarten merken, Änderungsstand zurücksetzen, prüfen und rechnen.</summary>
+    private void FinishLoading()
+    {
         foreach (var line in Lines) _priceEntries.Note(line, PriceMode); // gespeicherte Preise gelten in der gespeicherten Preisart
         IsDirty = false;
         CheckNumber(recalculate: false);
@@ -237,7 +246,10 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     [RelayCommand]
     private void Save() => TrySave();
 
-    /// <summary>Speichert den Entwurf; <c>false</c> bei Eingabefehlern.</summary>
+    /// <summary>
+    /// Speichert den Entwurf; <c>false</c> bei Eingabefehlern, Abbruch oder einem Konflikt mit einer anderen Sitzung
+    /// (<see cref="MustClose"/> zeigt an, ob die Maske trotzdem schließen muss).
+    /// </summary>
     public bool TrySave()
     {
         var errors = new List<string>();
@@ -252,16 +264,17 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             return false;
         }
 
+        // Mehrbenutzerbetrieb: erst prüfen, ob der Entwurf noch so gespeichert ist wie geladen – sonst würde der
+        // Empfänger-Stamm geändert, obwohl der Entwurf dann nicht gespeichert wird (UpdateDraft prüft endgültig)
+        if (!CheckStoredDraft()) return false;
+
         if (SaveRecipient && !string.IsNullOrWhiteSpace(invoice.Recipient.Address.Name))
         {
             if (SaveToRecipientMaster(invoice.Recipient) is not { } saved) return false;
             invoice = invoice with { RecipientId = saved.Id, Recipient = invoice.Recipient with { Id = saved.Id, CustomerNumber = saved.CustomerNumber } };
         }
 
-        if (InvoiceId is null)
-            InvoiceId = _services.Invoices.CreateDraft(invoice);
-        else
-            _services.Invoices.UpdateDraft(invoice with { Id = InvoiceId.Value });
+        if (!StoreDraft(invoice)) return false;
 
         IsDirty = false;
         OnPropertyChanged(nameof(Title));
@@ -274,43 +287,70 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         if (TrySave()) CloseRequested?.Invoke(this, true);
     }
 
+    /// <summary>
+    /// Speichert und finalisiert nach Bestätigung. Ist die Rechnungsnummer inzwischen vergeben (z. B. in einer anderen
+    /// Sitzung finalisiert), wird eine neue abgefragt und das Finalisieren erneut angeboten.
+    /// </summary>
     [RelayCommand]
     private void FinalizeInvoice()
     {
-        if (!TrySave()) return;
-        CheckNumber(recalculate: false);
-        CheckLayoutNow();
-        Recalculate();
-        var label = $"{KindTitle} {Number.Trim()}".TrimEnd();
-        if (HasIssues)
+        while (true)
         {
-            _ui.Error($"{label} kann noch nicht finalisiert werden:\n• " + string.Join("\n• ", Issues));
-            return;
-        }
-        var hints = HasWarnings ? "\n\nBitte die Hinweise prüfen:\n• " + string.Join("\n• ", Warnings) : "";
-        if (!_ui.Confirm($"{label} jetzt finalisieren?{hints}\n\n" +
-                         "Dabei wird die E-Rechnung (PDF/A-3 mit ZUGFeRD-XML) erzeugt und schreibgeschützt abgelegt. " +
-                         "Danach kann sie nicht mehr geändert werden – Änderungen nur noch per Rechnungskorrektur."))
-            return;
+            if (!TrySave()) return;
+            if (NumberTaken())
+            {
+                if (AskNewNumber()) continue; // neue Nummer: speichern und erneut bestätigen lassen
+                return;
+            }
+            CheckNumber(recalculate: false);
+            CheckLayoutNow();
+            Recalculate();
+            var label = $"{KindTitle} {Number.Trim()}".TrimEnd();
+            if (HasIssues)
+            {
+                _ui.Error($"{label} kann noch nicht finalisiert werden:\n• " + string.Join("\n• ", Issues));
+                return;
+            }
+            var hints = HasWarnings ? "\n\nBitte die Hinweise prüfen:\n• " + string.Join("\n• ", Warnings) : "";
+            if (!_ui.Confirm($"{label} jetzt finalisieren?{hints}\n\n" +
+                             "Dabei wird die E-Rechnung (PDF/A-3 mit ZUGFeRD-XML) erzeugt und schreibgeschützt abgelegt. " +
+                             "Danach kann sie nicht mehr geändert werden – Änderungen nur noch per Rechnungskorrektur."))
+                return;
+            // Finalisiert wird der gespeicherte Stand: Hat eine andere Sitzung ihn während der Rückfrage geändert,
+            // gelöscht oder finalisiert, behandelt das erneute Speichern den Fall (Konflikt, neu anlegen, schließen)
+            if (!StoredDraftUnchanged()) continue;
 
-        FinalizeResult result;
-        try
-        {
-            result = _services.Workflow.Finalize(InvoiceId!.Value);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // z. B. Netzlaufwerk weg während des Sperrens – ob die Rechnung finalisiert ist, zeigt die Rechnungsliste
-            _ui.Error($"{label} konnte nicht finalisiert werden: {ex.Message}\n\nBitte den Status in der Rechnungsliste prüfen.");
-            return;
-        }
-        if (!result.Success)
-        {
-            _ui.Error($"{label} konnte nicht finalisiert werden:\n• " + string.Join("\n• ", result.Issues.Select(i => i.Message)));
-            return;
-        }
+            FinalizeResult result;
+            try
+            {
+                result = _services.Workflow.Finalize(InvoiceId!.Value, _fingerprint);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // z. B. Netzlaufwerk weg während des Sperrens – ob die Rechnung finalisiert ist, zeigt die Rechnungsliste
+                _ui.Error($"{label} konnte nicht finalisiert werden: {ex.Message}\n\nBitte den Status in der Rechnungsliste prüfen.");
+                return;
+            }
+            if (!result.Success)
+            {
+                // Nummer seit der Prüfung eben in einer anderen Sitzung vergeben
+                if (NumberTaken())
+                {
+                    if (AskNewNumber()) continue;
+                    return;
+                }
+                _ui.Error($"{label} konnte nicht finalisiert werden:\n• " + string.Join("\n• ", result.Issues.Select(i => i.Message)));
+                return;
+            }
 
-        // Ab hier ist die Rechnung finalisiert: der Editor schließt in jedem Fall
+            ShowFinalized(result);
+            return;
+        }
+    }
+
+    /// <summary>Erfolgsmeldung nach dem Finalisieren; der Editor schließt in jedem Fall.</summary>
+    private void ShowFinalized(FinalizeResult result)
+    {
         var warnings = result.Warnings.Count > 0 ? "\n\nHinweise:\n• " + string.Join("\n• ", result.Warnings) : "";
         if (_ui.Confirm($"Finalisiert und abgelegt:\n{result.PdfPath}{warnings}\n\nPDF jetzt öffnen?"))
         {

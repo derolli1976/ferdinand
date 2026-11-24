@@ -42,7 +42,8 @@ public partial class SettingsWindow : Window
             }
         }
 
-        Result = new AppSettings { DataDirectory = data, ArchiveDirectory = archive.Length == 0 ? null : archive };
+        // übrige Einstellungen (Datenbankart, SQL-Server-Verbindung) unverändert übernehmen
+        Result = Result with { DataDirectory = data, ArchiveDirectory = archive.Length == 0 ? null : archive };
         DialogResult = true;
     }
 

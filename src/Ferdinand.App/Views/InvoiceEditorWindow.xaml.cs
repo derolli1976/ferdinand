@@ -15,6 +15,7 @@ public partial class InvoiceEditorWindow : Window
     private bool _pending;
     private string? _currentPreview;
     private bool _closingConfirmed;
+    private bool _inClosing;
     private bool _closed;
 
     public InvoiceEditorWindow(InvoiceEditorViewModel vm)
@@ -24,7 +25,13 @@ public partial class InvoiceEditorWindow : Window
         DataContext = vm;
 
         vm.PreviewRequested += (_, _) => { _debounce.Stop(); _debounce.Start(); };
-        vm.CloseRequested += (_, saved) => { _closingConfirmed = true; DialogResult = saved; };
+        vm.CloseRequested += (_, saved) =>
+        {
+            // Während OnClosing (Rückfrage „Jetzt speichern?“) schließt das Fenster ohnehin – DialogResult dort nicht setzen
+            if (_inClosing) return;
+            _closingConfirmed = true;
+            DialogResult = saved;
+        };
         _debounce.Tick += async (_, _) =>
         {
             _debounce.Stop();
@@ -141,6 +148,13 @@ public partial class InvoiceEditorWindow : Window
         var answer = MessageBox.Show(this, "Die Änderungen sind noch nicht gespeichert. Jetzt speichern?", AppInfo.Name,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (answer == MessageBoxResult.Cancel) { e.Cancel = true; return; }
-        if (answer == MessageBoxResult.Yes && !_vm.TrySave()) e.Cancel = true;
+        if (answer != MessageBoxResult.Yes) return;
+        _inClosing = true;
+        try
+        {
+            // Scheitert das Speichern, bleibt das Fenster offen – außer der Entwurf wurde inzwischen finalisiert
+            if (!_vm.TrySave() && !_vm.MustClose) e.Cancel = true;
+        }
+        finally { _inClosing = false; }
     }
 }

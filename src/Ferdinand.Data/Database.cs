@@ -25,6 +25,9 @@ public abstract class Database
     /// <exception cref="IncompatibleDatabaseException">Der Datenbestand passt nicht zu diesem Programm.</exception>
     public abstract void EnsureCreated();
 
+    /// <summary>Datei (SQLite) bzw. Server/Datenbank (SQL Server) für Meldungen.</summary>
+    public abstract string Location { get; }
+
     /// <summary>SQL-Dialekt dieser Datenbank.</summary>
     internal abstract SqlDialect Sql { get; }
 

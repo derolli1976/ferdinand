@@ -3,6 +3,8 @@ using CommunityToolkit.Mvvm.Input;
 using Ferdinand.App.Services;
 using Ferdinand.Core.Model;
 using Ferdinand.Core.Validation;
+using Ferdinand.Data;
+using Ferdinand.Output.Pdf;
 using static Ferdinand.App.ViewModels.InputText;
 
 namespace Ferdinand.App.ViewModels;
@@ -21,6 +23,13 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
     ];
 
     private readonly AppServices _services;
+
+    /// <summary>
+    /// Gespeicherter Stand der ausgewählten Firma (frisch gelesen) mit ihrem Bearbeitungsstand
+    /// (<see cref="SenderCompany.RowVersion"/>). Eigene Änderungen an Briefbogen und Layout schreiben ihn fort, damit das
+    /// nächste Speichern keinen Konflikt meldet; Stammdaten, Briefbogen und Layout teilen sich einen Stand.
+    /// </summary>
+    private SenderCompany? _loaded;
 
     public SendersViewModel(AppServices services, IUiService ui) : base(ui, EditFields, s => s.Id)
     {
@@ -93,8 +102,41 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
     protected override void OnSelectedChanged(SenderCompany? value)
     {
         IsNew = false;
-        Fill(value ?? new SenderCompany());
+        // frisch lesen: der Listeneintrag kann nach eigenen Briefbogen-/Layout-Änderungen einen alten Stand tragen
+        _loaded = value is null ? null : _services.Senders.Get(value.Id) ?? value;
+        Fill(_loaded ?? new SenderCompany());
         OnPropertyChanged(nameof(IsEditing));
+    }
+
+    /// <summary>Bezeichnung der gespeicherten Firma für Konfliktmeldungen.</summary>
+    private string Subject => $"Die Absendefirma „{_loaded?.ShortName ?? ShortName}“";
+
+    /// <summary>Konflikt beim Speichern: neu laden oder weiter bearbeiten (nie überschreiben). Immer <c>false</c>.</summary>
+    private bool OnConflict()
+    {
+        if (EditConflict.AskReload(Ui, Subject))
+        {
+            IsDirty = false;
+            Load(_loaded?.Id);
+        }
+        return false;
+    }
+
+    /// <summary>Die Firma wurde in einer anderen Sitzung gelöscht: Hinweis, Liste neu laden. Immer <c>false</c>.</summary>
+    private bool OnDeleted()
+    {
+        EditConflict.ReportDeleted(Ui, Subject);
+        IsDirty = false;
+        IsNew = false;
+        Load();
+        Changed?.Invoke(this, EventArgs.Empty);
+        return false;
+    }
+
+    /// <summary>Eigene Änderung an Briefbogen oder Layout gespeichert: neuen Stand übernehmen.</summary>
+    private void Advance(string rowVersion)
+    {
+        if (_loaded is not null) _loaded = _loaded with { RowVersion = rowVersion };
     }
 
     /// <summary>Liste neu laden; Auswahl: die Firma <paramref name="selectId"/>, sonst die erste.</summary>
@@ -128,6 +170,7 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
         Iban = Text(Iban), Bic = OrNull(Bic), BankName = OrNull(BankName), ContactName = OrNull(ContactName),
         ContactPhone = OrNull(ContactPhone), ContactEmail = OrNull(ContactEmail), ElectronicAddress = OrNull(ElectronicAddress),
         PriceMode = PriceMode,
+        RowVersion = IsNew ? null : _loaded?.RowVersion,
     };
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
@@ -163,8 +206,13 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
         if (problems.Count > 0) { Ui.Error("Nicht gespeichert:\n• " + string.Join("\n• ", problems)); return false; }
 
         long id;
-        if (model.Id == 0) id = _services.Senders.Insert(model);
-        else { _services.Senders.Update(model); id = model.Id; }
+        try
+        {
+            if (model.Id == 0) id = _services.Senders.Insert(model);
+            else { _services.Senders.Update(model); id = model.Id; }
+        }
+        catch (ConcurrencyConflictException) { return OnConflict(); }
+        catch (RecordDeletedException) { return OnDeleted(); }
         IsDirty = false;
         Load(id);
         Changed?.Invoke(this, EventArgs.Empty);
@@ -201,7 +249,14 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
             return;
         }
 
-        var result = _services.Workflow.SaveTemplate(Selected.Id, name, pdf);
+        TemplateCheckResult result;
+        try
+        {
+            result = _services.Workflow.SaveTemplate(Selected.Id, name, pdf, _loaded?.RowVersion, out var rowVersion);
+            if (rowVersion is not null) Advance(rowVersion);
+        }
+        catch (ConcurrencyConflictException) { OnConflict(); return; }
+        catch (RecordDeletedException) { OnDeleted(); return; }
         if (!result.Accepted)
         {
             Ui.Error($"Der Briefbogen „{name}“ wurde nicht übernommen:\n\n• " + string.Join("\n• ", result.Errors));
@@ -221,7 +276,12 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
         if (Selected is null || _services.Senders.GetTemplate(Selected.Id) is null) return;
         if (!Ui.Confirm($"Briefbogen von „{Selected.ShortName}“ entfernen?\n\nNeue Rechnungen werden dann auf weißem Papier erzeugt. " +
                         "Bereits finalisierte Rechnungen bleiben unverändert.")) return;
-        _services.Senders.RemoveTemplate(Selected.Id);
+        try
+        {
+            Advance(_services.Senders.RemoveTemplate(Selected.Id, _loaded?.RowVersion));
+        }
+        catch (ConcurrencyConflictException) { OnConflict(); return; }
+        catch (RecordDeletedException) { OnDeleted(); return; }
         TemplateInfo = TemplateText(Selected.Id); // Bearbeitungsfelder nicht zurücksetzen
     }
 
@@ -230,6 +290,13 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
     {
         if (!EnsureUnlocked()) return;
         if (Selected is null) { Ui.Info("Bitte die Firma zuerst speichern."); return; }
-        Ui.ShowLayoutEditor(new LayoutEditorViewModel(_services, Ui, Selected));
+        var editor = new LayoutEditorViewModel(_services, Ui, _loaded ?? Selected);
+        // Nur eigene Speicherungen übernehmen: Hat der Editor nach einem Konflikt neu geladen, enthält sein Stand fremde
+        // Änderungen, die diese Felder nicht zeigen – dann meldet das nächste Speichern hier zu Recht einen Konflikt.
+        editor.Saved += (_, rowVersion) =>
+        {
+            if (!editor.ReloadedAfterConflict && _loaded?.Id == editor.Sender.Id) Advance(rowVersion);
+        };
+        Ui.ShowLayoutEditor(editor);
     }
 }

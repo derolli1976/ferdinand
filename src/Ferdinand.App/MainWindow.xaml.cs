@@ -1,12 +1,18 @@
 ﻿using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using Ferdinand.App.ViewModels;
 
 namespace Ferdinand.App;
 
 public partial class MainWindow : Window
 {
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        InitializeComponent();
+        Activated += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, RefreshAfterActivation);
+    }
 
     private MainViewModel? ViewModel => DataContext as MainViewModel;
 
@@ -37,6 +43,14 @@ public partial class MainWindow : Window
         if (command is null) return;
         e.Handled = true;
         if (command.CanExecute(null)) command.Execute(null);
+    }
+
+    // Wieder aktiv (z. B. nach Outlook): Liste neu laden – verzögert, damit ein laufender Befehl (dessen Rückfrage das
+    // Fenster eben wieder aktiviert hat) erst fertig wird; nicht, solange ein Dialog offen ist
+    private void RefreshAfterActivation()
+    {
+        if (!IsActive || ComponentDispatcher.IsThreadModal || OwnedWindows.Cast<Window>().Any(w => w.IsVisible)) return;
+        ViewModel?.RefreshOnActivation();
     }
 
     private void ExitClick(object sender, RoutedEventArgs e) => Close();

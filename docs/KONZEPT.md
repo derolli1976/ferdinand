@@ -186,6 +186,28 @@ Oberfläche wählbar (Phase M4).
 - Momentaufnahme der Struktur: `tests/Ferdinand.Data.Tests/sqlserver-schema-v1.txt`. Neu schreiben (auch das
   Einrichtungsskript) mit Umgebungsvariable `FERDINAND_UPDATE_SNAPSHOTS=1`.
 
+### 3.5 Mehrbenutzerbetrieb
+
+Gilt für beide Datenbanken gleich (bei SQLite verhindert die Sitzungssperre ohnehin eine zweite Sitzung).
+
+- **Konfliktprüfung beim Speichern** (optimistisch, ohne Schemaänderung): Entwürfe über `InvoiceRepository.Fingerprint`
+  des geladenen bzw. zuletzt gespeicherten Stands (`UpdateDraft(…, expectedFingerprint)` gibt den neuen zurück),
+  Stammdaten über `updated_at` (`RowVersion` in `SenderCompany`/`Recipient`, nicht im JSON). Geprüft wird in der
+  Schreibsperre. Absendefirmen: Stammdaten, Briefbogen und Layout teilen sich einen Stand.
+- **Ausnahmen:** `ConcurrencyConflictException` (inzwischen geändert, nichts gespeichert), `RecordDeletedException`
+  (gelöscht, erbt von `KeyNotFoundException`), `InvoiceLockedException` (inzwischen finalisiert).
+- **Datenstand** (`DataLevel`, Schlüssel `program.data_level` in `settings`): wird nur erhöht, wenn eine Version Daten
+  schreibt, die ältere nicht verstehen. Jedes Programm trägt beim Start seinen Stand ein, wenn er höher ist; Programme
+  mit niedrigerem Stand werden abgelehnt („Bitte Ferdinand aktualisieren“). Unabhängig von der Schemaversion.
+- **Finalisieren** prüft dreimal: die Maske vor der Rückfrage, `InvoiceWorkflow.Finalize(id, expectedFingerprint)` vor
+  dem Erzeugen des PDFs und `MarkFinalized` in der Schreibsperre. Finalisiert wird nur der Stand, den die Maske gespeichert hat.
+- **Empfänger aus der Rechnungsmaske:** Der Stamm wird nur aktualisiert, wenn die Maske gegenüber ihrem Ausgangsstand
+  geändert wurde (dann mit Konfliktprüfung); die Rückfrage „umbenennen?“ nur bei einer Namensänderung in dieser Maske.
+- **Einstellungen:** `AppSettings.DatabaseKind` (Standard SQLite) und `SqlServerConnectionString`; `OpenDatabase()`
+  (Anlegen/Prüfen, dann Datenstand); Sitzungssperre und Notfall-Datei `pin-reset` nur bei SQLite.
+- **Aktualisieren beim Aktivieren** des Hauptfensters: höchstens alle 2 s, nicht bei offenem modalem Fenster; Fehler
+  dabei werden still übergangen (F5 meldet sie), damit keine Meldungsschleife entsteht.
+
 ## 4. Rechenlogik (`InvoiceCalculator`)
 
 Kaufmännische Rundung (`MidpointRounding.AwayFromZero`) auf 2 Stellen; Preise im XML mit höchstens 4 Stellen.
@@ -536,6 +558,13 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-24 | Maßgeblich ist das PDF in der Datenbank (Prüfen, Drucken, Öffnen); die Datei wird beim Finalisieren geschrieben, zusätzlich gegen den Hash geprüft und bei Bedarf auf Knopfdruck neu erzeugt | eine Quelle der Wahrheit; Datei nur für den Versand |
 | 2026-11-24 | Zielsystem SQL Server 2019 (Kompatibilitätsgrad 150); Tests gegen LocalDB, Pflicht in der Entwicklungsumgebung | keine Sprachmittel ab 2022 (`IS DISTINCT FROM`, `RTRIM` mit Zeichenliste) |
 | 2026-11-24 | Verschlüsselung der SQL-Server-Verbindung in den Einstellungen wählbar (z. B. verschlüsselt mit geprüftem Zertifikat, verschlüsselt ohne Zertifikatsprüfung, unverschlüsselt) | der Produktivserver hat kein Zertifikat; andere Kunden können eines haben |
+| 2026-11-24 | Konflikterkennung ohne Schemaänderung: Entwürfe über `Fingerprint`, Stammdaten über `updated_at` | keine Migration nötig; wer geändert hat, wird nicht gespeichert |
+| 2026-11-24 | Bei Konflikt nur „neu laden (eigene Änderungen verwerfen)“ oder „weiter bearbeiten“, kein Überschreiben | keine still verlorenen Änderungen anderer |
+| 2026-11-24 | Entwurf in anderer Sitzung gelöscht → Angebot, als neuen Entwurf zu speichern; finalisiert → Hinweis, Maske schließen | eigene Eingaben gehen nicht verloren; finalisierte Rechnungen bleiben unveränderlich |
+| 2026-11-24 | Doppelte Rechnungsnummer beim Finalisieren → Eingabe einer neuen Nummer (vorbelegt: Ziffern am Ende hochgezählt bis frei), danach normales Finalisieren | Rechnungsnummern werden manuell vergeben |
+| 2026-11-24 | Hauptfenster lädt die Liste beim Aktivieren neu (zusätzlich F5), keine Live-Aktualisierung | vermeidet die meisten Konflikte ohne Aufwand |
+| 2026-11-24 | Ältere Programmversionen über einen Datenstand ablehnen, nicht bei jeder neuen Version | gemischte Versionen nur blockieren, wo es nötig ist |
+| 2026-11-24 | Sitzungssperre nur bei SQLite | SQL Server ist für mehrere Sitzungen gebaut |
 
 ## 13. Offene Punkte und nächste Schritte
 
@@ -549,9 +578,14 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | M4 | Einstellungen und Oberfläche (Datenbankart, Server, Datenbank, Verbindungstest, Meldungen bei Ausfall, Wahl der PDF-Ablage); PDF aus der Datenbank öffnen, drucken und für den Versand bereitstellen; Datenübernahme SQLite → SQL Server mit Abgleich von Prüfsummen und Ablagepfaden |
 | M5 | Anleitungen, Konzept, Installer, Bildschirmfotos; Test auf dem Terminal Server |
 
-**Stand 2026-11-24:** M1 und M2 erledigt; alle Data-Tests laufen lokal gegen SQLite und LocalDB 2019 (15.0.2000.5),
-Momentaufnahme `sqlserver-schema-v1.txt` erzeugt. Der LocalDB-Schritt der Release-Action ist noch nicht gelaufen
-(erst beim nächsten Tag bzw. manuellen Start). Für M4: Verbindungsart wählbar (siehe Entscheidung zur Verschlüsselung).
+**Stand 2026-11-24:** M1, M2 und M3 erledigt (Data-Tests gegen SQLite und LocalDB 2019, auch in der Release-Action).
+Für M4 offen:
+- Verbindungsart wählbar (siehe Entscheidung zur Verschlüsselung); Einstellungen `DatabaseKind` und
+  `SqlServerConnectionString` gibt es schon, aber noch keine Oberfläche.
+- Bei SQL Server: Dialog „Speicherorte“ verlangt noch einen Datenordner; Statuszeile und Info-Fenster zeigen den
+  (leeren) Datenordner; unvollständige SQL-Server-Einstellungen öffnen den SQLite-Dialog; eine ungültige
+  Verbindungszeichenfolge landet in der allgemeinen Startfehlermeldung.
+- Sichtprüfung der neuen Fenster (Eingabe der Rechnungsnummer, Konfliktrückfragen) und Bildschirmfotos/Anleitungen (M5).
 
 **Fachlich mit der Steuerberatung zu bestätigen:**
 

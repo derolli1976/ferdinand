@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ferdinand.App.Services;
 using Ferdinand.Core.Model;
+using Ferdinand.Data;
 using Ferdinand.Output.Layout;
 using Ferdinand.Output.Pdf;
 
@@ -35,31 +36,28 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     private static readonly HashSet<string> DerivedProperties =
     [
         nameof(IsDirty), nameof(Extents), nameof(PreviewState), nameof(HasProblems), nameof(PreviewData), nameof(Title), IndexerName,
+        nameof(Sender), nameof(HasTemplate),
     ];
 
     private readonly AppServices _services;
     private readonly IUiService _ui;
-    private readonly byte[]? _template;
+    private byte[]? _template;
     private readonly Invoice? _latest;
+    private SenderCompany _sender;
     private bool _loading;
 
+    /// <param name="sender">
+    /// Gespeicherter Stand der Firma; ihr <see cref="SenderCompany.RowVersion"/> ist der erwartete Stand beim Speichern
+    /// (Konfliktprüfung im Mehrbenutzerbetrieb).
+    /// </param>
     public LayoutEditorViewModel(AppServices services, IUiService ui, SenderCompany sender)
     {
         _services = services;
         _ui = ui;
-        Sender = sender;
+        _sender = sender;
         (_template, var layout) = services.Workflow.LoadTemplate(sender.Id);
         _latest = services.Workflow.LatestInvoice(sender.Id);
-
-        if (_template is null)
-            TemplateNotes.Add("Kein Briefbogen hinterlegt – die Vorschau zeigt weißes Papier.");
-        else
-        {
-            // Briefbögen aus älteren Versionen wurden beim Hochladen noch nicht geprüft
-            var check = TemplateInspector.Inspect(_template);
-            foreach (var e in check.Errors) TemplateNotes.Add("Fehler: " + e);
-            foreach (var n in check.Notes) TemplateNotes.Add(n);
-        }
+        InspectTemplate();
 
         PreviewDataOptions =
         [
@@ -73,7 +71,43 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         Revalidate();
     }
 
-    public SenderCompany Sender { get; }
+    /// <summary>Befund der Briefbogen-Prüfung (neu) aufbauen.</summary>
+    private void InspectTemplate()
+    {
+        TemplateNotes.Clear();
+        if (_template is null)
+            TemplateNotes.Add("Kein Briefbogen hinterlegt – die Vorschau zeigt weißes Papier.");
+        else
+        {
+            // Briefbögen aus älteren Versionen wurden beim Hochladen noch nicht geprüft
+            var check = TemplateInspector.Inspect(_template);
+            foreach (var e in check.Errors) TemplateNotes.Add("Fehler: " + e);
+            foreach (var n in check.Notes) TemplateNotes.Add(n);
+        }
+    }
+
+    /// <summary>Firma mit dem Bearbeitungsstand, gegen den gespeichert wird (nach dem Speichern der neue).</summary>
+    public SenderCompany Sender
+    {
+        get => _sender;
+        private set
+        {
+            if (SetProperty(ref _sender, value)) OnPropertyChanged(nameof(Title));
+        }
+    }
+
+    /// <summary>
+    /// Layout gespeichert; Argument: neuer Bearbeitungsstand der Firma. Das Fenster „Absendefirmen“ übernimmt ihn, damit
+    /// sein nächstes Speichern keinen Konflikt meldet (nicht nach <see cref="ReloadedAfterConflict"/>).
+    /// </summary>
+    public event EventHandler<string>? Saved;
+
+    /// <summary>
+    /// Nach einem Konflikt wurde neu geladen: Der Stand enthält Änderungen einer anderen Sitzung, die das Fenster
+    /// „Absendefirmen“ nicht zeigt – es darf ihn dann nicht übernehmen.
+    /// </summary>
+    public bool ReloadedAfterConflict { get; private set; }
+
     public string Title => $"Layout – {Sender.ShortName}";
     public bool HasTemplate => _template is not null;
     public IReadOnlyList<string> FontFamilies => LayoutConfig.FontFamilies;
@@ -380,12 +414,55 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             _ui.Error("Layout nicht gespeichert:\n• " + string.Join("\n• ", problems));
             return false;
         }
-        _services.Workflow.SaveLayout(Sender.Id, layout);
+        try
+        {
+            var rowVersion = _services.Workflow.SaveLayout(Sender.Id, layout, Sender.RowVersion);
+            Sender = Sender with { RowVersion = rowVersion };
+            Saved?.Invoke(this, rowVersion);
+        }
+        catch (ConcurrencyConflictException)
+        {
+            if (EditConflict.AskReload(_ui, Subject)) ReloadFromDatabase();
+            return false;
+        }
+        catch (RecordDeletedException)
+        {
+            EditConflict.ReportDeleted(_ui, Subject);
+            IsDirty = false; // nichts mehr zu speichern – Schließen ohne Rückfrage
+            return false;
+        }
         IsDirty = false;
         // Das Layout selbst ist in Ordnung – gespeichert wird trotzdem, aber der Fehler (z. B. defekter Briefbogen) wird gezeigt
         if (checkFailed is not null)
             _ui.Info(string.Format(De.Culture, LayoutCheckFailed, checkFailed));
         return true;
+    }
+
+    private string Subject => $"Die Absendefirma „{Sender.ShortName}“ (Stammdaten, Briefbogen oder Layout)";
+
+    /// <summary>
+    /// Nach einem Konflikt: Firma, Briefbogen und Layout neu laden, eigene Änderungen verwerfen. Der Stand wird vor den
+    /// Daten gelesen (<see cref="Ferdinand.Data.SenderRepository.Get"/>) – ändert eine andere Sitzung dazwischen, meldet
+    /// das nächste Speichern einen Konflikt statt fremde Änderungen zu überschreiben.
+    /// </summary>
+    private void ReloadFromDatabase()
+    {
+        if (_services.Senders.Get(Sender.Id) is not { } fresh)
+        {
+            EditConflict.ReportDeleted(_ui, Subject);
+            IsDirty = false;
+            return;
+        }
+        Sender = fresh;
+        (_template, var layout) = _services.Workflow.LoadTemplate(fresh.Id);
+        InspectTemplate();
+        OnPropertyChanged(nameof(HasTemplate));
+        ReloadedAfterConflict = true;
+        _lastPreview = null;
+        Apply(layout);
+        IsDirty = false;
+        Revalidate();
+        PreviewRequested?.Invoke(this, EventArgs.Empty);
     }
 
     internal const string LayoutCheckFailed =

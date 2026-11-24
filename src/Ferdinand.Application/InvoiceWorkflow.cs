@@ -80,11 +80,18 @@ public sealed class InvoiceWorkflow
     /// Finalisiert einen gespeicherten Entwurf: prüfen → PDF/A-3 mit XML erzeugen → schreibgeschützt ablegen
     /// → Hash + Snapshot der Absendefirma speichern → Rechnung sperren.
     /// </summary>
-    public FinalizeResult Finalize(long invoiceId)
+    /// <param name="expectedFingerprint">
+    /// Stand, den die Maske zuletzt gespeichert hat (<see cref="InvoiceRepository.Fingerprint"/>). Weicht der gelesene
+    /// Entwurf ab (inzwischen in einer anderen Sitzung geändert), wird nicht finalisiert. <c>null</c> = ohne Vergleich.
+    /// </param>
+    public FinalizeResult Finalize(long invoiceId, string? expectedFingerprint = null)
     {
         var invoice = _invoices.Get(invoiceId) ?? throw new KeyNotFoundException($"Rechnung {invoiceId} nicht gefunden.");
         if (invoice.Status != InvoiceStatus.Draft)
             return FinalizeResult.Failed([new("Status", "Die Rechnung ist bereits finalisiert.")]);
+        if (expectedFingerprint is not null && InvoiceRepository.Fingerprint(invoice) != expectedFingerprint)
+            return FinalizeResult.Failed([new("Status",
+                "Der Entwurf wurde inzwischen in einer anderen Sitzung geändert. Bitte prüfen und erneut finalisieren.")]);
 
         var sender = _senders.Get(invoice.SenderId);
         if (sender is null) return FinalizeResult.Failed([SenderMissing]);
@@ -312,21 +319,38 @@ public sealed class InvoiceWorkflow
         catch (Exception ex) when (ex is not OutOfMemoryException) { return ex; }
     }
 
-    /// <summary>Speichert den Briefbogen nur, wenn die Prüfung keine Fehler ergibt.</summary>
-    public TemplateCheckResult SaveTemplate(long senderId, string fileName, byte[] pdf)
+    /// <summary>Speichert den Briefbogen nur, wenn die Prüfung keine Fehler ergibt (ohne Konfliktprüfung).</summary>
+    public TemplateCheckResult SaveTemplate(long senderId, string fileName, byte[] pdf) =>
+        SaveTemplate(senderId, fileName, pdf, null, out _);
+
+    /// <summary>
+    /// Speichert den Briefbogen nur, wenn die Prüfung keine Fehler ergibt. Mit <paramref name="expectedRowVersion"/>
+    /// nur, wenn die Firma seit dem Laden unverändert ist (<see cref="SenderRepository.SetTemplate"/>).
+    /// </summary>
+    /// <param name="rowVersion">Neuer Bearbeitungsstand der Firma, wenn gespeichert wurde; sonst <c>null</c>.</param>
+    /// <exception cref="ConcurrencyConflictException">Die Firma wurde inzwischen geändert; nichts gespeichert.</exception>
+    /// <exception cref="RecordDeletedException">Die Firma existiert nicht (mehr).</exception>
+    public TemplateCheckResult SaveTemplate(long senderId, string fileName, byte[] pdf, string? expectedRowVersion, out string? rowVersion)
     {
-        var sender = _senders.Get(senderId) ?? throw new KeyNotFoundException("Absendefirma nicht gefunden.");
+        var sender = _senders.Get(senderId)
+                     ?? throw new RecordDeletedException("Die Absendefirma existiert nicht mehr (z. B. in einer anderen Sitzung gelöscht).");
         var result = CheckTemplate(pdf, sender, LayoutConfig.FromJson(_senders.GetLayout(senderId)));
-        if (result.Accepted) _senders.SetTemplate(senderId, fileName, pdf);
+        rowVersion = result.Accepted ? _senders.SetTemplate(senderId, fileName, pdf, expectedRowVersion) : null;
         return result;
     }
 
-    /// <summary>Speichert das Layout einer Absendefirma (vorher <see cref="LayoutConfig.Validate"/> prüfen).</summary>
-    public void SaveLayout(long senderId, LayoutConfig layout)
+    /// <summary>
+    /// Speichert das Layout einer Absendefirma (vorher <see cref="LayoutConfig.Validate"/> prüfen). Mit
+    /// <paramref name="expectedRowVersion"/> nur, wenn die Firma seit dem Laden unverändert ist.
+    /// </summary>
+    /// <returns>Neuer Bearbeitungsstand der Firma.</returns>
+    /// <exception cref="ConcurrencyConflictException">Die Firma wurde inzwischen geändert; nichts gespeichert.</exception>
+    /// <exception cref="RecordDeletedException">Die Firma existiert nicht (mehr).</exception>
+    public string SaveLayout(long senderId, LayoutConfig layout, string? expectedRowVersion = null)
     {
         var problems = layout.Validate();
         if (problems.Count > 0) throw new ArgumentException(string.Join(Environment.NewLine, problems), nameof(layout));
-        _senders.SetLayout(senderId, layout.ToJson());
+        return _senders.SetLayout(senderId, layout.ToJson(), expectedRowVersion);
     }
 
     /// <summary>Zuletzt erstellte Rechnung (beliebiger Status) einer Absendefirma – für die Layout-Vorschau.</summary>
