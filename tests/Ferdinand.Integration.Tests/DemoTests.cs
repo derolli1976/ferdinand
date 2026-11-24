@@ -1,24 +1,21 @@
-using Ferdinand.Application;
 using Ferdinand.Application.Demo;
+using Ferdinand.Application;
 using Ferdinand.Core.Model;
 using Ferdinand.Data;
-using Microsoft.Data.Sqlite;
+using Ferdinand.TestSupport;
 
 namespace Ferdinand.Integration.Tests;
 
-/// <summary>Phase 12: Demo-Modus (Demodaten, temporäre Sitzung, Wasserzeichen).</summary>
+/// <summary>Demo-Modus: Demodaten, temporäre Sitzung, Wasserzeichen.</summary>
 public sealed class DemoTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "ferdinand-it", Guid.NewGuid().ToString("N"));
+    private readonly TempDirectory _temp = new("ferdinand-it");
+    private readonly string _root;
     private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.Today);
 
-    public void Dispose()
-    {
-        SqliteConnection.ClearAllPools();
-        if (!Directory.Exists(_root)) return;
-        foreach (var f in Directory.GetFiles(_root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
-        try { Directory.Delete(_root, true); } catch (IOException) { }
-    }
+    public DemoTests() => _root = _temp.Path;
+
+    public void Dispose() => _temp.Dispose();
 
     [Fact]
     public void Seed_CreatesFirmsCustomersAndInvoicesInAllStates()
@@ -100,21 +97,12 @@ public sealed class DemoTests : IDisposable
         Assert.True(Directory.Exists(other));
     }
 
-    [Fact]
-    public void Settings_DemoFlag_IsNeverSaved()
-    {
-        var store = new SettingsStore(Path.Combine(_root, "app"), Path.Combine(_root, "user"), Path.Combine(_root, "common"));
-        store.Save(new AppSettings { DataDirectory = @"C:\Daten", IsDemo = true });
-        Assert.DoesNotContain("IsDemo", File.ReadAllText(store.UserFile));
-        Assert.False(store.Load().IsDemo);
-    }
-
     /// <summary>Auch mit Wasserzeichen „DEMO“ bleiben die Rechnungen gültige PDF/A-3-/EN-16931-Dokumente.</summary>
     [Fact]
     public void DemoPdfs_WithWatermark_PassMustang()
     {
         using var session = DemoSession.Start(Today, _root);
-        var outDir = Path.Combine(Mustang.RepoRoot, "artifacts", "beispiele");
+        var outDir = RepoPaths.File(Path.Combine("artifacts", "beispiele"));
         Directory.CreateDirectory(outDir);
         foreach (var name in new[] { $"RE-{Today.Year}-0101.pdf", $"SV-{Today.Year}-0040.pdf" })
         {

@@ -68,7 +68,7 @@ public sealed class InvoiceRepositoryTests : IDisposable
     private long CreateFinalized(string number = "RE-2026-0001", long? senderId = null)
     {
         var id = _invoices.CreateDraft(Draft(number, senderId));
-        // Ablagepfad je Firma wie in der echten Ablage – eindeutig über alle finalisierten Rechnungen (Schema v3)
+        // Ablagepfad je Firma wie in der echten Ablage – die Datenbank erzwingt ihn eindeutig über alle finalisierten Rechnungen
         _invoices.MarkFinalized(id, Sender(), $"C:\\Ablage\\{senderId ?? _senderId}\\{number}.pdf", "abc123", DateTimeOffset.Now);
         return id;
     }

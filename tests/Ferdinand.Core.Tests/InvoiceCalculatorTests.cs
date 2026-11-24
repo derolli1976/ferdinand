@@ -6,7 +6,7 @@ namespace Ferdinand.Core.Tests;
 
 public class InvoiceCalculatorTests
 {
-    // ---- Feste Fälle aus dem Phase-0-Spike (dort vom Validator geprüft) ----
+    // ---- Feste Fälle, deren Beträge mit dem Mustang-Validator gegengeprüft wurden ----
 
     [Theory]
     // gross, rate, net, tax, rounding
@@ -27,7 +27,7 @@ public class InvoiceCalculatorTests
     }
 
     [Fact]
-    public void Mixed19And7_WithThousandUnit_MatchesSpike()
+    public void Mixed19And7_WithThousandUnit_MatchesKnownTotals()
     {
         var calc = InvoiceCalculator.Calculate([
             Line(25, 12.50m, 19, "TSD", name: "Etiketten"),

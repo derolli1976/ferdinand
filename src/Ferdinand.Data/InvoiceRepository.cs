@@ -6,22 +6,15 @@ using Ferdinand.Core.Calculation;
 using Ferdinand.Core.Model;
 using Ferdinand.Core.Validation;
 using Microsoft.Data.Sqlite;
+using static Ferdinand.Data.InvoiceMapping;
 
 namespace Ferdinand.Data;
 
-/// <summary>Kurzinfo für die Rechnungsliste.</summary>
-public sealed record InvoiceSummary(
-    long Id, InvoiceStatus Status, InvoiceKind Kind, long SenderId, string? Number,
-    string RecipientName, DateOnly InvoiceDate, decimal GrossTotal, DateTimeOffset? SentAt,
-    bool IsCancellation = false, string? CorrectedInvoiceNumber = null, CorrectionState CorrectionState = CorrectionState.None,
-    string? CustomerNumber = null);
-
-/// <summary>Zuletzt verwendete Position (Vorschlagsliste, kein Artikelstamm).</summary>
-/// <param name="PriceMode">Preisart der Rechnung, aus der die Position stammt (Vorschläge nur aus derselben Preisart).</param>
-public sealed record LineSuggestion(string Name, string? Description, string UnitKey, decimal UnitPrice,
-    TaxCategory TaxCategory, decimal TaxRate, string? ExemptionReason, PriceMode PriceMode = PriceMode.Gross);
-
-public sealed class InvoiceRepository(Database db)
+/// <summary>
+/// Rechnungen und Korrekturen: Entwürfe anlegen und ändern, finalisieren (Sperre), lesen und auflisten. Die Abbildung auf
+/// die Tabellen steht in <see cref="InvoiceMapping"/>, die Vorschlagslisten in <c>InvoiceRepository.Suggestions.cs</c>.
+/// </summary>
+public sealed partial class InvoiceRepository(Database db)
 {
     // ------------------------------------------------------------------ Entwürfe
 
@@ -142,10 +135,11 @@ public sealed class InvoiceRepository(Database db)
             SELECT COUNT(*), COALESCE(MAX(x.is_cancellation), 0), (SELECT gross_total FROM invoices WHERE id = @originalId)
             FROM invoices x WHERE x.corrected_invoice_id = @originalId AND x.status <> 'Draft';
             """, new { originalId });
-        if (row.Count == 0) return CorrectionState.None;
-        if (row.Cancelled == 1) return CorrectionState.Cancelled;
-        var corrected = FinalCorrectionsOf(originalId).Sum(i => InvoiceCalculator.Calculate(i).GrossTotal);
-        return corrected >= DbText.Dec(row.Total ?? "0") ? CorrectionState.FullyCorrected : CorrectionState.Partial;
+        // Korrekturbeträge neu berechnet (nicht die gespeicherten); nur nötig, wenn weder „keine“ noch „storniert“ feststeht
+        var corrected = row.Count == 0 || row.Cancelled == 1
+            ? 0m
+            : FinalCorrectionsOf(c, null, originalId).Sum(i => InvoiceCalculator.Calculate(i).GrossTotal);
+        return CorrectionRules.StateOf(row.Count, row.Cancelled == 1, DbText.Dec(row.Total ?? "0"), corrected);
     }
 
     // ------------------------------------------------------------------ Statuswechsel
@@ -275,14 +269,7 @@ public sealed class InvoiceRepository(Database db)
                 ORDER BY i.invoice_date DESC, i.id DESC
                 LIMIT @limit;
                 """, new { status = status?.ToString(), senderId, pattern, limit })
-            .Select(r =>
-            {
-                var recipient = DbText.FromJson<Recipient>(r.Recipient)!;
-                return new InvoiceSummary(r.Id, Enum.Parse<InvoiceStatus>(r.Status), Enum.Parse<InvoiceKind>(r.Kind), r.SenderId,
-                    r.Number, recipient.Address.Name, DbText.Date(r.InvoiceDate)!.Value,
-                    DbText.Dec(r.GrossTotal), DbText.Time(r.SentAt), r.IsCancellation != 0, r.CorrectedInvoiceNumber, StateOf(r),
-                    recipient.CustomerNumber);
-            })
+            .Select(ToSummary)
             .ToList();
     }
 
@@ -293,9 +280,6 @@ public sealed class InvoiceRepository(Database db)
         return c.ExecuteScalar<long>("SELECT COUNT(*) FROM invoices WHERE sender_id = @senderId AND number = @number AND status <> 'Draft';",
             new { senderId, number = number.Trim() }) > 0;
     }
-
-    /// <summary>Ist der Ablagepfad bereits einer nicht-Entwurfsrechnung zugeordnet?</summary>
-    public bool PdfPathInUse(string pdfPath) => PdfPathOwner(pdfPath) is not null;
 
     /// <summary>
     /// Nummer der nicht-Entwurfsrechnung, der der Ablagepfad (ohne Groß-/Kleinschreibung, wie unter Windows) zugeordnet
@@ -310,74 +294,7 @@ public sealed class InvoiceRepository(Database db)
             new { pdfPath, exceptId });
     }
 
-    // ------------------------------------------------------------------ Wiederverwendung
-
-    public IReadOnlyList<string> RecentPaymentTerms(int limit = 20) => RecentTexts("payment_terms", limit);
-
-    public IReadOnlyList<string> RecentFreeTexts(int limit = 20) => RecentTexts("free_text", limit);
-
-    /// <summary>
-    /// Zuletzt verwendete Positionen ohne Wiederholungen, neueste zuerst, je Preisart bis zu <paramref name="limit"/>
-    /// Einträge. Eindeutigkeit und Begrenzung erledigt die Datenbank (Fensterfunktionen), es werden nicht alle Positionen
-    /// geladen.
-    /// </summary>
-    public IReadOnlyList<LineSuggestion> RecentLines(int limit = 30)
-    {
-        // Dezimaltexte ohne Nullen am Ende vergleichen ("10.50" = "10.5"), wie die decimal-Gleichheit der Vorschläge
-        static string Number(string column) =>
-            $"(CASE WHEN instr({column}, '.') > 0 THEN rtrim(rtrim({column}, '0'), '.') ELSE {column} END)";
-        var newest = $"{DbText.Chronological("i.created_at")} DESC, i.id DESC, l.position";
-        using var c = db.Open();
-        return c.Query<SuggestionRow>($"""
-                WITH lines AS (
-                    SELECT {LineColumns}, i.price_mode, i.created_at, i.id AS invoice_order,
-                           ROW_NUMBER() OVER (PARTITION BY l.name, l.description, l.unit_key, {Number("l.gross_unit_price")},
-                                                           l.tax_category, {Number("l.tax_rate")}, l.exemption_reason, i.price_mode
-                                              ORDER BY {newest}) AS occurrence
-                    FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
-                ),
-                distinct_lines AS (
-                    SELECT *, ROW_NUMBER() OVER (PARTITION BY price_mode
-                                                 ORDER BY {DbText.Chronological("created_at")} DESC, invoice_order DESC, position) AS suggestion_rank
-                    FROM lines WHERE occurrence = 1
-                )
-                SELECT * FROM distinct_lines WHERE suggestion_rank <= @limit
-                ORDER BY {DbText.Chronological("created_at")} DESC, invoice_order DESC, position;
-                """, new { limit })
-            .Select(r => (Line: FromRow(r), Mode: Enum.Parse<PriceMode>(r.PriceMode)))
-            .Select(x => new LineSuggestion(x.Line.Name, x.Line.Description, x.Line.UnitKey, x.Line.UnitPrice, x.Line.TaxCategory,
-                x.Line.TaxRate, x.Line.ExemptionReason, x.Mode))
-            .Distinct() // nur zur Sicherheit, die Datenbank liefert bereits eindeutige Einträge
-            .GroupBy(s => s.PriceMode)
-            .SelectMany(g => g)
-            .ToList();
-    }
-
-    private IReadOnlyList<string> RecentTexts(string column, int limit)
-    {
-        using var c = db.Open();
-        return c.Query<string>($"""
-            SELECT {column} FROM invoices WHERE {column} IS NOT NULL AND trim({column}) <> ''
-            GROUP BY {column} ORDER BY MAX({DbText.Chronological("created_at")}) DESC, MAX(id) DESC LIMIT @limit;
-            """, new { limit }).ToList();
-    }
-
     // ------------------------------------------------------------------ Intern
-
-    /// <summary>Kopfspalten, die beim Anlegen/Ändern eines Entwurfs geschrieben werden.</summary>
-    private static readonly string[] HeaderColumns =
-    [
-        "kind", "sender_id", "recipient_id", "recipient", "delivery_address", "number", "invoice_date",
-        "service_date", "service_period_start", "service_period_end", "order_number", "buyer_reference",
-        "contact_person", "corrected_invoice_number", "corrected_invoice_date", "payment_terms", "due_date",
-        "free_text", "gross_total", "corrected_invoice_id", "is_cancellation", "price_mode",
-    ];
-
-    /// <summary>Beim Ändern eines Entwurfs: ohne Art und Bezug (BT-25/26 bleiben für Korrekturen zu Altrechnungen änderbar).</summary>
-    private static readonly string[] UpdateColumns =
-        HeaderColumns.Except(["kind", "corrected_invoice_id", "is_cancellation"]).ToArray();
-
-    private static string Param(string column) => "@" + string.Concat(column.Split('_').Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
 
     private static void EnsureDraft(SqliteConnection c, IDbTransaction tx, long id)
     {
@@ -393,18 +310,12 @@ public sealed class InvoiceRepository(Database db)
             throw new ArgumentException($"Höchstens {Invoice.MaxLines} Positionen.", nameof(lines));
         for (int i = 0; i < lines.Count; i++)
         {
-            var l = lines[i];
             c.Execute("""
                 INSERT INTO invoice_lines (invoice_id, position, name, description, quantity, unit_key, gross_unit_price,
                                            tax_category, tax_rate, exemption_reason)
                 VALUES (@invoiceId, @position, @Name, @Description, @Quantity, @UnitKey, @UnitPrice,
                         @TaxCategory, @TaxRate, @ExemptionReason);
-                """, new
-            {
-                invoiceId, position = i + 1, l.Name, Description = DbText.NullIfBlank(l.Description),
-                Quantity = DbText.Dec(l.Quantity), l.UnitKey, UnitPrice = DbText.Dec(l.UnitPrice),
-                TaxCategory = l.TaxCategory.ToString(), TaxRate = DbText.Dec(l.TaxRate), ExemptionReason = DbText.NullIfBlank(l.ExemptionReason),
-            }, tx);
+                """, LineParameters(invoiceId, i + 1, lines[i]), tx);
         }
     }
 
@@ -424,155 +335,5 @@ public sealed class InvoiceRepository(Database db)
         {
             throw new DuplicateInvoiceNumberException(number() ?? "", ex);
         }
-    }
-
-    private static InvoiceRow ToRow(Invoice i) => new()
-    {
-        Id = i.Id,
-        Kind = i.Kind.ToString(),
-        SenderId = i.SenderId,
-        RecipientId = i.RecipientId,
-        Recipient = DbText.ToJson(i.Recipient)!,
-        DeliveryAddress = DbText.ToJson(i.DeliveryAddress),
-        Number = DbText.NullIfBlank(i.Number),
-        InvoiceDate = DbText.Date(i.InvoiceDate)!,
-        ServiceDate = DbText.Date(i.ServiceDate),
-        ServicePeriodStart = DbText.Date(i.ServicePeriodStart),
-        ServicePeriodEnd = DbText.Date(i.ServicePeriodEnd),
-        OrderNumber = DbText.NullIfBlank(i.OrderNumber),
-        BuyerReference = DbText.NullIfBlank(i.BuyerReference),
-        ContactPerson = DbText.NullIfBlank(i.ContactPerson),
-        CorrectedInvoiceNumber = DbText.NullIfBlank(i.CorrectedInvoiceNumber),
-        CorrectedInvoiceDate = DbText.Date(i.CorrectedInvoiceDate),
-        CorrectedInvoiceId = i.Kind == InvoiceKind.Correction ? i.CorrectedInvoiceId : null,
-        IsCancellation = i.Kind == InvoiceKind.Correction && i.IsCancellation ? 1 : 0,
-        PaymentTerms = DbText.NullIfBlank(i.PaymentTerms),
-        DueDate = DbText.Date(i.DueDate),
-        FreeText = DbText.NullIfBlank(i.FreeText),
-        GrossTotal = DbText.Dec(InvoiceCalculator.Calculate(i).GrossTotal),
-        PriceMode = i.PriceMode.ToString(),
-        CreatedAt = DbText.Time(i.CreatedAt)!,
-    };
-
-    private static Invoice FromRow(InvoiceRow r, IReadOnlyList<InvoiceLine> lines) => new()
-    {
-        Id = r.Id,
-        Status = Enum.Parse<InvoiceStatus>(r.Status),
-        Kind = Enum.Parse<InvoiceKind>(r.Kind),
-        PriceMode = Enum.Parse<PriceMode>(r.PriceMode),
-        SenderId = r.SenderId,
-        SenderSnapshot = DbText.FromJson<SenderCompany>(r.SenderSnapshot),
-        RecipientId = r.RecipientId,
-        Recipient = DbText.FromJson<Recipient>(r.Recipient)!,
-        DeliveryAddress = DbText.FromJson<Address>(r.DeliveryAddress),
-        Number = r.Number,
-        InvoiceDate = DbText.Date(r.InvoiceDate)!.Value,
-        ServiceDate = DbText.Date(r.ServiceDate),
-        ServicePeriodStart = DbText.Date(r.ServicePeriodStart),
-        ServicePeriodEnd = DbText.Date(r.ServicePeriodEnd),
-        OrderNumber = r.OrderNumber,
-        BuyerReference = r.BuyerReference,
-        ContactPerson = r.ContactPerson,
-        CorrectedInvoiceNumber = r.CorrectedInvoiceNumber,
-        CorrectedInvoiceDate = DbText.Date(r.CorrectedInvoiceDate),
-        CorrectedInvoiceId = r.CorrectedInvoiceId,
-        IsCancellation = r.IsCancellation != 0,
-        PaymentTerms = r.PaymentTerms,
-        DueDate = DbText.Date(r.DueDate),
-        FreeText = r.FreeText,
-        Lines = lines,
-        CreatedAt = DbText.Time(r.CreatedAt)!.Value,
-        FinalizedAt = DbText.Time(r.FinalizedAt),
-        SentAt = DbText.Time(r.SentAt),
-        PdfPath = r.PdfPath,
-        PdfSha256 = r.PdfSha256,
-    };
-
-    private static InvoiceLine FromRow(LineRow r) => new()
-    {
-        Name = r.Name,
-        Description = r.Description,
-        Quantity = DbText.Dec(r.Quantity),
-        UnitKey = r.UnitKey,
-        UnitPrice = DbText.Dec(r.UnitPrice),
-        TaxCategory = Enum.Parse<TaxCategory>(r.TaxCategory),
-        TaxRate = DbText.Dec(r.TaxRate),
-        ExemptionReason = r.ExemptionReason,
-    };
-
-    private class InvoiceRow
-    {
-        public long Id { get; set; }
-        public string Status { get; set; } = "";
-        public string Kind { get; set; } = "";
-        public long SenderId { get; set; }
-        public string? SenderSnapshot { get; set; }
-        public long? RecipientId { get; set; }
-        public string Recipient { get; set; } = "";
-        public string? DeliveryAddress { get; set; }
-        public string? Number { get; set; }
-        public string InvoiceDate { get; set; } = "";
-        public string? ServiceDate { get; set; }
-        public string? ServicePeriodStart { get; set; }
-        public string? ServicePeriodEnd { get; set; }
-        public string? OrderNumber { get; set; }
-        public string? BuyerReference { get; set; }
-        public string? ContactPerson { get; set; }
-        public string? CorrectedInvoiceNumber { get; set; }
-        public string? CorrectedInvoiceDate { get; set; }
-        public long? CorrectedInvoiceId { get; set; }
-        public long IsCancellation { get; set; }
-        public string? PaymentTerms { get; set; }
-        public string? DueDate { get; set; }
-        public string? FreeText { get; set; }
-        public string GrossTotal { get; set; } = "0";
-        public string PriceMode { get; set; } = nameof(Core.Model.PriceMode.Gross);
-        public string CreatedAt { get; set; } = "";
-        public string? FinalizedAt { get; set; }
-        public string? SentAt { get; set; }
-        public string? PdfPath { get; set; }
-        public string? PdfSha256 { get; set; }
-    }
-
-    private static CorrectionState StateOf(SummaryRow r)
-    {
-        if (r.CorrectionCount == 0) return CorrectionState.None;
-        if (r.Cancelled != 0) return CorrectionState.Cancelled;
-        var corrected = (r.CorrectedTotals ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries).Sum(t => DbText.Dec(t));
-        return corrected >= DbText.Dec(r.GrossTotal) ? CorrectionState.FullyCorrected : CorrectionState.Partial;
-    }
-
-    private sealed class SummaryRow : InvoiceRow
-    {
-        public long CorrectionCount { get; set; }
-        public long Cancelled { get; set; }
-        public string? CorrectedTotals { get; set; }
-    }
-
-    /// <summary>
-    /// Spalten einer Position. Die Spalte <c>gross_unit_price</c> enthält den Einzelpreis in der Preisart der Rechnung
-    /// (brutto oder netto); der Name bleibt aus Kompatibilität mit vorhandenen Datenbanken.
-    /// </summary>
-    private const string LineColumns =
-        "invoice_id, position, name, description, quantity, unit_key, gross_unit_price AS unit_price, tax_category, tax_rate, exemption_reason";
-
-    private class LineRow
-    {
-        public long InvoiceId { get; set; }
-        public long Position { get; set; }
-        public string Name { get; set; } = "";
-        public string? Description { get; set; }
-        public string Quantity { get; set; } = "0";
-        public string UnitKey { get; set; } = "";
-        /// <summary>Einzelpreis in der Preisart der Rechnung (Spalte <c>gross_unit_price</c>, siehe <see cref="LineColumns"/>).</summary>
-        public string UnitPrice { get; set; } = "0";
-        public string TaxCategory { get; set; } = "";
-        public string TaxRate { get; set; } = "0";
-        public string? ExemptionReason { get; set; }
-    }
-
-    private sealed class SuggestionRow : LineRow
-    {
-        public string PriceMode { get; set; } = nameof(Core.Model.PriceMode.Gross);
     }
 }

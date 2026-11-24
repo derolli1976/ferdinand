@@ -6,12 +6,6 @@
     <ProjectReference Include="..\Ferdinand.Output\Ferdinand.Output.csproj" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
   <ItemGroup>
     <!-- Fiktive Muster-Briefbögen für den Demo-Modus (erzeugt mit tools/MockLetterhead) -->
     <EmbeddedResource Include="..\..\assets\vorlagen\briefbogen-muster-*.pdf" LogicalName="Ferdinand.Demo.%(Filename)%(Extension)" />

@@ -1,7 +1,7 @@
-using Ferdinand.Output;
 using Ferdinand.Output.Layout;
 using Ferdinand.Output.Pdf;
-using Ferdinand.Output.Tests;
+using Ferdinand.Output;
+using Ferdinand.TestSupport;
 
 namespace Ferdinand.Integration.Tests;
 
@@ -11,7 +11,7 @@ namespace Ferdinand.Integration.Tests;
 /// </summary>
 public class TemplateCheckTests
 {
-    private static readonly string OutDir = Path.Combine(Mustang.RepoRoot, "artifacts", "briefbogen-pruefung");
+    private static readonly string OutDir = RepoPaths.File(Path.Combine("artifacts", "briefbogen-pruefung"));
 
     public static TheoryData<string, bool> Cases()
     {

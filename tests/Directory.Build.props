@@ -1,0 +1,20 @@
+<Project>
+  <!-- Gemeinsame Einstellungen der Testprojekte; übernimmt zuerst die Einstellungen des Repository-Stamms -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- Testpakete für alle Testprojekte; die gemeinsamen Testhilfen (Ferdinand.TestSupport) sind kein Testprojekt -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Ferdinand.TestSupport'">
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Ferdinand.TestSupport'">
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

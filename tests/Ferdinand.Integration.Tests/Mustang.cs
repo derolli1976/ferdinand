@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Ferdinand.TestSupport;
 
 namespace Ferdinand.Integration.Tests;
 
@@ -8,17 +9,15 @@ public sealed record MustangResult(bool PdfACompliant, bool XmlValid, IReadOnlyL
 {
     /// <summary>
     /// Bestanden nur, wenn PDF/A konform UND das XML gültig ist UND keine Fehler/Warnungen vorliegen.
-    /// (Phase-0-Befund: Der Gesamtstatus von Mustang ist auch bei verletztem PDF/A „valid“.)
+    /// (Der Gesamtstatus von Mustang ist auch bei verletztem PDF/A „valid“.)
     /// </summary>
     public bool Passed => PdfACompliant && XmlValid && Messages.Count == 0;
 }
 
 public static partial class Mustang
 {
-    public static string RepoRoot { get; } = FindRepoRoot();
-
     public static string Jar =>
-        Directory.GetFiles(Path.Combine(RepoRoot, "tools", "validator"), "Mustang-CLI-*.jar").OrderDescending().FirstOrDefault()
+        Directory.GetFiles(RepoPaths.File(Path.Combine("tools", "validator")), "Mustang-CLI-*.jar").OrderDescending().FirstOrDefault()
         ?? throw new FileNotFoundException(
             "Mustang-Validator fehlt. Bitte einmalig ausführen: tools\\validator\\get-mustang.ps1 (benötigt Java 17+).");
 
@@ -44,13 +43,6 @@ public static partial class Mustang
         // Fehler/Warnungen im GESAMTEN Bericht zählen – auch im Block <messages> außerhalb von <xml>
         var messages = Messages().Matches(raw).Select(m => m.Groups["text"].Value.Trim()).ToList();
         return new MustangResult(pdfA, xmlValid, messages, raw);
-    }
-
-    private static string FindRepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Ferdinand.slnx"))) dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("Repo-Wurzel (Ferdinand.slnx) nicht gefunden.");
     }
 
     [GeneratedRegex(@"<pdf>ValidationResult.*?isCompliant=(?<c>true|false)", RegexOptions.Singleline)]

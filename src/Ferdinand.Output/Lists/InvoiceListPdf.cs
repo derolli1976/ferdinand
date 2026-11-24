@@ -1,3 +1,4 @@
+using Ferdinand.Output.Layout;
 using Ferdinand.Output.Pdf;
 using PdfSharp;
 using PdfSharp.Drawing;
@@ -11,10 +12,14 @@ namespace Ferdinand.Output.Lists;
 /// </summary>
 public static class InvoiceListPdf
 {
-    private const double PtPerMm = 72.0 / 25.4;
     private const double PageWidth = 297, PageHeight = 210, Margin = 12;
     private const double RowHeight = 5.2;
-    private const string Family = "Arial";
+    private const string Family = LayoutConfig.DefaultFontFamily;
+
+    /// <summary>Hintergrund der Kopfzeile (helles Blau).</summary>
+    private static readonly XColor HeaderBackground = XColor.FromArgb(0xDC, 0xE8, 0xF5);
+    /// <summary>Trennlinie zwischen den Zeilen (helles Grau).</summary>
+    private static readonly XColor RowSeparator = XColor.FromArgb(0xE3, 0xE7, 0xEC);
 
     // Spaltenbreiten in mm (Summe = 273 = Seitenbreite − Ränder); rechtsbündig: Beträge
     private static readonly double[] Widths = [24, 38, 16, 17, 17, 42, 19, 16, 19, 17, 26, 22];
@@ -44,13 +49,14 @@ public static class InvoiceListPdf
             page.Size = PageSize.A4;
             page.Orientation = PageOrientation.Landscape;
             using var g = XGraphics.FromPdfPage(page);
-            if (info.Demo) DrawDemoWatermark(g, page);
+            // großes, helles „DEMO“ unter der Tabelle
+            if (info.Demo) Watermarks.DrawDemo(g, page, angle: -25, centerHeight: 0.5, fontSize: 160, boxHeight: 200);
 
             Draw(g, info.Heading, title, Margin, headTop, 200);
             Draw(g, info.Filter + " · " + info.Stand, small, Margin, headTop + 7, 273);
 
             var y = tableTop;
-            g.DrawRectangle(new XSolidBrush(XColor.FromArgb(0xDC, 0xE8, 0xF5)), Mm(Margin), Mm(y - 1), Mm(273), Mm(RowHeight));
+            g.DrawRectangle(new XSolidBrush(HeaderBackground), Mm(Margin), Mm(y - 1), Mm(273), Mm(RowHeight));
             DrawRow(g, InvoiceListFormat.Headers, bold, y);
             y += RowHeight;
 
@@ -63,7 +69,7 @@ public static class InvoiceListPdf
                     InvoiceListFormat.Euro(e.Net), InvoiceListFormat.Euro(e.Tax), InvoiceListFormat.Euro(e.Gross),
                     e.Status, e.Correction, InvoiceListFormat.Date(e.SentAt),
                 ], regular, y);
-                g.DrawLine(new XPen(XColor.FromArgb(0xE3, 0xE7, 0xEC), 0.3), Mm(Margin), Mm(y + RowHeight - 1), Mm(Margin + 273), Mm(y + RowHeight - 1));
+                g.DrawLine(new XPen(RowSeparator, 0.3), Mm(Margin), Mm(y + RowHeight - 1), Mm(Margin + 273), Mm(y + RowHeight - 1));
                 y += RowHeight;
             }
 
@@ -88,7 +94,7 @@ public static class InvoiceListPdf
         return stream.ToArray();
     }
 
-    private static double Mm(double mm) => mm * PtPerMm;
+    private static double Mm(double mm) => PdfUnits.Mm(mm);
 
     private static void DrawRow(XGraphics g, IReadOnlyList<string> cells, XFont font, double y)
     {
@@ -115,16 +121,5 @@ public static class InvoiceListPdf
         var cut = text.Length;
         while (cut > 0 && g.MeasureString(text[..cut] + "…", font).Width > widthPt) cut--;
         return text[..cut] + "…";
-    }
-
-    /// <summary>Demo-Modus: großes, helles „DEMO“ unter der Tabelle.</summary>
-    private static void DrawDemoWatermark(XGraphics g, PdfPage page)
-    {
-        var state = g.Save();
-        var center = new XPoint(page.Width.Point / 2, page.Height.Point / 2);
-        g.RotateAtTransform(-25, center);
-        g.DrawString("DEMO", new XFont(Family, 160, XFontStyleEx.Bold), new XSolidBrush(XColor.FromArgb(255, 252, 226, 205)),
-            new XRect(center.X - 400, center.Y - 100, 800, 200), XStringFormats.Center);
-        g.Restore(state);
     }
 }

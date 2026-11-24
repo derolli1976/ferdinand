@@ -5,6 +5,7 @@ using Ferdinand.Output.Layout;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
+using static Ferdinand.Output.Pdf.PdfUnits;
 
 namespace Ferdinand.Output.Pdf;
 
@@ -16,23 +17,21 @@ public sealed record RenderRequest(
 /// <summary>Tatsächliche Unterkanten der gezeichneten Blöcke in mm (für den Layout-Editor und Überlappungsprüfung).</summary>
 public sealed record BlockExtents(double SenderLineBottom, double AddressBottom, double InfoBottom, double ContentBottom);
 
-/// <param name="Overflow">Inhalt überschreitet <see cref="LayoutConfig.BodyBottom"/> – darf nicht finalisiert werden.</param>
+/// <summary>Ergebnis des Zeichnens: PDF und Layoutbefunde.</summary>
+/// <param name="Notes">Hinweise, die das Finalisieren nicht verhindern (z. B. Briefbogen nicht A4).</param>
+/// <param name="Overlaps">Meldungen zu überlappenden Blöcken – verhindern das Finalisieren.</param>
+/// <param name="OverflowMessage">Inhalt überschreitet <see cref="LayoutConfig.BodyBottom"/> – verhindert das Finalisieren.</param>
 /// <param name="Extents">Gemessene Unterkanten der Blöcke.</param>
-public sealed record RenderResult(byte[] Pdf, IReadOnlyList<string> Warnings, bool Overflow, BlockExtents Extents)
+public sealed record RenderResult(byte[] Pdf, IReadOnlyList<string> Notes, IReadOnlyList<string> Overlaps,
+    string? OverflowMessage, BlockExtents Extents)
 {
-    /// <summary>
-    /// Layoutprobleme, die das Finalisieren verhindern (Überlappung, Überlauf) – Teilmenge von <see cref="Warnings"/>.
-    /// </summary>
-    public IReadOnlyList<string> Blocking { get; init; } = [];
+    public bool Overflow => OverflowMessage is not null;
 
-    /// <summary>Blöcke überlappen sich – darf nicht finalisiert werden.</summary>
-    public bool Overlap { get; init; }
+    /// <summary>Layoutprobleme, die das Finalisieren verhindern: Überlappungen und Überlauf.</summary>
+    public IReadOnlyList<string> Blocking { get; } = [.. Overlaps, .. OverflowMessage is null ? [] : new[] { OverflowMessage }];
 
-    /// <summary>Meldungen zu überlappenden Blöcken (Teilmenge von <see cref="Blocking"/>, ohne Überlauf).</summary>
-    public IReadOnlyList<string> Overlaps { get; init; } = [];
-
-    /// <summary>Unterkante des Inhalts in mm.</summary>
-    public double ContentBottomMm => Extents.ContentBottom;
+    /// <summary>Alle Befunde: Hinweise, dann die blockierenden Probleme.</summary>
+    public IReadOnlyList<string> Warnings => [.. Notes, .. Blocking];
 }
 
 /// <summary>Zeichnet die Rechnung auf die erste Seite des Briefbogens (einseitig).</summary>
@@ -73,27 +72,25 @@ public static class InvoicePdfRenderer
         using (var g = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append))
         {
             // unter dem Inhalt und deckend (ohne Transparenz) – bleibt PDF/A-tauglich und verdeckt keinen Text
-            if (request.Demo) DrawDemoWatermark(g, page);
+            if (request.Demo)
+                Watermarks.DrawDemo(g, page, angle: -40, centerHeight: 0.62, fontSize: 150, boxHeight: 180,
+                    caption: "Demo-Modus – keine gültige Rechnung");
             var w = new PageWriter(g, request.Layout);
             var (senderBottom, addressBottom, infoBottom) = DrawHeader(w, request);
             var bottom = DrawBody(w, request);
             extents = new BlockExtents(senderBottom, addressBottom, infoBottom, bottom);
-            if (request.Draft) DrawWatermark(g, page);
+            if (request.Draft) Watermarks.DrawDraft(g, page);
         }
         var overlaps = CheckOverlaps(request.Layout, extents).ToList();
-        var blocking = new List<string>(overlaps);
-        var overlap = overlaps.Count > 0;
-
         var bottomMm = extents.ContentBottom;
-        var overflow = bottomMm > request.Layout.BodyBottom;
-        if (overflow)
-            blocking.Add($"Der Inhalt reicht bis {bottomMm:0} mm und überschreitet den unteren Rand ({request.Layout.BodyBottom:0} mm). " +
-                         "Bitte Texte kürzen oder das Layout anpassen.");
-        warnings.AddRange(blocking);
+        var overflow = bottomMm > request.Layout.BodyBottom
+            ? $"Der Inhalt reicht bis {bottomMm:0} mm und überschreitet den unteren Rand ({request.Layout.BodyBottom:0} mm). " +
+              "Bitte Texte kürzen oder das Layout anpassen."
+            : null;
 
         using var output = new MemoryStream();
         doc.Save(output);
-        return new RenderResult(output.ToArray(), warnings, overflow, extents) { Blocking = blocking, Overlap = overlap, Overlaps = overlaps };
+        return new RenderResult(output.ToArray(), warnings, overlaps, overflow, extents);
     }
 
     /// <summary>Hinweise, wenn sich Blöcke mit ihrer tatsächlichen Höhe überlappen.</summary>
@@ -233,7 +230,7 @@ public static class InvoicePdfRenderer
             y += 1.5;
         }
 
-        // Abweichende Lieferanschrift direkt unter den Positionen (Entscheidung 2)
+        // Abweichende Lieferanschrift direkt unter den Positionen (gehört zu den Leistungen, nicht ins Anschriftfeld)
         if (DeliveryLine(inv, r.Sender) is { } delivery)
         {
             y += 1;
@@ -244,39 +241,11 @@ public static class InvoicePdfRenderer
         y += 2;
         double totalsWidth = Math.Min(90, width);
         double tx = x + width - totalsWidth, labelW = totalsWidth - cTotal;
-        var sGroups = calc.TaxBreakdowns.Where(t => t.Category == TaxCategory.S).ToList();
-
-        void Row(string label, decimal amount, bool bold = false, bool lineAbove = false)
+        foreach (var line in TotalsBlock.Lines(inv, calc))
         {
-            if (lineAbove) { w.Line(tx, y, x + width, y, 0.4); y += 1; }
-            var f = bold ? w.Bold : w.Regular;
-            y += Max(w.Text(label, f, tx, y, labelW), w.Text(Euro(amount), f, tx + labelW, y, cTotal, XStringAlignment.Far)) + 0.5;
-        }
-
-        if (inv.PriceMode == PriceMode.Net)
-        {
-            // Nettopreise: vom Netto zum Gesamtbetrag (Plan Abschnitt 24)
-            if (sGroups.Count > 0)
-            {
-                Row("Nettobetrag", calc.NetTotal);
-                foreach (var t in sGroups) Row($"zzgl. {t.Rate.ToString("0.##", De)} % USt", t.Tax);
-            }
-            Row(CorrectionTexts.TotalLabel(inv, withRounding: false), calc.DuePayable, bold: true, lineAbove: sGroups.Count > 0);
-        }
-        else if (calc.RoundingAmount == 0m)
-        {
-            Row(CorrectionTexts.TotalLabel(inv, withRounding: false), calc.DuePayable, bold: true);
-            foreach (var t in sGroups) Row($"darin enthalten {t.Rate.ToString("0.##", De)} % USt", t.Tax);
-            if (sGroups.Count > 0) Row("Nettobetrag", calc.NetTotal);
-        }
-        else
-        {
-            // Vom Netto aufbauen, damit die Zeilen rechnerisch aufgehen (Plan Abschnitt 6)
-            Row("Nettobetrag", calc.NetTotal);
-            foreach (var t in sGroups) Row($"zzgl. {t.Rate.ToString("0.##", De)} % USt", t.Tax);
-            Row("Summe", calc.GrandTotal, lineAbove: true);
-            Row("Rundungsdifferenz", calc.RoundingAmount);
-            Row(CorrectionTexts.TotalLabel(inv, withRounding: true), calc.DuePayable, bold: true, lineAbove: true);
+            if (line.LineAbove) { w.Line(tx, y, x + width, y, 0.4); y += 1; }
+            var f = line.Bold ? w.Bold : w.Regular;
+            y += Max(w.Text(line.Label, f, tx, y, labelW), w.Text(Euro(line.Amount), f, tx + labelW, y, cTotal, XStringAlignment.Far)) + 0.5;
         }
 
         // Hinweise zu Steuerbefreiungen (Pflichtangabe, BT-120)
@@ -295,34 +264,6 @@ public static class InvoicePdfRenderer
             y += w.Text(inv.FreeText.Trim(), w.Regular, x, y, width);
         }
         return y;
-    }
-
-    /// <summary>Text des Demo-Wasserzeichens.</summary>
-    public const string DemoWatermark = "DEMO";
-
-    private static void DrawDemoWatermark(XGraphics g, PdfPage page)
-    {
-        var state = g.Save();
-        var center = new XPoint(page.Width.Point / 2, page.Height.Point * 0.62);
-        g.RotateAtTransform(-40, center);
-        var font = new XFont("Arial", 150, XFontStyleEx.Bold);
-        g.DrawString(DemoWatermark, font, new XSolidBrush(XColor.FromArgb(255, 252, 226, 205)),
-            new XRect(center.X - 400, center.Y - 90, 800, 180), XStringFormats.Center);
-        var small = new XFont("Arial", 16, XFontStyleEx.Bold);
-        g.DrawString("Demo-Modus – keine gültige Rechnung", small, new XSolidBrush(XColor.FromArgb(255, 240, 190, 160)),
-            new XRect(center.X - 400, center.Y + 70, 800, 30), XStringFormats.Center);
-        g.Restore(state);
-    }
-
-    private static void DrawWatermark(XGraphics g, PdfPage page)
-    {
-        var state = g.Save();
-        var center = new XPoint(page.Width.Point / 2, page.Height.Point / 2);
-        g.RotateAtTransform(-40, center);
-        var font = new XFont("Arial", 96, XFontStyleEx.Bold);
-        g.DrawString("ENTWURF", font, new XSolidBrush(XColor.FromArgb(70, 200, 0, 0)),
-            new XRect(center.X - 400, center.Y - 60, 800, 120), XStringFormats.Center);
-        g.Restore(state);
     }
 
     /// <summary>
@@ -366,7 +307,6 @@ public static class InvoicePdfRenderer
 /// <summary>Zeichnen in Millimetern mit Zeilenumbruch.</summary>
 internal sealed class PageWriter
 {
-    private const double PtPerMm = 72.0 / 25.4;
     private readonly XGraphics _g;
 
     public PageWriter(XGraphics g, LayoutConfig layout)

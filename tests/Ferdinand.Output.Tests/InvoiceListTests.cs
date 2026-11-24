@@ -6,7 +6,7 @@ using PdfSharp.Pdf.IO;
 
 namespace Ferdinand.Output.Tests;
 
-/// <summary>Phase 10: Rechnungsliste als Excel und PDF.</summary>
+/// <summary>Rechnungsliste als Excel und PDF.</summary>
 public class InvoiceListTests
 {
     private static readonly InvoiceListInfo Info = new("Rechnungsliste", "Status: Finalisiert", new DateTime(2026, 11, 23, 15, 30, 0));
@@ -79,7 +79,7 @@ public class InvoiceListTests
         Assert.NotEmpty(InvoiceListPdf.Create([longName], Info));
     }
 
-    // ---- Phase 12: Demo-Modus ----
+    // ---- Demo-Modus ----
 
     [Fact]
     public void Demo_HeadingInExcel_AndPdfStillValid()

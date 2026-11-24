@@ -1,0 +1,54 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Ferdinand.App.Services;
+
+/// <summary>Deutsche Zahlen- und Datumsformate für Eingabe und Anzeige.</summary>
+public static class De
+{
+    public static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("de-DE");
+
+    /// <summary>Hinweis bei einem Punkt an falscher Stelle (z. B. „9.99“).</summary>
+    public const string CommaHint = "Bitte Komma als Dezimaltrenner verwenden (z. B. 9,99).";
+
+    // Ein Punkt ist nur als Tausendertrenner zulässig: „1.234“, „1.234.567,89“
+    private static readonly Regex ThousandsPattern = new(@"^-?\d{1,3}(\.\d{3})+(,\d+)?$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Liest „1.234,56“, „1234,56“ oder „12,5 €“. Leer → <c>false</c>. Ein Punkt gilt nur als Tausendertrenner
+    /// („9.99“ oder „7.0“ werden abgelehnt statt als 999 bzw. 70 gelesen).
+    /// </summary>
+    public static bool TryDecimal(string? text, out decimal value)
+    {
+        value = 0m;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var cleaned = Clean(text);
+        if (cleaned.Contains('.') && !ThousandsPattern.IsMatch(cleaned)) return false;
+        return decimal.TryParse(cleaned, NumberStyles.Number, Culture, out value);
+    }
+
+    /// <summary>Wie <see cref="TryDecimal(string?, out decimal)"/> für <c>double</c> (mm-Angaben im Layout-Editor).</summary>
+    public static bool TryDouble(string? text, out double value)
+    {
+        value = 0;
+        if (!TryDecimal(text, out var d)) return false;
+        value = (double)d;
+        return true;
+    }
+
+    /// <summary>Fehlermeldung zu einer ungültigen Zahl, z. B. „Menge ist keine gültige Zahl.“</summary>
+    public static string InvalidNumber(string field, string? text) =>
+        text is not null && Clean(text).Contains('.')
+            ? $"{field} ist keine gültige Zahl. {CommaHint}"
+            : $"{field} ist keine gültige Zahl.";
+
+    private static string Clean(string text) => text.Replace("€", "").Replace(" ", "").Trim();
+
+    public static string Number(decimal value) => value.ToString("#,##0.####", Culture);
+    public static string Price(decimal value) => value.ToString("#,##0.00##", Culture);
+    public static string Euro(decimal value) => value.ToString("N2", Culture) + " €";
+    public static string Date(DateOnly? value) => value?.ToString("dd.MM.yyyy", Culture) ?? "";
+
+    public static DateOnly? ToDateOnly(DateTime? value) => value is { } d ? DateOnly.FromDateTime(d) : null;
+    public static DateTime? ToDateTime(DateOnly? value) => value?.ToDateTime(TimeOnly.MinValue);
+}

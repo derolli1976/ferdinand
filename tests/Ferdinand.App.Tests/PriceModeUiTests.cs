@@ -1,44 +1,29 @@
-using Ferdinand.App.Services;
 using Ferdinand.App.ViewModels;
-using Ferdinand.Application;
 using Ferdinand.Core.Model;
-using Ferdinand.Output.Tests;
-using Microsoft.Data.Sqlite;
+using Ferdinand.TestSupport;
 
 namespace Ferdinand.App.Tests;
 
-/// <summary>Phase 11: Brutto- oder Nettoeinzelpreise je Absendefirma (Plan Abschnitt 24).</summary>
-public sealed class Phase11UiTests : IDisposable
+/// <summary>Brutto- oder Nettoeinzelpreise je Absendefirma: Beschriftung, Summen, Wechsel der Firma, Entwürfe, Korrekturen.</summary>
+public sealed class PriceModeUiTests : AppTestContext
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-app-tests", Guid.NewGuid().ToString("N"));
-    private readonly AppServices _services;
-    private readonly FakeUi _ui = new();
     private readonly long _grossId;
     private readonly long _netId;
 
-    public Phase11UiTests()
+    public PriceModeUiTests() : base(withSender: false)
     {
-        _services = new AppServices(new AppSettings { DataDirectory = _dir });
-        _grossId = _services.Senders.Insert(Samples.Sender() with { Id = 0 });
-        _netId = _services.Senders.Insert(Samples.ServiceSender() with { Id = 0, PriceMode = PriceMode.Net });
+        _grossId = AddSender();
+        _netId = AddSender(Samples.ServiceSender() with { PriceMode = PriceMode.Net });
     }
 
-    public void Dispose()
+    private InvoiceEditorViewModel EditorFor(long senderId)
     {
-        SqliteConnection.ClearAllPools();
-        if (Directory.Exists(_dir))
-            foreach (var f in Directory.GetFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
-    }
-
-    private InvoiceEditorViewModel NewEditor(long senderId)
-    {
-        var vm = new InvoiceEditorViewModel(_services, _ui);
+        var vm = new InvoiceEditorViewModel(Services, Ui);
         vm.SelectedSender = vm.Senders.Single(s => s.Id == senderId);
         return vm;
     }
 
-    private static void Fill(InvoiceEditorViewModel vm, string price = "100")
+    private static void FillPriced(InvoiceEditorViewModel vm, string price = "100")
     {
         vm.Number = "RE-1";
         vm.RecipientName = "Kunde AG";
@@ -55,7 +40,7 @@ public sealed class Phase11UiTests : IDisposable
     [Fact]
     public void NewInvoice_TakesPriceModeOfFirstSender()
     {
-        var vm = new InvoiceEditorViewModel(_services, _ui);
+        var vm = new InvoiceEditorViewModel(Services, Ui);
         Assert.Equal(vm.Senders[0].PriceMode, vm.PriceMode);
         Assert.False(vm.IsDirty);
     }
@@ -63,8 +48,8 @@ public sealed class Phase11UiTests : IDisposable
     [Fact]
     public void NetSender_LabelsAndTotals_AddTax()
     {
-        var vm = NewEditor(_netId);
-        Fill(vm);
+        var vm = EditorFor(_netId);
+        FillPriced(vm);
 
         Assert.Equal(PriceMode.Net, vm.PriceMode);
         Assert.Equal("€ netto", vm.Lines[0].PriceUnitLabel);
@@ -78,8 +63,8 @@ public sealed class Phase11UiTests : IDisposable
     [Fact]
     public void GrossSender_TotalsUnchanged()
     {
-        var vm = NewEditor(_grossId);
-        Fill(vm, "119");
+        var vm = EditorFor(_grossId);
+        FillPriced(vm, "119");
         Assert.Equal("€ brutto", vm.Lines[0].PriceUnitLabel);
         Assert.Equal("Gesamtbetrag: 119,00 € | darin enthalten 19 % USt: 19,00 € | Nettobetrag: 100,00 €", Totals(vm));
     }
@@ -87,8 +72,8 @@ public sealed class Phase11UiTests : IDisposable
     [Fact]
     public void SwitchingSender_SwitchesPriceMode_AndWarnsWhenPricesEntered()
     {
-        var vm = NewEditor(_grossId);
-        Fill(vm);
+        var vm = EditorFor(_grossId);
+        FillPriced(vm);
         Assert.Empty(vm.Warnings);
 
         vm.SelectedSender = vm.Senders.Single(s => s.Id == _netId);
@@ -97,15 +82,15 @@ public sealed class Phase11UiTests : IDisposable
         Assert.Contains("Gesamtbetrag: 119,00 €", Totals(vm));
 
         Assert.True(vm.TrySave());
-        Assert.Equal(PriceMode.Net, _services.Invoices.Get(vm.InvoiceId!.Value)!.PriceMode);
+        Assert.Equal(PriceMode.Net, Services.Invoices.Get(vm.InvoiceId!.Value)!.PriceMode);
     }
 
     private const string SwitchWarning = "gelten jetzt als";
 
     private InvoiceEditorViewModel SwitchedWithTwoPrices()
     {
-        var vm = NewEditor(_grossId);
-        Fill(vm);
+        var vm = EditorFor(_grossId);
+        FillPriced(vm);
         vm.AddLineCommand.Execute(null);
         vm.Lines[1].Name = "Zweite";
         vm.Lines[1].Quantity = "1";
@@ -151,8 +136,8 @@ public sealed class Phase11UiTests : IDisposable
     [Fact]
     public void SwitchWarning_RemovingALine_DoesNotCountAsReentered()
     {
-        var vm = NewEditor(_grossId);
-        Fill(vm);
+        var vm = EditorFor(_grossId);
+        FillPriced(vm);
         vm.AddLineCommand.Execute(null);
         vm.AddLineCommand.Execute(null);
         foreach (var line in vm.Lines.Skip(1)) { line.Name = "Weitere"; line.Quantity = "1"; line.Price = "50"; }
@@ -172,7 +157,7 @@ public sealed class Phase11UiTests : IDisposable
     [Fact]
     public void SwitchingSender_WithoutPrices_DoesNotWarn()
     {
-        var vm = NewEditor(_grossId);
+        var vm = EditorFor(_grossId);
         vm.SelectedSender = vm.Senders.Single(s => s.Id == _netId);
         Assert.Equal(PriceMode.Net, vm.PriceMode);
         Assert.DoesNotContain(vm.Warnings, w => w.Contains("netto"));
@@ -181,13 +166,13 @@ public sealed class Phase11UiTests : IDisposable
     [Fact]
     public void OpenedDraft_KeepsStoredPriceMode_AfterSenderSettingChanged()
     {
-        var vm = NewEditor(_netId);
-        Fill(vm);
+        var vm = EditorFor(_netId);
+        FillPriced(vm);
         Assert.True(vm.TrySave());
         var id = vm.InvoiceId!.Value;
 
-        _services.Senders.Update(_services.Senders.Get(_netId)! with { PriceMode = PriceMode.Gross });
-        var reopened = new InvoiceEditorViewModel(_services, _ui, _services.Invoices.Get(id));
+        Services.Senders.Update(Services.Senders.Get(_netId)! with { PriceMode = PriceMode.Gross });
+        var reopened = new InvoiceEditorViewModel(Services, Ui, Services.Invoices.Get(id));
 
         Assert.Equal(PriceMode.Net, reopened.PriceMode);
         Assert.Equal("€ netto", reopened.Lines[0].PriceUnitLabel);
@@ -198,15 +183,15 @@ public sealed class Phase11UiTests : IDisposable
     [Fact]
     public void RecentLines_OnlyFromSamePriceMode()
     {
-        var net = NewEditor(_netId);
-        Fill(net, "100");
+        var net = EditorFor(_netId);
+        FillPriced(net, "100");
         Assert.True(net.TrySave());
-        var gross = NewEditor(_grossId);
-        Fill(gross, "238");
+        var gross = EditorFor(_grossId);
+        FillPriced(gross, "238");
         gross.Number = "RE-2";
         Assert.True(gross.TrySave());
 
-        var vm = NewEditor(_netId);
+        var vm = EditorFor(_netId);
         Assert.Equal(100m, Assert.Single(vm.RecentLines).UnitPrice);
         vm.SelectedSender = vm.Senders.Single(s => s.Id == _grossId);
         Assert.Equal(238m, Assert.Single(vm.RecentLines).UnitPrice);
@@ -216,14 +201,14 @@ public sealed class Phase11UiTests : IDisposable
     public void Correction_OfNetInvoice_StaysNet_AndIsValid()
     {
         var invoice = Samples.All().Single(c => c.Name == "netto_gemischt_tsd").Invoice with { SenderId = _netId, Number = "RE-N1" };
-        var id = _services.Invoices.CreateDraft(invoice);
-        Assert.True(_services.Workflow.Finalize(id).Success);
-        _services.Senders.Update(_services.Senders.Get(_netId)! with { PriceMode = PriceMode.Gross });
+        var id = Services.Invoices.CreateDraft(invoice);
+        Assert.True(Services.Workflow.Finalize(id).Success);
+        Services.Senders.Update(Services.Senders.Get(_netId)! with { PriceMode = PriceMode.Gross });
 
-        var main = new MainViewModel(_services, _ui);
+        var main = new MainViewModel(Services, Ui);
         main.Selected = main.Invoices.Single(r => r.Number == "RE-N1");
         main.CancelCommand.Execute(null);
-        var editor = Assert.Single(_ui.OpenedEditors);
+        var editor = Assert.Single(Ui.OpenedEditors);
 
         Assert.Equal(PriceMode.Net, editor.PriceMode);
         Assert.Contains("Stornobetrag: 610,49 €", Totals(editor));
@@ -234,16 +219,16 @@ public sealed class Phase11UiTests : IDisposable
     [Fact]
     public void ExternalCorrection_TakesPriceModeOfSender()
     {
-        var main = new MainViewModel(_services, _ui);
+        var main = new MainViewModel(Services, Ui);
         main.SenderFilter = main.SenderOptions.Single(o => o.Value == _netId);
         main.ExternalCorrectionCommand.Execute(null);
-        Assert.Equal(PriceMode.Net, Assert.Single(_ui.OpenedEditors).PriceMode);
+        Assert.Equal(PriceMode.Net, Assert.Single(Ui.OpenedEditors).PriceMode);
     }
 
     [Fact]
     public void SendersPage_SavesPriceMode_AndMarksDirty()
     {
-        var page = new SendersViewModel(_services, _ui);
+        var page = new SendersViewModel(Services, Ui);
         page.Selected = page.Items.Single(s => s.Id == _grossId);
         Assert.Equal(PriceMode.Gross, page.PriceMode);
         Assert.Equal(["Bruttopreise (inkl. USt)", "Nettopreise (zzgl. USt)"], page.PriceModeOptions.Select(o => o.Label));
@@ -251,6 +236,6 @@ public sealed class Phase11UiTests : IDisposable
         page.PriceMode = PriceMode.Net;
         Assert.True(page.IsDirty);
         Assert.True(page.TrySave());
-        Assert.Equal(PriceMode.Net, _services.Senders.Get(_grossId)!.PriceMode);
+        Assert.Equal(PriceMode.Net, Services.Senders.Get(_grossId)!.PriceMode);
     }
 }

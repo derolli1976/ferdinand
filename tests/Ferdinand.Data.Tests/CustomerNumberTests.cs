@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Ferdinand.Data.Tests;
 
-/// <summary>Phase 7: Kundennummer (Schema v4) und zentrale Einstellungen.</summary>
+/// <summary>Kundennummer im Empfänger-Stamm (eindeutig, automatisch vergeben) und zentrale Einstellungen.</summary>
 public sealed class CustomerNumberTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-tests", Guid.NewGuid().ToString("N"));

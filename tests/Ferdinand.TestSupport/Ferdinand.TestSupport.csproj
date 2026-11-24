@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Gemeinsame Testhilfen (Beispielrechnungen, Test-Briefbögen, Pfade, temporäre Ordner); selbst kein Testprojekt -->
+  <PropertyGroup>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Output liefert PDFsharp für die Test-Briefbögen (gleiche Version wie im Programm), Data die SQLite-Anbindung -->
+    <ProjectReference Include="..\..\src\Ferdinand.Output\Ferdinand.Output.csproj" />
+    <ProjectReference Include="..\..\src\Ferdinand.Data\Ferdinand.Data.csproj" />
+  </ItemGroup>
+
+</Project>

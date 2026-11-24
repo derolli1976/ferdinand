@@ -2,15 +2,15 @@ using Ferdinand.Application;
 using Ferdinand.Core.Model;
 using Ferdinand.Data;
 using Ferdinand.Output.Layout;
-using Ferdinand.Output.Tests;
-using Microsoft.Data.Sqlite;
+using Ferdinand.TestSupport;
 
 namespace Ferdinand.Integration.Tests;
 
 /// <summary>Ende-zu-Ende: Entwurf → Vorschau → Finalisieren → Ablage → Sperre → Versendet.</summary>
 public sealed class WorkflowTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-it", Guid.NewGuid().ToString("N"));
+    private readonly TempDirectory _temp = new("ferdinand-it");
+    private readonly string _dir;
     private readonly Database _db;
     private readonly InvoiceRepository _invoices;
     private readonly SenderRepository _senders;
@@ -19,6 +19,7 @@ public sealed class WorkflowTests : IDisposable
 
     public WorkflowTests()
     {
+        _dir = _temp.Path;
         _db = new Database(Path.Combine(_dir, "daten.db"));
         _db.EnsureCreated();
         _invoices = new InvoiceRepository(_db);
@@ -26,17 +27,11 @@ public sealed class WorkflowTests : IDisposable
         _workflow = new InvoiceWorkflow(_db, Path.Combine(_dir, "Ablage"));
 
         _senderId = _senders.Insert(Samples.Sender() with { Id = 0 });
-        var template = File.ReadAllBytes(Path.Combine(Mustang.RepoRoot, "assets", "vorlagen", "briefbogen-muster-etiketten.pdf"));
+        var template = File.ReadAllBytes(RepoPaths.Letterhead("etiketten"));
         _senders.SetTemplate(_senderId, "briefbogen-muster-etiketten.pdf", template);
     }
 
-    public void Dispose()
-    {
-        SqliteConnection.ClearAllPools();
-        foreach (var f in Directory.Exists(_dir) ? Directory.GetFiles(_dir, "*", SearchOption.AllDirectories) : [])
-            File.SetAttributes(f, FileAttributes.Normal);
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
-    }
+    public void Dispose() => _temp.Dispose();
 
     private long Draft(string? number = "RE-2026-0001", Invoice? from = null) =>
         _invoices.CreateDraft((from ?? Samples.All().Single(c => c.Name == "gemischt_tsd").Invoice) with { SenderId = _senderId, Number = number });
@@ -103,7 +98,7 @@ public sealed class WorkflowTests : IDisposable
     {
         // z. B. nach Rücksicherung einer älteren Datenbank: Datei liegt in der Ablage, die Datenbank kennt sie nicht
         var id = Draft("RE-ORPHAN");
-        var path = _workflow.ArchivePath(_senders.Get(_senderId)!, _invoices.Get(id)!);
+        var path = ArchivePath(_workflow, _senders.Get(_senderId)!, _invoices.Get(id)!);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "fremde Rechnung");
 
@@ -122,7 +117,7 @@ public sealed class WorkflowTests : IDisposable
         // Rest eines abgebrochenen Laufs mit identischem Inhalt (fester Writer → reproduzierbarer Hash)
         var workflow = new InvoiceWorkflow(_db, Path.Combine(_dir, "Ablage"), new Ferdinand.Output.InvoiceDocumentGenerator(new FixedWriter()));
         var id = Draft("RE-REST");
-        var path = workflow.ArchivePath(_senders.Get(_senderId)!, _invoices.Get(id)!);
+        var path = ArchivePath(workflow, _senders.Get(_senderId)!, _invoices.Get(id)!);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, FixedWriter.Pdf);
         File.WriteAllText(path + ".tmp", "alte Temp-Datei");
@@ -138,7 +133,7 @@ public sealed class WorkflowTests : IDisposable
     public void Finalize_StaleTempFile_IsReplaced_AndRemoved()
     {
         var id = Draft("RE-TMP");
-        var path = _workflow.ArchivePath(_senders.Get(_senderId)!, _invoices.Get(id)!);
+        var path = ArchivePath(_workflow, _senders.Get(_senderId)!, _invoices.Get(id)!);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path + ".tmp", "Rest");
         File.SetAttributes(path + ".tmp", FileAttributes.ReadOnly);
@@ -219,31 +214,7 @@ public sealed class WorkflowTests : IDisposable
         Assert.False(result.Success);
         Assert.Contains(result.Issues, i => i.Field == "Status" && i.Message.Contains("geändert"));
         Assert.Equal(InvoiceStatus.Draft, _invoices.Get(id)!.Status);
-        Assert.False(File.Exists(workflow.ArchivePath(_senders.Get(_senderId)!, _invoices.Get(id)!)));
-    }
-
-    [Theory]
-    [InlineData(@"..\..\Windows\notepad.pdf")]
-    [InlineData(@"Etiketten\..\..\x.pdf")]
-    [InlineData(@"C:\Windows\x.pdf")]
-    [InlineData(@"\Windows\x.pdf")]
-    [InlineData(@"C:x.pdf")]
-    [InlineData(@"Etiketten\2026\RE-1.exe")]
-    [InlineData(@"Etiketten\2026\RE-1.pdf.lnk")]
-    [InlineData("")]
-    public void ResolveArchivePath_RejectsPathsOutsideArchive_OrNonPdf(string stored) =>
-        Assert.Null(_workflow.ResolveArchivePath(new Invoice { PdfPath = stored }));
-
-    [Fact]
-    public void ResolveArchivePath_AcceptsPdfInArchive_CaseInsensitive() =>
-        Assert.Equal(Path.Combine(_workflow.ArchiveRoot, "Etiketten", "2026", "RE-1.PDF"),
-            _workflow.ResolveArchivePath(new Invoice { PdfPath = @"Etiketten\.\2026\RE-1.PDF" }));
-
-    [Fact]
-    public void ResolveArchivePath_ArchiveRootIsPrefixOfSibling_IsRejected()
-    {
-        // „Ablage2“ beginnt mit „Ablage“, liegt aber nicht darin
-        Assert.Null(_workflow.ResolveArchivePath(new Invoice { PdfPath = @"..\Ablage2\x.pdf" }));
+        Assert.False(File.Exists(ArchivePath(workflow, _senders.Get(_senderId)!, _invoices.Get(id)!)));
     }
 
     [Fact]
@@ -366,7 +337,7 @@ public sealed class WorkflowTests : IDisposable
     [Fact]
     public void Finalize_UncheckedUnsuitableTemplate_IsBlocked()
     {
-        // z. B. ein Briefbogen aus Phase 3, der beim Hochladen noch nicht geprüft wurde
+        // z. B. ein Briefbogen, der gespeichert wurde, bevor das Programm Briefbögen beim Hochladen prüfte
         _senders.SetTemplate(_senderId, "alt.pdf", TestTemplates.Create("cmyk_fuellung"));
         var id = Draft();
 
@@ -397,7 +368,7 @@ public sealed class WorkflowTests : IDisposable
     [Fact]
     public void CheckTemplate_OverlappingLayout_StillProbesPdfA()
     {
-        // Überlappung blockiert die Erzeugung (Phase 5b, A3) – die Probe muss dann mit dem Standardlayout weiterlaufen,
+        // Überlappung blockiert die Erzeugung – die Probe muss dann mit dem Standardlayout weiterlaufen,
         // sonst bliebe die PDF/A-Erzeugung mit dem Briefbogen ungeprüft.
         var overlapping = LayoutConfig.Default with { Body = LayoutConfig.Default.Body with { Y = 55 } };
         var workflow = new InvoiceWorkflow(_db, Path.Combine(_dir, "Ablage"), new Ferdinand.Output.InvoiceDocumentGenerator(new FailingWriter()));
@@ -502,7 +473,46 @@ public sealed class WorkflowTests : IDisposable
         }
     }
 
+    // ------------------------------------------------------------------ Prüfung mit der Uhr des Ablaufs
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    /// <summary>Eigene Datenbank ohne Briefbogen und ein Ablauf, dessen Uhr auf <paramref name="now"/> steht.</summary>
+    private (InvoiceWorkflow Workflow, InvoiceRepository Invoices, Invoice Invoice) WithClock(Func<Invoice, DateTimeOffset> now)
+    {
+        var db = new Database(_temp.Combine("uhr", "daten.db"));
+        db.EnsureCreated();
+        var senderId = new SenderRepository(db).Insert(Samples.Sender() with { Id = 0 });
+        var invoice = Samples.All().Single(c => c.Name == "gemischt_tsd").Invoice with { SenderId = senderId, Number = "RE-2026-0001" };
+        return (new InvoiceWorkflow(db, _temp.Combine("uhr", "Ablage"), time: new FixedTime(now(invoice))), new InvoiceRepository(db), invoice);
+    }
+
     [Fact]
-    public void SafeName_ReplacesInvalidCharacters() =>
-        Assert.Equal("RE_2026_01", InvoiceWorkflow.SafeName("RE/2026:01"));
+    public void Check_UsesWorkflowClock_ForDateWarning_AndFinalizeReportsIt()
+    {
+        var (workflow, invoices, invoice) = WithClock(i => new DateTimeOffset(i.InvoiceDate.AddYears(2).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
+
+        var warning = Assert.Single(workflow.Check(invoice));
+        Assert.True(warning.IsWarning);
+        Assert.Equal("InvoiceDate", warning.Field);
+
+        var result = workflow.Finalize(invoices.CreateDraft(invoice));
+        Assert.True(result.Success, string.Join("; ", result.Issues.Select(i => i.Message)));
+        Assert.Contains(warning.Message, result.Warnings);
+    }
+
+    [Fact]
+    public void Check_AtInvoiceDate_HasNoIssues()
+    {
+        var (workflow, _, invoice) = WithClock(i => new DateTimeOffset(i.InvoiceDate.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero));
+        Assert.Empty(workflow.Check(invoice));
+    }
+
+    /// <summary>Absoluter Ablagepfad, unter dem <paramref name="workflow"/> die Rechnung ablegt.</summary>
+    private static string ArchivePath(InvoiceWorkflow workflow, SenderCompany sender, Invoice invoice) =>
+        Path.Combine(workflow.ArchiveRoot, InvoiceWorkflow.RelativeArchivePath(sender, invoice));
 }

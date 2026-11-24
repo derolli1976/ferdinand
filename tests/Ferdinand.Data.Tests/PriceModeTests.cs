@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Ferdinand.Data.Tests;
 
-/// <summary>Phase 11: Preisart je Absendefirma und Rechnung (Schema v5).</summary>
+/// <summary>Preisart (brutto/netto) je Absendefirma und Rechnung.</summary>
 public sealed class PriceModeTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-tests", Guid.NewGuid().ToString("N"));

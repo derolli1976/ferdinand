@@ -75,7 +75,7 @@
             </MenuItem>
         </Menu>
 
-        <!-- ============================================================ Demo-Modus (Plan Abschnitt 25) -->
+        <!-- ============================================================ Demo-Modus (temporäre Beispieldaten) -->
         <Border DockPanel.Dock="Top" Background="{StaticResource WarningBackground}" BorderBrush="{StaticResource WarningBorder}"
                 BorderThickness="0,0,0,2" Padding="16,7" Visibility="{Binding IsDemo, Converter={StaticResource BoolToVis}}"
                 AutomationProperties.Name="Demo-Modus">

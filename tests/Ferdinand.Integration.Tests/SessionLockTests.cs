@@ -2,7 +2,7 @@ using Ferdinand.Application;
 
 namespace Ferdinand.Integration.Tests;
 
-/// <summary>Phase 5b (B4): Sitzungssperre – nur „belegt“, wenn wirklich eine andere Sitzung die Sperre hält.</summary>
+/// <summary>Sitzungssperre – nur „belegt“, wenn wirklich eine andere Sitzung die Sperre hält.</summary>
 public sealed class SessionLockTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-it", Guid.NewGuid().ToString("N"));

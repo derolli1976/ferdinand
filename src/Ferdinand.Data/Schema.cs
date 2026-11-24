@@ -33,7 +33,7 @@ internal static class Schema
         CREATE TRIGGER trg_invoices_locked BEFORE UPDATE ON invoices
         WHEN OLD.status <> 'Draft'
          AND NOT (OLD.status = 'Finalized' AND NEW.status = 'Sent' AND NEW.sent_at IS NOT NULL AND {unchanged})
-        BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END;
+        BEGIN SELECT RAISE(ABORT, '{SqliteErrors.LockedMessage}'); END;
         """;
     }
 
@@ -122,22 +122,22 @@ internal static class Schema
         -- GoBD: finalisierte Rechnungen sind unveränderlich ------------------------------
         CREATE TRIGGER trg_invoices_no_delete BEFORE DELETE ON invoices
         WHEN OLD.status <> 'Draft'
-        BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END;
+        BEGIN SELECT RAISE(ABORT, '{SqliteErrors.LockedMessage}'); END;
 
         {LockTrigger()}
 
         CREATE TRIGGER trg_lines_insert_locked BEFORE INSERT ON invoice_lines
         WHEN (SELECT status FROM invoices WHERE id = NEW.invoice_id) <> 'Draft'
-        BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END;
+        BEGIN SELECT RAISE(ABORT, '{SqliteErrors.LockedMessage}'); END;
 
         CREATE TRIGGER trg_lines_update_locked BEFORE UPDATE ON invoice_lines
         WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) <> 'Draft'
           OR (SELECT status FROM invoices WHERE id = NEW.invoice_id) <> 'Draft'
-        BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END;
+        BEGIN SELECT RAISE(ABORT, '{SqliteErrors.LockedMessage}'); END;
 
         CREATE TRIGGER trg_lines_delete_locked BEFORE DELETE ON invoice_lines
         WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) <> 'Draft'
-        BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END;
+        BEGIN SELECT RAISE(ABORT, '{SqliteErrors.LockedMessage}'); END;
         """;
     }
 }

@@ -4,7 +4,7 @@ using Ferdinand.Data;
 namespace Ferdinand.Application.Demo;
 
 /// <summary>
-/// Fiktive Demodaten (Plan Abschnitt 25): zwei Musterfirmen – „Etiketten“ mit Brutto-, „Service“ mit Nettopreisen, je
+/// Fiktive Demodaten: zwei Musterfirmen – „Etiketten“ mit Brutto-, „Service“ mit Nettopreisen, je
 /// mit Muster-Briefbogen –, drei Kunden und Rechnungen in allen Status (versendet, finalisiert, Storno, Teilkorrektur,
 /// Entwürfe). Alle Daten sind erfunden. Datumswerte sind relativ zu <c>today</c>, die Rechnungsnummern enthalten das
 /// Jahr von <c>today</c> (z. B. RE-2026-0101).
@@ -76,14 +76,32 @@ public static class DemoSeeder
         var senders = new SenderRepository(db);
         var recipients = new RecipientRepository(db);
         var invoices = new InvoiceRepository(db);
-        var workflow = new InvoiceWorkflow(db, settings.EffectiveArchiveDirectory,
+        var workflow = new InvoiceWorkflow(invoices, senders, settings.EffectiveArchiveDirectory,
             new Output.InvoiceDocumentGenerator { Demo = settings.IsDemo });
 
+        // Reihenfolge nicht ändern: Ids und Erstellungszeitpunkte bestimmen die Sortierung (Tests, Bildschirmfotos)
+        var (etiketten, service) = SeedSenders(senders);
+        var (kundeAg, handel) = SeedRecipients(recipients);
+        var seeder = new InvoiceSeeder(invoices, workflow, today, etiketten, service, recipients.Get(kundeAg)!, recipients.Get(handel)!);
+        var sent = seeder.FinalInvoices();
+        seeder.Corrections(sent);
+        seeder.Drafts();
+        return new Result(etiketten, service, kundeAg, today.Year);
+    }
+
+    /// <summary>Beide Musterfirmen mit ihren Briefbögen.</summary>
+    private static (long Etiketten, long Service) SeedSenders(SenderRepository senders)
+    {
         var etiketten = senders.Insert(Etiketten());
         var service = senders.Insert(Service());
         senders.SetTemplate(etiketten, EtikettenTemplate, Template(EtikettenTemplate));
         senders.SetTemplate(service, ServiceTemplate, Template(ServiceTemplate));
+        return (etiketten, service);
+    }
 
+    /// <summary>Drei Kunden (Inland, EU, Drittland).</summary>
+    private static (long KundeAg, long Handel) SeedRecipients(RecipientRepository recipients)
+    {
         var kundeAg = recipients.Insert(new Recipient
         {
             Address = new Address { Name = "Kunde AG", Street = "Kundenweg 5", Postcode = "54321", City = "Kundenstadt" },
@@ -99,14 +117,73 @@ public static class DemoSeeder
             Address = new Address { Name = "Exempel AG", Street = "Bahnhofstrasse 10", Postcode = "8001", City = "Zürich", CountryCode = "CH" },
             VatId = "CHE123456789",
         });
+        return (kundeAg, handel);
+    }
 
-        var year = today.Year;
-        string No(string prefix, int n) => $"{prefix}-{year}-{n:0000}";
-
-        // Kopfdaten wie eine übliche Rechnung an die Kunde AG: vor zwei Tagen, Leistung am Vortag, 14 Tage Zahlungsziel
-        Invoice Head(long senderId, string? number, params InvoiceLine[] lines)
+    /// <summary>Legt die Demo-Rechnungen an: finalisierte, Korrekturen und Entwürfe.</summary>
+    private sealed class InvoiceSeeder(
+        InvoiceRepository invoices, InvoiceWorkflow workflow, DateOnly today, long etiketten, long service,
+        Recipient kundeAg, Recipient handel)
+    {
+        /// <summary>Finalisierte Rechnungen; liefert die versendete Rechnung (wird später teilweise korrigiert).</summary>
+        public long FinalInvoices()
         {
-            var kunde = recipients.Get(kundeAg)!;
+            // Finalisiert und versendet
+            var sent = invoices.CreateDraft(Head(etiketten, No("RE", 101), Mixed()));
+            Finalize(sent);
+            invoices.MarkSent(sent, DateTimeOffset.Now);
+
+            // Finalisiert: innergemeinschaftliche Lieferung nach Österreich
+            Finalize(invoices.CreateDraft(Head(etiketten, No("RE", 102), Line("Etiketten", 10, "TSD", 9.90m, TaxCategory.K)) with
+            {
+                RecipientId = handel.Id, Recipient = handel with { DefaultContact = null }, ContactPerson = "Herr Muster",
+            }));
+
+            // Finalisiert: Service mit Nettopreisen und Leistungszeitraum
+            Finalize(invoices.CreateDraft(Head(service, No("SV", 40), Line("Wartung", 1, "PAU", 595m, description: "Monatliche Wartung")) with
+            {
+                ServiceDate = null, ServicePeriodStart = today.AddDays(-31), ServicePeriodEnd = today.AddDays(-2),
+            }));
+            return sent;
+        }
+
+        /// <summary>Storno einer weiteren Rechnung und Teilkorrektur von <paramref name="sent"/>.</summary>
+        public void Corrections(long sent)
+        {
+            // Storno einer Rechnung
+            var storniert = invoices.CreateDraft(Head(etiketten, No("RE", 104), Line("Kleinteil", 12_500, "STK", 0.0279m)));
+            Finalize(storniert);
+            var storno = invoices.CreateCorrection(storniert, today, cancellation: true);
+            invoices.UpdateDraft(invoices.Get(storno)! with { Number = No("ST", 1) });
+            Finalize(storno);
+
+            // Teilkorrektur der versendeten Rechnung
+            var teil = invoices.CreateCorrection(sent, today);
+            var teilInvoice = invoices.Get(teil)!;
+            invoices.UpdateDraft(teilInvoice with
+            {
+                Number = No("KO", 1),
+                Lines = [teilInvoice.Lines[0] with { Quantity = 2, Description = "Reklamation: 2 Tsd. fehlerhaft gedruckt" }],
+            });
+            Finalize(teil);
+        }
+
+        public void Drafts()
+        {
+            invoices.CreateDraft(Head(etiketten, No("RE", 103), Line("Kleinteil", 1, "STK", 1.22m, description: "Testposition\nzweite Zeile")));
+            invoices.CreateDraft(Head(etiketten, No("RE", 105), Mixed())); // Beispiel der Bedienungsanleitung
+            invoices.CreateDraft(Head(service, null, Line("Bauleistung", 1, "PAU", 1500m, TaxCategory.AE, description: "Montage gem. Angebot")));
+            invoices.CreateDraft(Head(service, No("SV", 41),
+                Line("Etiketten", 25, "TSD", 10.50m, description: "Format 50x30 mm\nweiß, permanent haftend"),
+                Line("Fachbuch", 3, "STK", 23.36m, 7, description: "Druckausgabe"),
+                Line("Montage", 2.5m, "STD", 75m, description: "Vor-Ort-Service"))); // Nettopreise
+        }
+
+        private string No(string prefix, int n) => $"{prefix}-{today.Year}-{n:0000}";
+
+        /// <summary>Kopfdaten wie eine übliche Rechnung an die Kunde AG: vor zwei Tagen, Leistung am Vortag, 14 Tage Zahlungsziel.</summary>
+        private Invoice Head(long senderId, string? number, params InvoiceLine[] lines)
+        {
             var invoiceDate = today.AddDays(-2);
             return new Invoice
             {
@@ -116,8 +193,8 @@ public static class DemoSeeder
                 InvoiceDate = invoiceDate,
                 ServiceDate = invoiceDate.AddDays(-1),
                 DueDate = invoiceDate.AddDays(14),
-                RecipientId = kundeAg,
-                Recipient = kunde with { DefaultContact = null },
+                RecipientId = kundeAg.Id,
+                Recipient = kundeAg with { DefaultContact = null },
                 ContactPerson = "Frau Beispiel",
                 OrderNumber = "BEST-4711",
                 BuyerReference = "Projekt X",
@@ -127,65 +204,19 @@ public static class DemoSeeder
             };
         }
 
-        InvoiceLine[] Mixed() =>
+        private static InvoiceLine[] Mixed() =>
         [
             Line("Etiketten", 25, "TSD", 12.50m, description: "Format 50x30 mm\nweiß, permanent haftend"),
             Line("Fachbuch", 3, "STK", 24.99m, 7, description: "Druckausgabe"),
             Line("Montage", 2.5m, "STD", 89.25m, description: "Vor-Ort-Service"),
         ];
 
-        void Finalize(long id)
+        private void Finalize(long id)
         {
             var r = workflow.Finalize(id);
             if (!r.Success)
                 throw new InvalidOperationException("Demodaten: " + string.Join("; ", r.Issues.Select(i => i.Message)));
         }
-
-        // Finalisiert und versendet
-        var a = invoices.CreateDraft(Head(etiketten, No("RE", 101), Mixed()));
-        Finalize(a);
-        invoices.MarkSent(a, DateTimeOffset.Now);
-
-        // Finalisiert: innergemeinschaftliche Lieferung nach Österreich
-        var h = recipients.Get(handel)!;
-        Finalize(invoices.CreateDraft(Head(etiketten, No("RE", 102), Line("Etiketten", 10, "TSD", 9.90m, TaxCategory.K)) with
-        {
-            RecipientId = handel, Recipient = h with { DefaultContact = null }, ContactPerson = "Herr Muster",
-        }));
-
-        // Finalisiert: Service mit Nettopreisen und Leistungszeitraum
-        Finalize(invoices.CreateDraft(Head(service, No("SV", 40), Line("Wartung", 1, "PAU", 595m, description: "Monatliche Wartung")) with
-        {
-            ServiceDate = null, ServicePeriodStart = today.AddDays(-31), ServicePeriodEnd = today.AddDays(-2),
-        }));
-
-        // Storno einer Rechnung
-        var storniert = invoices.CreateDraft(Head(etiketten, No("RE", 104), Line("Kleinteil", 12_500, "STK", 0.0279m)));
-        Finalize(storniert);
-        var storno = invoices.CreateCorrection(storniert, today, cancellation: true);
-        invoices.UpdateDraft(invoices.Get(storno)! with { Number = No("ST", 1) });
-        Finalize(storno);
-
-        // Teilkorrektur der versendeten Rechnung
-        var teil = invoices.CreateCorrection(a, today);
-        var teilInvoice = invoices.Get(teil)!;
-        invoices.UpdateDraft(teilInvoice with
-        {
-            Number = No("KO", 1),
-            Lines = [teilInvoice.Lines[0] with { Quantity = 2, Description = "Reklamation: 2 Tsd. fehlerhaft gedruckt" }],
-        });
-        Finalize(teil);
-
-        // Entwürfe
-        invoices.CreateDraft(Head(etiketten, No("RE", 103), Line("Kleinteil", 1, "STK", 1.22m, description: "Testposition\nzweite Zeile")));
-        invoices.CreateDraft(Head(etiketten, No("RE", 105), Mixed())); // Beispiel der Bedienungsanleitung
-        invoices.CreateDraft(Head(service, null, Line("Bauleistung", 1, "PAU", 1500m, TaxCategory.AE, description: "Montage gem. Angebot")));
-        invoices.CreateDraft(Head(service, No("SV", 41),
-            Line("Etiketten", 25, "TSD", 10.50m, description: "Format 50x30 mm\nweiß, permanent haftend"),
-            Line("Fachbuch", 3, "STK", 23.36m, 7, description: "Druckausgabe"),
-            Line("Montage", 2.5m, "STD", 75m, description: "Vor-Ort-Service"))); // Nettopreise
-
-        return new Result(etiketten, service, kundeAg, year);
     }
 
     private static InvoiceLine Line(string name, decimal qty, string unit, decimal price, decimal rate = 19m,

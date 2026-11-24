@@ -28,12 +28,13 @@ public partial class LayoutEditorWindow : Window
 
     private sealed record Frame(Thumb Move, Thumb Resize, Thumb? Bottom, TextBlock Label);
 
-    private static readonly (LayoutBlock Block, string Label, Color Color)[] Blocks =
+    /// <summary>Blöcke mit Beschriftung und Ressourcenschlüssel ihrer Farbe (Window.Resources im XAML).</summary>
+    private static readonly (LayoutBlock Block, string Label, string ColorKey)[] Blocks =
     [
-        (LayoutBlock.SenderLine, "Absenderzeile", Color.FromRgb(0x8E, 0x24, 0xAA)),
-        (LayoutBlock.Address, "Anschriftfeld", Color.FromRgb(0x00, 0x46, 0x8C)),
-        (LayoutBlock.Info, "Informationsblock", Color.FromRgb(0x1B, 0x7F, 0x3A)),
-        (LayoutBlock.Body, "Rechnungsinhalt", Color.FromRgb(0xC5, 0x6A, 0x00)),
+        (LayoutBlock.SenderLine, "Absenderzeile", "SenderLineBlock"),
+        (LayoutBlock.Address, "Anschriftfeld", "AddressBlock"),
+        (LayoutBlock.Info, "Informationsblock", "InfoBlock"),
+        (LayoutBlock.Body, "Rechnungsinhalt", "BodyBlock"),
     ];
 
     public LayoutEditorWindow(LayoutEditorViewModel vm)
@@ -43,7 +44,8 @@ public partial class LayoutEditorWindow : Window
         DataContext = vm;
 
         PageCanvas.Children.Add(_contentEnd);
-        foreach (var (block, label, color) in Blocks) _frames[block] = CreateFrame(block, label, color);
+        foreach (var (block, label, colorKey) in Blocks)
+            _frames[block] = CreateFrame(block, label, ((SolidColorBrush)FindResource(colorKey)).Color);
         UpdateFrames();
 
         vm.PropertyChanged += (_, _) => UpdateFrames();

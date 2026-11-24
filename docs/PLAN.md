@@ -1181,3 +1181,40 @@ Behoben (jeweils mit Test, außer Programmstart und Explorer-Aufruf):
 - Tests: 604, alle grün (Core 170, Data 77, Output 74, App 175, Integration 108 mit Mustang).
 - Offen für R3: Korrekturstand wird an zwei Stellen berechnet; Summenzeilen der Maske und des PDFs zusammenführen.
   Bildschirmfotos (Summenzeilen) in R4 erneuern.
+
+### 28.3 Stand R3 (2026-11-24)
+
+Verhaltensneutrale Umstrukturierung; Aussehen und Datenbank unverändert.
+
+- **Kern:**
+  - Den Korrekturstand bestimmt eine einzige Regel (`CorrectionRules.StateOf`).
+  - `InvoiceRepository` ist aufgeteilt (`InvoiceMapping`, `InvoiceRepository.Suggestions`, `InvoiceSummary`), ebenso
+    die Stammdaten-Repositories (`SenderRepository`, `RecipientRepository`).
+  - `InvoiceWorkflow.Finalize` ist in die Schritte Prüfen, Erzeugen, Ablegen und Sperren zerlegt; Absendefirma und
+    Ursprungsrechnung werden nur einmal geladen.
+  - Toter Code ist entfernt.
+  - Wasserzeichen, mm-Umrechnung und Standardschrift gibt es nur noch an einer Stelle.
+  - SQLite-Fehler werden über Konstanten ausgewertet.
+  - DemoSeeder ist gegliedert.
+  - Gemeinsame Projekteinstellungen stehen in `Directory.Build.props` bzw. `tests/Directory.Build.props`.
+- **Summenblock:** `TotalsBlock` (Core) liefert die Zeilen für PDF und Rechnungsmaske; `RenderResult` trennt
+  Hinweise, Überlappungen und Überlauf.
+- **Oberfläche:**
+  - `InvoiceEditorViewModel` ist in partial-Dateien aufgeteilt (Empfänger, Prüfung, Vorschau), dazu `TotalRows` und
+    `PriceEntryModes`.
+  - Aus `MainViewModel` sind Listenexport (`MainViewModel.InvoiceList`), `AdminPinFlow` und `InvoiceRow`
+    herausgelöst; die Auswahlprädikate sind einheitlich benannt.
+  - Absendefirmen und Empfänger teilen sich die Basisklasse `MasterDetailViewModel<T>`.
+  - `InputText` ersetzt Hilfsfunktionen, die es dreifach gab.
+  - `AppServices.cs` ist aufgeteilt (`IUiService`, `De`).
+  - `IsCorrectionText` heißt jetzt `KindTitle`.
+  - Sichtprüfung aller Fenster im Demo-Modus: ohne Befund.
+- **Tests:**
+  - Die Testdateien sind fachlich gegliedert; es gibt keine Phasen-Namen mehr.
+  - Neues Projekt `Ferdinand.TestSupport` (Samples, Test-Briefbögen, `RepoPaths`, `TempDirectory`), dazu die
+    App-Testbasis `AppTestContext`.
+  - 7 Dubletten sind entfernt bzw. zusammengeführt.
+  - Tests: 603, alle grün (Core 176, Data 77, Output 73, App 167, Integration 110 mit Mustang).
+- **Befund (offen):** Neue Kundennummern werden als MAX+1 vergeben. Nach dem Löschen des Kunden mit der höchsten Nummer
+  bekommt der nächste neue Kunde dieselbe Nummer. Ein alter Entwurf des gelöschten Kunden würde beim Öffnen mit dem
+  neuen Kunden verknüpft.

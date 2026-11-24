@@ -176,7 +176,7 @@ public class InvoiceValidatorTests
     public void DeliveryAddress_UnknownCountry_IsInvalid() =>
         AssertIssue(Validate(Invoice() with { DeliveryAddress = new Address { Name = "x", CountryCode = "UK" } }), "DeliveryAddress.CountryCode");
 
-    // --- Phase 5b (A4, C1) ---
+    // --- USt-IdNr., XML-taugliche Zeichen, Betragsgrenzen, Rechnungsnummer ---
 
     [Theory]
     [InlineData("DE123456789", true)]

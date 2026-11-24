@@ -2,7 +2,7 @@ using Ferdinand.Core.Model;
 
 namespace Ferdinand.Core.Tests;
 
-/// <summary>Phase 7: Kundennummer – Eingabe bereinigen und „deutlich geänderter Name“.</summary>
+/// <summary>Kundennummer – Eingabe bereinigen und „deutlich geänderter Name“.</summary>
 public class CustomerNumbersTests
 {
     [Theory]

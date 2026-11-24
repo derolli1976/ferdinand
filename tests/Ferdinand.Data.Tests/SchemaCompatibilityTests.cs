@@ -5,9 +5,9 @@ using Microsoft.Data.Sqlite;
 namespace Ferdinand.Data.Tests;
 
 /// <summary>
-/// Eine neu angelegte Datenbank muss genau die Struktur der bereits im Einsatz befindlichen Datenbanken mit
-/// Schemaversion 5 haben (Spalten, Fremdschlüssel, CHECK-Regeln, Indizes, Sperr-Trigger). Die Momentaufnahme
-/// <c>schema-v5.txt</c> stammt aus einer Datenbank, die mit Ferdinand 0.4.0 angelegt wurde. Ändert sich das Schema,
+/// Eine neu angelegte Datenbank muss genau die Struktur der bereits im Einsatz befindlichen Datenbanken mit der
+/// aktuellen Schemaversion haben (Spalten, Fremdschlüssel, CHECK-Regeln, Indizes, Sperr-Trigger). Die Momentaufnahme
+/// <c>schema-v5.txt</c> stammt aus einer Datenbank, die das ausgelieferte Programm angelegt hat. Ändert sich das Schema,
 /// braucht es eine neue Schemaversion samt Migration – und eine neue Momentaufnahme.
 /// </summary>
 public sealed partial class SchemaCompatibilityTests : IDisposable
@@ -23,7 +23,7 @@ public sealed partial class SchemaCompatibilityTests : IDisposable
     }
 
     [Fact]
-    public void NewDatabase_MatchesSchemaVersion5Snapshot()
+    public void NewDatabase_MatchesSnapshotOfDeployedSchema()
     {
         Assert.Equal(5, Schema.Version);
         var db = new Database(Path.Combine(_dir, "neu.db"));

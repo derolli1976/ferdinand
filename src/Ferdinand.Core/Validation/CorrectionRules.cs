@@ -5,11 +5,11 @@ using Ferdinand.Core.Model;
 namespace Ferdinand.Core.Validation;
 
 /// <summary>
-/// Prüfregeln für Korrekturen und Stornos mit festem Bezug auf eine Rechnung dieses Programms
-/// (Entscheidung Phase 5, 3a). Korrekturen zu Altrechnungen (ohne Bezug) werden nicht geprüft.
+/// Prüfregeln für Korrekturen und Stornos mit festem Bezug auf eine Rechnung dieses Programms. Korrekturen zu
+/// Altrechnungen (ohne Bezug) werden nicht geprüft, da deren Beträge dem Programm nicht bekannt sind.
 /// <para>Beträge werden je Steuergruppe (Kategorie + Satz) brutto verglichen: Die Summe aller finalisierten
 /// Korrekturen darf das Brutto der Ursprungsrechnung in keiner Gruppe übersteigen. Eine Korrektur verwendet stets die
-/// Preisart der Ursprungsrechnung (Plan Abschnitt 24).</para>
+/// Preisart der Ursprungsrechnung (brutto oder netto), damit die Beträge vergleichbar bleiben.</para>
 /// </summary>
 public static class CorrectionRules
 {
@@ -123,6 +123,23 @@ public static class CorrectionRules
     private static string NormalizedVatId(string? vatId) => string.IsNullOrWhiteSpace(vatId) ? "" : VatIdFormat.Normalize(vatId);
 
     private static string Date(DateOnly d) => d.ToString("dd.MM.yyyy", De);
+
+    /// <summary>
+    /// Korrekturstand einer Rechnung aus ihren finalisierten Korrekturen (Entwürfe zählen nicht): keine → <see cref="CorrectionState.None"/>;
+    /// ein Storno darunter → <see cref="CorrectionState.Cancelled"/>; Summe der Korrekturbeträge (brutto) mindestens so hoch
+    /// wie das Brutto der Ursprungsrechnung → <see cref="CorrectionState.FullyCorrected"/>; sonst
+    /// <see cref="CorrectionState.Partial"/>.
+    /// </summary>
+    /// <param name="finalCorrections">Anzahl der finalisierten Korrekturen und Stornos.</param>
+    /// <param name="anyCancellation">Mindestens eine davon ist ein Storno.</param>
+    /// <param name="originalGross">Bruttobetrag der Ursprungsrechnung.</param>
+    /// <param name="correctedGross">Summe der Bruttobeträge aller finalisierten Korrekturen.</param>
+    public static CorrectionState StateOf(long finalCorrections, bool anyCancellation, decimal originalGross, decimal correctedGross)
+    {
+        if (finalCorrections == 0) return CorrectionState.None;
+        if (anyCancellation) return CorrectionState.Cancelled;
+        return correctedGross >= originalGross ? CorrectionState.FullyCorrected : CorrectionState.Partial;
+    }
 
     /// <summary>Noch nicht korrigierter Bruttobetrag der Rechnung.</summary>
     public static decimal Remaining(Invoice original, IEnumerable<Invoice> priorCorrections) =>

@@ -38,7 +38,7 @@ public partial class InvoiceEditorWindow : Window
             _closed = true;
             _debounce.Stop();
             Preview.Dispose();
-            DeletePreviewFile(_currentPreview);
+            PreviewFiles.TryDelete(_currentPreview);
         };
     }
 
@@ -80,7 +80,7 @@ public partial class InvoiceEditorWindow : Window
             if (_closed)
             {
                 // Fenster wurde während des Renderns geschlossen: Datei nicht mehr anzeigen, sondern löschen
-                DeletePreviewFile(result?.Path);
+                PreviewFiles.TryDelete(result?.Path);
                 return;
             }
             if (result is not null)
@@ -91,7 +91,7 @@ public partial class InvoiceEditorWindow : Window
                     var previous = _currentPreview;
                     _currentPreview = path;
                     await PdfWebView.ShowAsync(Preview, path);
-                    DeletePreviewFile(previous);
+                    PreviewFiles.TryDelete(previous);
                 }
             }
             PreviewState.Text = failure ?? "";
@@ -106,13 +106,6 @@ public partial class InvoiceEditorWindow : Window
         }
 
         if (_pending) { _pending = false; await RefreshPreviewAsync(); }
-    }
-
-    private static void DeletePreviewFile(string? path)
-    {
-        if (path is null) return;
-        // reines Aufräumen: ist die Datei noch geöffnet, entfernt sie das Aufräumen beim nächsten Start (PreviewFiles)
-        try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
     private void CloseClick(object sender, RoutedEventArgs e) => Close();

@@ -83,14 +83,14 @@ public sealed partial class LineViewModel : ObservableObject
         var description = TextCleaner.Clean(Description) ?? "";
         return new InvoiceLine
         {
-            Name = (TextCleaner.Clean(Name) ?? "").Trim(),
+            Name = InputText.Text(Name),
             Description = string.IsNullOrWhiteSpace(description) ? null : description.TrimEnd(),
             Quantity = qty,
             UnitKey = UnitKey,
             UnitPrice = price,
             TaxCategory = TaxCategory,
             TaxRate = TaxCategory == TaxCategory.S ? rate : 0m,
-            ExemptionReason = TaxCategory == TaxCategory.S ? null : (TextCleaner.Clean(ExemptionReason) ?? "").Trim(),
+            ExemptionReason = TaxCategory == TaxCategory.S ? null : InputText.Text(ExemptionReason),
         };
     }
 

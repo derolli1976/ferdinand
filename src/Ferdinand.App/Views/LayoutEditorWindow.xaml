@@ -5,6 +5,11 @@
         Title="{Binding Title}" Width="1250" Height="920" MinWidth="950" MinHeight="600"
         WindowStartupLocation="CenterOwner">
     <Window.Resources>
+        <!-- Farben der Blöcke: Beschriftungen links und Rahmen in der Vorschau (Code-Behind liest sie hier) -->
+        <SolidColorBrush x:Key="SenderLineBlock" Color="#8E24AA" />
+        <SolidColorBrush x:Key="AddressBlock" Color="#00468C" />
+        <SolidColorBrush x:Key="InfoBlock" Color="#1B7F3A" />
+        <SolidColorBrush x:Key="BodyBlock" Color="#C56A00" />
         <Style x:Key="Mm" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="TextAlignment" Value="Right" />
             <Setter Property="Width" Value="62" />
@@ -39,27 +44,27 @@
                         <TextBlock Grid.Column="2" Text="Y" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" />
                         <TextBlock Grid.Column="3" Text="Breite" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" />
 
-                        <TextBlock Grid.Row="1" Text="Absenderzeile" Style="{StaticResource FieldLabel}" Foreground="#8E24AA" FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="1" Text="Absenderzeile" Style="{StaticResource FieldLabel}" Foreground="{StaticResource SenderLineBlock}" FontWeight="SemiBold" />
                         <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource Mm}" Text="{Binding [SenderLineX], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                         <TextBox Grid.Row="1" Grid.Column="2" Style="{StaticResource Mm}" Text="{Binding [SenderLineY], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                         <TextBox Grid.Row="1" Grid.Column="3" Style="{StaticResource Mm}" Text="{Binding [SenderLineWidth], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
 
-                        <TextBlock Grid.Row="2" Text="Anschriftfeld" Style="{StaticResource FieldLabel}" Foreground="#00468C" FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="2" Text="Anschriftfeld" Style="{StaticResource FieldLabel}" Foreground="{StaticResource AddressBlock}" FontWeight="SemiBold" />
                         <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource Mm}" Text="{Binding [AddressX], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                         <TextBox Grid.Row="2" Grid.Column="2" Style="{StaticResource Mm}" Text="{Binding [AddressY], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                         <TextBox Grid.Row="2" Grid.Column="3" Style="{StaticResource Mm}" Text="{Binding [AddressWidth], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
 
-                        <TextBlock Grid.Row="3" Text="Informationsblock" Style="{StaticResource FieldLabel}" Foreground="#1B7F3A" FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="3" Text="Informationsblock" Style="{StaticResource FieldLabel}" Foreground="{StaticResource InfoBlock}" FontWeight="SemiBold" />
                         <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource Mm}" Text="{Binding [InfoX], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                         <TextBox Grid.Row="3" Grid.Column="2" Style="{StaticResource Mm}" Text="{Binding [InfoY], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                         <TextBox Grid.Row="3" Grid.Column="3" Style="{StaticResource Mm}" Text="{Binding [InfoWidth], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
 
-                        <TextBlock Grid.Row="4" Text="Rechnungsinhalt (Beginn)" Style="{StaticResource FieldLabel}" Foreground="#C56A00" FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="4" Text="Rechnungsinhalt (Beginn)" Style="{StaticResource FieldLabel}" Foreground="{StaticResource BodyBlock}" FontWeight="SemiBold" />
                         <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource Mm}" Text="{Binding [BodyX], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                         <TextBox Grid.Row="4" Grid.Column="2" Style="{StaticResource Mm}" Text="{Binding [BodyY], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                         <TextBox Grid.Row="4" Grid.Column="3" Style="{StaticResource Mm}" Text="{Binding [BodyWidth], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
 
-                        <TextBlock Grid.Row="5" Text="Untere Grenze des Inhalts" Style="{StaticResource FieldLabel}" Foreground="#C56A00" FontWeight="SemiBold"
+                        <TextBlock Grid.Row="5" Text="Untere Grenze des Inhalts" Style="{StaticResource FieldLabel}" Foreground="{StaticResource BodyBlock}" FontWeight="SemiBold"
                                    ToolTip="Oberkante der Fußzeile des Briefbogens" />
                         <TextBox Grid.Row="5" Grid.Column="2" Style="{StaticResource Mm}" Text="{Binding [BodyBottom], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                     </Grid>
@@ -115,7 +120,7 @@
         </ScrollViewer>
 
         <!-- ======================================================== Vorschau -->
-        <Border Grid.Column="2" BorderBrush="{StaticResource BorderLight}" BorderThickness="1" Background="#E9ECEF">
+        <Border Grid.Column="2" BorderBrush="{StaticResource BorderLight}" BorderThickness="1" Background="{StaticResource PageBackdrop}">
             <Grid>
                 <Viewbox Stretch="Uniform" Margin="12">
                     <Canvas x:Name="PageCanvas" Width="840" Height="1188" Background="White" ClipToBounds="True">

@@ -11,12 +11,6 @@
     <PackageReference Include="ZUGFeRD.PDF-csharp" Version="18.0.1" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
   <ItemGroup>
     <InternalsVisibleTo Include="Ferdinand.Output.Tests" />
   </ItemGroup>

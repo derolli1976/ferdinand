@@ -27,9 +27,17 @@ public sealed class InvoiceWorkflow
 
     /// <param name="archiveRoot">Ablageordner; Struktur: &lt;Firma&gt;\&lt;Jahr&gt;\&lt;Rechnungsnr&gt;.pdf</param>
     public InvoiceWorkflow(Database db, string archiveRoot, InvoiceDocumentGenerator? generator = null, TimeProvider? time = null)
+        : this(new InvoiceRepository(db), new SenderRepository(db), archiveRoot, generator, time)
     {
-        _invoices = new InvoiceRepository(db);
-        _senders = new SenderRepository(db);
+    }
+
+    /// <summary>Mit vorhandenen Repositories (z. B. denselben Instanzen wie der Aufrufer).</summary>
+    /// <param name="archiveRoot">Ablageordner; Struktur: &lt;Firma&gt;\&lt;Jahr&gt;\&lt;Rechnungsnr&gt;.pdf</param>
+    public InvoiceWorkflow(InvoiceRepository invoices, SenderRepository senders, string archiveRoot,
+        InvoiceDocumentGenerator? generator = null, TimeProvider? time = null)
+    {
+        _invoices = invoices;
+        _senders = senders;
         _generator = generator ?? new InvoiceDocumentGenerator();
         _time = time ?? TimeProvider.System;
         ArchiveRoot = Path.GetFullPath(archiveRoot);
@@ -41,12 +49,22 @@ public sealed class InvoiceWorkflow
     public IReadOnlyList<ValidationIssue> Check(Invoice invoice)
     {
         var sender = _senders.Get(invoice.SenderId);
-        if (sender is null) return [new("SenderId", "Bitte eine Absendefirma wählen.")];
+        if (sender is null) return [SenderMissing];
+        return Check(invoice, sender, OriginalOf(invoice));
+    }
 
+    private static readonly ValidationIssue SenderMissing = new("SenderId", "Bitte eine Absendefirma wählen.");
+
+    /// <summary>Ursprungsrechnung, auf die sich die Rechnung bezieht (<c>null</c> ohne Bezug oder wenn nicht gefunden).</summary>
+    private Invoice? OriginalOf(Invoice invoice) => invoice.CorrectedInvoiceId is long originalId ? _invoices.Get(originalId) : null;
+
+    /// <summary><see cref="Check(Invoice)"/> mit bereits geladener Absendefirma und Ursprungsrechnung.</summary>
+    private List<ValidationIssue> Check(Invoice invoice, SenderCompany sender, Invoice? original)
+    {
         var issues = InvoiceValidator.Validate(invoice, sender, DateOnly.FromDateTime(_time.GetLocalNow().DateTime)).ToList();
         if (NumberIssue(sender, invoice) is { } numberIssue) issues.Add(numberIssue);
         if (invoice.CorrectedInvoiceId is long originalId)
-            issues.AddRange(CorrectionRules.Validate(invoice, _invoices.Get(originalId), _invoices.FinalCorrectionsOf(originalId)));
+            issues.AddRange(CorrectionRules.Validate(invoice, original, _invoices.FinalCorrectionsOf(originalId)));
         return issues;
     }
 
@@ -68,12 +86,32 @@ public sealed class InvoiceWorkflow
         if (invoice.Status != InvoiceStatus.Draft)
             return FinalizeResult.Failed([new("Status", "Die Rechnung ist bereits finalisiert.")]);
 
+        var sender = _senders.Get(invoice.SenderId);
+        if (sender is null) return FinalizeResult.Failed([SenderMissing]);
+        var original = OriginalOf(invoice);
+
         // Hinweise (IssueSeverity.Warning) blockieren nicht – sie stehen im Ergebnis bei den Warnungen
-        var issues = Check(invoice);
+        var issues = Check(invoice, sender, original);
         if (issues.Any(i => i.IsError)) return FinalizeResult.Failed(issues.Where(i => i.IsError).ToList());
         var checkWarnings = issues.Where(i => i.IsWarning).Select(i => i.Message).ToList();
 
-        var sender = _senders.Get(invoice.SenderId)!;
+        if (CreateDocument(invoice, sender, original, out var doc) is { } renderFailure) return renderFailure;
+
+        var relative = RelativeArchivePath(sender, invoice);
+        var path = Path.Combine(ArchiveRoot, relative);
+        if (Archive(sender, invoice, path, doc, out var written) is { } archiveFailure) return archiveFailure;
+
+        if (Lock(invoice, sender, relative, path, doc, written) is { } lockFailure) return lockFailure;
+        return new FinalizeResult(true, [], path, [.. checkWarnings, .. doc.Warnings]);
+    }
+
+    /// <summary>
+    /// Finalisieren, Schritt „Rendern“: prüft den Briefbogen und erzeugt das PDF/A-3 mit XML. Liefert bei einem Fehler
+    /// das Ergebnis (es wurde noch nichts abgelegt), sonst <c>null</c>.
+    /// </summary>
+    private FinalizeResult? CreateDocument(Invoice invoice, SenderCompany sender, Invoice? original, out FinalDocument doc)
+    {
+        doc = null!;
         var (template, layout) = LoadTemplate(invoice.SenderId);
 
         // Briefbögen aus älteren Versionen (oder direkt gespeicherte) wurden ggf. nie geprüft. Eine finalisierte
@@ -85,13 +123,13 @@ public sealed class InvoiceWorkflow
 
         // Bezug einer Korrektur (BT-25/26) immer aus der Ursprungsrechnung, nicht aus dem Entwurf
         var render = invoice;
-        if (invoice.Kind == InvoiceKind.Correction && invoice.CorrectedInvoiceId is long originalId && _invoices.Get(originalId) is { } original)
+        if (invoice.Kind == InvoiceKind.Correction && original is not null)
             render = invoice with { CorrectedInvoiceNumber = original.Number, CorrectedInvoiceDate = original.InvoiceDate };
 
-        FinalDocument doc;
         try
         {
             doc = _generator.CreateFinal(render, sender, template, layout);
+            return null;
         }
         catch (DocumentGenerationException ex)
         {
@@ -103,27 +141,41 @@ public sealed class InvoiceWorkflow
             return FinalizeResult.Failed([new("Document",
                 $"Die Rechnung konnte nicht erzeugt werden ({ex.Message}). Bitte die Eingaben und die Stammdaten der Absendefirma prüfen.")]);
         }
+    }
 
-        var relative = RelativeArchivePath(sender, invoice);
-        var path = Path.Combine(ArchiveRoot, relative);
+    /// <summary>
+    /// Finalisieren, Schritt „Ablegen“: schreibt die PDF schreibgeschützt nach <paramref name="path"/>.
+    /// <paramref name="written"/>: in diesem Lauf geschrieben (nicht eine identische vorhandene Datei weiterverwendet).
+    /// </summary>
+    private FinalizeResult? Archive(SenderCompany sender, Invoice invoice, string path, FinalDocument doc, out bool written)
+    {
+        written = false;
         // erneut prüfen: Seit Check kann eine andere Sitzung finalisiert haben
         if (ArchiveNameConflict(sender, invoice) is { } conflict)
             return FinalizeResult.Failed([conflict]);
-
-        bool written;
         try
         {
             written = WriteArchiveFile(path, doc);
+            return null;
         }
         catch (ArchiveFileException ex)
         {
             return FinalizeResult.Failed([new(ex.Field, ex.Message)]);
         }
+    }
 
+    /// <summary>
+    /// Finalisieren, Schritt „Sperren“: speichert Ablagepfad (relativ), Hash und Snapshot der Absendefirma und sperrt die
+    /// Rechnung – nur, wenn der Entwurf noch dem geprüften Stand entspricht. Schlägt das fehl, wird eine in diesem Lauf
+    /// geschriebene Datei wieder entfernt.
+    /// </summary>
+    private FinalizeResult? Lock(Invoice invoice, SenderCompany sender, string relative, string path, FinalDocument doc, bool written)
+    {
         try
         {
             // relativ speichern: die Ablage darf später umziehen (anderes Laufwerk/Server)
-            _invoices.MarkFinalized(invoiceId, sender, relative, doc.Sha256, _time.GetLocalNow(), InvoiceRepository.Fingerprint(invoice));
+            _invoices.MarkFinalized(invoice.Id, sender, relative, doc.Sha256, _time.GetLocalNow(), InvoiceRepository.Fingerprint(invoice));
+            return null;
         }
         catch (Exception ex) when (ex is DuplicateInvoiceNumberException or DuplicatePdfPathException or FinalizeConflictException)
         {
@@ -134,10 +186,9 @@ public sealed class InvoiceWorkflow
         catch (Exception)
         {
             // Unklar, ob das Commit noch erfolgt ist (z. B. Netzwerkabbruch): Datei nur löschen, wenn sicher noch Entwurf
-            if (written && StillDraft(invoiceId)) TryDelete(path);
+            if (written && StillDraft(invoice.Id)) TryDelete(path);
             throw;
         }
-        return new FinalizeResult(true, [], path, [.. checkWarnings, .. doc.Warnings]);
     }
 
     /// <summary>
@@ -209,13 +260,11 @@ public sealed class InvoiceWorkflow
             : null;
     }
 
-    public string ArchivePath(SenderCompany sender, Invoice invoice) => Path.Combine(ArchiveRoot, RelativeArchivePath(sender, invoice));
-
     /// <summary>Pfad relativ zur Ablage: Firma\Jahr\Rechnungsnr.pdf</summary>
     public static string RelativeArchivePath(SenderCompany sender, Invoice invoice)
     {
         var company = ArchiveNames.SenderFolder(sender);
-        var number = SafeName(invoice.Number ?? throw new InvalidOperationException("Rechnungsnummer fehlt."));
+        var number = ArchiveNames.SafeName(invoice.Number ?? throw new InvalidOperationException("Rechnungsnummer fehlt."));
         return Path.Combine(company, invoice.InvoiceDate.Year.ToString(), number + ".pdf");
     }
 
@@ -365,6 +414,4 @@ public sealed class InvoiceWorkflow
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
-
-    internal static string SafeName(string name) => ArchiveNames.SafeName(name);
 }

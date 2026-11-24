@@ -1,0 +1,38 @@
+using Ferdinand.Application;
+
+namespace Ferdinand.App.Services;
+
+/// <summary>Dialoge und Systemaktionen – als Schnittstelle, damit ViewModels testbar bleiben.</summary>
+public interface IUiService
+{
+    void Info(string message);
+    void Error(string message);
+    bool Confirm(string message);
+    /// <summary>Frage mit Ja/Nein/Abbrechen: <c>true</c> = Ja, <c>false</c> = Nein, <c>null</c> = Abbrechen.</summary>
+    bool? AskYesNoCancel(string message);
+    /// <summary>Öffnet die Rechnungsmaske; <c>true</c>, wenn gespeichert/finalisiert wurde.</summary>
+    bool? ShowEditor(ViewModels.InvoiceEditorViewModel editor);
+    /// <summary>Öffnet den Layout-Editor; <c>true</c>, wenn gespeichert wurde.</summary>
+    bool? ShowLayoutEditor(ViewModels.LayoutEditorViewModel editor);
+    string? PickPdfFile();
+    void OpenFile(string path);
+    void OpenFolder(string path);
+    /// <summary>Fenster „Absendefirmen“ (modal, fragt beim Schließen nach ungespeicherten Änderungen).</summary>
+    void ShowSenders(ViewModels.SendersViewModel senders);
+    /// <summary>Fenster „Empfänger“ (modal, fragt beim Schließen nach ungespeicherten Änderungen).</summary>
+    void ShowRecipients(ViewModels.RecipientsViewModel recipients);
+    /// <summary>Dialog „Speicherorte“ mit den aktuellen Werten; <c>null</c> bei Abbruch.</summary>
+    AppSettings? EditSettings(AppSettings current);
+    void ShowAbout(ViewModels.AboutViewModel about);
+    /// <summary>
+    /// Fragt eine PIN ab (verdeckte Eingabe). Mit <paramref name="confirm"/> zusätzlich ein Feld zur Wiederholung –
+    /// stimmen beide nicht überein, meldet der Dialog das selbst. <c>null</c> bei Abbruch.
+    /// </summary>
+    string? AskPin(string title, string message, bool confirm = false);
+    /// <summary>Fragt ein Datum zwischen <paramref name="min"/> und <paramref name="max"/> ab; <c>null</c> bei Abbruch.</summary>
+    DateOnly? AskDate(string title, string message, DateOnly initial, DateOnly min, DateOnly max);
+    /// <summary>Zeigt eine abgelegte PDF und öffnet den Windows-Druckdialog.</summary>
+    void ShowPrint(string pdfPath, string title);
+    /// <summary>Speichern-Dialog; <c>null</c> bei Abbruch.</summary>
+    string? PickSaveFile(string title, string filter, string defaultFileName);
+}

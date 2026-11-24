@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Ferdinand.Integration.Tests;
 
-/// <summary>Phase 7: Admin-PIN (Hash in der Datenbank, Entsperrung pro Sitzung, Notfall-Freigabe per Datei).</summary>
+/// <summary>Admin-PIN: Hash in der Datenbank, Entsperrung pro Sitzung, Notfall-Freigabe per Datei.</summary>
 public sealed class AdminLockTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-it", Guid.NewGuid().ToString("N"));

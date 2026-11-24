@@ -1,5 +1,7 @@
 <Project>
   <PropertyGroup>
+    <!-- Standard für alle Projekte; App, App-Tests und DocBuild setzen ein Windows-Ziel (WPF, Windows.Data.Pdf) -->
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

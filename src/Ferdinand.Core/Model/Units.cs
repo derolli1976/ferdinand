@@ -28,7 +28,4 @@ public static class Units
         [Piece, Thousand, Hour, Day, Kilogram, Meter, SquareMeter, Liter, LumpSum];
 
     public static UnitOfMeasure? Find(string? key) => All.FirstOrDefault(u => u.Key == key);
-
-    public static UnitOfMeasure Get(string key) =>
-        Find(key) ?? throw new ArgumentException($"Unbekannte Einheit '{key}'.", nameof(key));
 }

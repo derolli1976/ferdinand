@@ -16,11 +16,9 @@ public enum LayoutBlock { SenderLine, Address, Info, Body }
 public enum LayoutPreviewData { WorstCase, LatestInvoice }
 
 /// <summary>Ergebnis einer Vorschau: PDF, gemessene Blockhöhen, Hinweise und (als Fehler) überlappende Blöcke.</summary>
-public sealed record LayoutPreview(byte[] Pdf, BlockExtents Extents, IReadOnlyList<string> Warnings)
-{
-    /// <summary>Überlappende Blöcke – Teilmenge von <see cref="Warnings"/>, verhindern das Speichern.</summary>
-    public IReadOnlyList<string> Overlaps { get; init; } = [];
-}
+/// <param name="Overlaps">Überlappende Blöcke – verhindern das Speichern.</param>
+/// <param name="Hints">Übrige Befunde (Überlauf, Briefbogen) – nur Hinweise.</param>
+public sealed record LayoutPreview(byte[] Pdf, BlockExtents Extents, IReadOnlyList<string> Overlaps, IReadOnlyList<string> Hints);
 
 /// <summary>
 /// Layout-Editor einer Absendefirma: Blockpositionen in mm (Zahlenfelder und Ziehen mit der Maus),
@@ -109,7 +107,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     [ObservableProperty] public partial double BodyY { get; set; }
     [ObservableProperty] public partial double BodyWidth { get; set; }
     [ObservableProperty] public partial double BodyBottom { get; set; }
-    [ObservableProperty] public partial string FontFamily { get; set; } = "Arial";
+    [ObservableProperty] public partial string FontFamily { get; set; } = LayoutConfig.DefaultFontFamily;
     [ObservableProperty] public partial double FontSize { get; set; }
     [ObservableProperty] public partial bool PrintSenderLine { get; set; }
     [ObservableProperty] public partial bool PrintSellerTaxId { get; set; }
@@ -328,7 +326,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         {
             // Überlappung ist ein Fehler (Inhalt wäre verdeckt), Überlauf und Briefbogen-Befunde bleiben Hinweise
             foreach (var o in preview.Overlaps) Problems.Add(o);
-            foreach (var w in preview.Warnings.Except(preview.Overlaps)) Problems.Add("Hinweis: " + w);
+            foreach (var w in preview.Hints) Problems.Add("Hinweis: " + w);
         }
         OnPropertyChanged(nameof(HasProblems));
     }
@@ -344,7 +342,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             ? _latest
             : LayoutSample.WorstCase(Sender.Id, DateOnly.FromDateTime(DateTime.Today));
         var r = _services.Workflow.Preview(invoice, Sender, _template, layout, watermark: false);
-        return new LayoutPreview(r.Pdf, r.Extents, r.Warnings) { Overlaps = r.Overlaps };
+        return new LayoutPreview(r.Pdf, r.Extents, r.Overlaps, [.. r.Notes, .. r.OverflowMessage is null ? [] : new[] { r.OverflowMessage }]);
     }
 
     /// <summary>Ergebnis einer Vorschau übernehmen (UI-Thread).</summary>

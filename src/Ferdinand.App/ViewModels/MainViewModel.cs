@@ -1,50 +1,14 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ferdinand.App.Services;
 using Ferdinand.Application;
 using Ferdinand.Core.Model;
 using Ferdinand.Data;
-using Ferdinand.Core.Calculation;
-using Ferdinand.Output.Lists;
 
 namespace Ferdinand.App.ViewModels;
 
-/// <summary>Zeile der Rechnungsliste.</summary>
-public sealed record InvoiceRow(InvoiceSummary Summary, string SenderName)
-{
-    public string Number => Summary.Number ?? "–";
-    public string Date => De.Date(Summary.InvoiceDate);
-    public string Recipient => Summary.RecipientName;
-    public string Amount => De.Euro(Summary.GrossTotal);
-    public string Kind => CorrectionTexts.Short(Summary.Kind, Summary.IsCancellation)
-                          + (Summary.CorrectedInvoiceNumber is { Length: > 0 } n ? $" zu {n}" : "");
-    /// <summary>Status für das farbige Etikett (Entwurf grau, Finalisiert blau, Versendet grün).</summary>
-    public InvoiceStatus StatusKind => Summary.Status;
-    public string StatusText => Summary.Status switch
-    {
-        InvoiceStatus.Draft => "Entwurf",
-        InvoiceStatus.Finalized => "Finalisiert",
-        _ => "Versendet",
-    };
-    /// <summary>Korrekturstand als zweites (orangefarbenes) Etikett, z. B. „storniert“; leer ohne Korrektur.</summary>
-    public string CorrectionText => HasCorrection ? CorrectionTexts.State(Summary.CorrectionState) : "";
-    public bool HasCorrection => Summary.CorrectionState != CorrectionState.None;
-    /// <summary>Status als Text (Sortierung, Tests), z. B. „Finalisiert · storniert“.</summary>
-    public string Status => StatusText + (HasCorrection ? " · " + CorrectionText : "");
-    public bool IsCorrection => Summary.Kind == InvoiceKind.Correction;
-    /// <summary>Finalisierte Rechnung (keine Korrektur), die noch storniert werden kann.</summary>
-    public bool CanCancel => !IsDraft && !IsCorrection && Summary.CorrectionState == CorrectionState.None;
-    /// <summary>Finalisierte Rechnung (keine Korrektur) mit noch nicht korrigiertem Restbetrag.</summary>
-    public bool CanCorrect => !IsDraft && !IsCorrection
-                              && Summary.CorrectionState is CorrectionState.None or CorrectionState.Partial;
-    public string SentAt => Summary.SentAt is { } s ? s.ToLocalTime().ToString("dd.MM.yyyy", De.Culture) : "";
-    public bool IsDraft => Summary.Status == InvoiceStatus.Draft;
-    public bool IsFinalized => Summary.Status == InvoiceStatus.Finalized;
-}
-
+/// <summary>Hauptfenster: Rechnungsliste mit Filter und Befehlen zur markierten Rechnung, Stammdaten, Einstellungen.</summary>
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly AppServices _services;
@@ -67,7 +31,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string VersionText => AppInfo.Title;
 
-    /// <summary>Demo-Modus: Hinweisband im Hauptfenster, „Speicherorte“ gesperrt (Plan Abschnitt 25).</summary>
+    /// <summary>Demo-Modus (temporäre Beispieldaten): Hinweisband im Hauptfenster, „Speicherorte“ gesperrt.</summary>
     public bool IsDemo => _services.Settings.IsDemo;
     private bool CanEditSettings() => !IsDemo;
 
@@ -169,26 +133,27 @@ public sealed partial class MainViewModel : ObservableObject
         Refresh();
     }
 
+    // Freigabe der Befehle nach der markierten Zeile (siehe InvoiceRow)
     private bool HasSelection => Selected is not null;
     private bool SelectedIsDraft => Selected?.IsDraft == true;
-    private bool SelectedIsFinal => Selected is { IsDraft: false };
+    private bool SelectedHasArchivedPdf => Selected?.HasArchivedPdf == true;
+    private bool SelectedCanMarkSent => Selected?.CanMarkSent == true;
+    private bool SelectedCanDuplicate => Selected?.CanDuplicate == true;
+    private bool SelectedCanCancel => Selected?.CanCancel == true;
+    private bool SelectedCanCorrect => Selected?.CanCorrect == true;
 
     /// <summary>Entwurf bearbeiten bzw. PDF einer finalisierten Rechnung öffnen.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void Open()
     {
         if (Selected is null) return;
-        if (!Selected.IsDraft) { OpenPdf(); return; }
+        if (Selected.HasArchivedPdf) { OpenPdf(); return; }
         var invoice = _services.Invoices.Get(Selected.Summary.Id)!;
         _ui.ShowEditor(new InvoiceEditorViewModel(_services, _ui, invoice));
         Refresh();
     }
 
-    private bool CanDuplicate => Selected is { IsCorrection: false };
-    private bool CanCancelSelected => Selected?.CanCancel == true;
-    private bool CanCorrectSelected => Selected?.CanCorrect == true;
-
-    [RelayCommand(CanExecute = nameof(CanDuplicate))]
+    [RelayCommand(CanExecute = nameof(SelectedCanDuplicate))]
     private void Duplicate()
     {
         if (Selected is null) return;
@@ -197,7 +162,7 @@ public sealed partial class MainViewModel : ObservableObject
         Refresh();
     }
 
-    [RelayCommand(CanExecute = nameof(CanCancelSelected))]
+    [RelayCommand(CanExecute = nameof(SelectedCanCancel))]
     private void Cancel()
     {
         if (Selected is null) return;
@@ -207,7 +172,7 @@ public sealed partial class MainViewModel : ObservableObject
         OpenNewCorrection(cancellation: true);
     }
 
-    [RelayCommand(CanExecute = nameof(CanCorrectSelected))]
+    [RelayCommand(CanExecute = nameof(SelectedCanCorrect))]
     private void Correction()
     {
         if (Selected is null) return;
@@ -246,7 +211,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// Als versendet markieren – mit Versanddatum (Vorschlag heute; zulässig vom Tag der Finalisierung bis heute),
     /// falls der Versand schon früher war und nur das Markieren vergessen wurde.
     /// </summary>
-    [RelayCommand(CanExecute = nameof(IsFinalizedSelected))]
+    [RelayCommand(CanExecute = nameof(SelectedCanMarkSent))]
     private void MarkSent()
     {
         if (Selected is null) return;
@@ -275,12 +240,11 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Druckt die abgelegte PDF – nur, wenn sie unverändert ist (SHA-256).</summary>
-    [RelayCommand(CanExecute = nameof(SelectedIsFinal))]
+    [RelayCommand(CanExecute = nameof(SelectedHasArchivedPdf))]
     private void Print()
     {
         if (Selected is null) return;
-        var invoice = _services.Invoices.Get(Selected.Summary.Id)!;
-        var path = _services.Workflow.ResolveArchivePath(invoice);
+        var (invoice, path) = SelectedArchive(Selected);
         if (path is null || !File.Exists(path) || !_services.Workflow.VerifyArchive(invoice.Id))
         {
             _ui.Error($"Rechnung {Selected.Number}: Die abgelegte Datei fehlt oder wurde verändert – sie wird nicht gedruckt.");
@@ -288,8 +252,6 @@ public sealed partial class MainViewModel : ObservableObject
         }
         _ui.ShowPrint(path, $"Drucken – {CorrectionTexts.Title(invoice.Kind, invoice.IsCancellation)} {invoice.Number}");
     }
-
-    private bool IsFinalizedSelected => Selected?.IsFinalized == true;
 
     [RelayCommand(CanExecute = nameof(SelectedIsDraft))]
     private void DeleteDraft()
@@ -300,18 +262,24 @@ public sealed partial class MainViewModel : ObservableObject
         Refresh();
     }
 
-    [RelayCommand(CanExecute = nameof(SelectedIsFinal))]
+    [RelayCommand(CanExecute = nameof(SelectedHasArchivedPdf))]
     private void OpenPdf()
     {
         if (Selected is null) return;
-        var invoice = _services.Invoices.Get(Selected.Summary.Id)!;
-        var path = _services.Workflow.ResolveArchivePath(invoice);
+        var (_, path) = SelectedArchive(Selected);
         if (path is null) { _ui.Error("Der gespeicherte Ablagepfad ist ungültig (liegt nicht in der Ablage oder ist keine PDF-Datei)."); return; }
         if (!File.Exists(path)) { _ui.Error($"Die abgelegte Datei wurde nicht gefunden:\n{path}"); return; }
         _ui.OpenFile(path);
     }
 
-    [RelayCommand(CanExecute = nameof(SelectedIsFinal))]
+    /// <summary>Rechnung zur Zeile und Pfad ihrer abgelegten PDF (<c>null</c>: Ablagepfad ungültig).</summary>
+    private (Invoice Invoice, string? Path) SelectedArchive(InvoiceRow row)
+    {
+        var invoice = _services.Invoices.Get(row.Summary.Id)!;
+        return (invoice, _services.Workflow.ResolveArchivePath(invoice));
+    }
+
+    [RelayCommand(CanExecute = nameof(SelectedHasArchivedPdf))]
     private void Verify()
     {
         if (Selected is null) return;
@@ -328,103 +296,6 @@ public sealed partial class MainViewModel : ObservableObject
         _ui.OpenFolder(_services.Settings.EffectiveArchiveDirectory);
     }
     internal const string NoSenderHint = "Bitte zuerst unter „Stammdaten → Absendefirmen…“ mindestens eine Firma anlegen.";
-
-    // ------------------------------------------------------------------ Rechnungsliste exportieren und drucken
-
-    /// <summary>
-    /// Alle Rechnungen zu Status, Firma und Suche (ohne die Begrenzung der Anzeige), sortiert wie die Liste. Beträge
-    /// mit Vorzeichen: Korrekturen und Stornos negativ; Netto und USt aus den gespeicherten Positionen.
-    /// </summary>
-    internal IReadOnlyList<InvoiceListEntry> ListEntries()
-    {
-        var names = _services.Senders.List().ToDictionary(s => s.Id, s => s.ShortName);
-        var rows = _services.Invoices.List(StatusFilter?.Value, SenderFilter?.Value, Search, limit: -1)
-            .Select(s => new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")))
-            .ToList();
-        // alle Rechnungen mit Positionen in einem Durchgang laden (nicht je Zeile)
-        var invoices = _services.Invoices.GetMany(rows.Select(r => r.Summary.Id));
-        return SortLikeView(rows).Select(r =>
-        {
-            var sign = r.IsCorrection ? -1m : 1m;
-            var calc = invoices.TryGetValue(r.Summary.Id, out var invoice)
-                ? InvoiceCalculator.Calculate(invoice)
-                : InvoiceCalculator.Calculate([]);
-            return new InvoiceListEntry(r.Number, r.Kind, r.Summary.InvoiceDate, r.SenderName, r.Summary.CustomerNumber, r.Recipient,
-                sign * calc.NetTotal, sign * calc.TaxTotal, sign * r.Summary.GrossTotal, r.StatusText, r.CorrectionText,
-                r.Summary.SentAt is { } sent ? DateOnly.FromDateTime(sent.LocalDateTime) : null);
-        }).ToList();
-    }
-
-    /// <summary>Sortierung der Listenansicht (Klick auf Spaltenköpfe) auf alle Zeilen anwenden.</summary>
-    private IEnumerable<InvoiceRow> SortLikeView(List<InvoiceRow> rows)
-    {
-        var sorts = CollectionViewSource.GetDefaultView(Invoices)?.SortDescriptions;
-        if (sorts is null || sorts.Count == 0) return rows;
-        IOrderedEnumerable<InvoiceRow>? ordered = null;
-        foreach (var sort in sorts)
-        {
-            object? Key(InvoiceRow row) => sort.PropertyName.Split('.').Aggregate((object?)row,
-                (value, name) => value?.GetType().GetProperty(name)?.GetValue(value));
-            var descending = sort.Direction == ListSortDirection.Descending;
-            ordered = ordered is null
-                ? descending ? rows.OrderByDescending(Key, Comparer<object?>.Default) : rows.OrderBy(Key, Comparer<object?>.Default)
-                : descending ? ordered.ThenByDescending(Key, Comparer<object?>.Default) : ordered.ThenBy(Key, Comparer<object?>.Default);
-        }
-        return ordered ?? (IEnumerable<InvoiceRow>)rows;
-    }
-
-    /// <summary>Kopfangaben: Titel und eingestellter Filter.</summary>
-    internal InvoiceListInfo ListInfo()
-    {
-        var parts = new List<string>();
-        if (StatusFilter?.Value is not null) parts.Add("Status: " + StatusFilter.Label);
-        if (SenderFilter?.Value is not null) parts.Add("Firma: " + SenderFilter.Label);
-        if (!string.IsNullOrWhiteSpace(Search)) parts.Add($"Suche: „{Search.Trim()}“");
-        return new InvoiceListInfo("Rechnungsliste", parts.Count == 0 ? "Alle Rechnungen" : string.Join(" · ", parts), DateTime.Now, IsDemo);
-    }
-
-    private string DefaultListFileName(string extension) => $"Rechnungsliste_{DateTime.Today:yyyy-MM-dd}.{extension}";
-
-    [RelayCommand]
-    private void ExportListExcel() =>
-        SaveList("Rechnungsliste als Excel exportieren", "Excel-Arbeitsmappe (*.xlsx)|*.xlsx", "xlsx",
-            () => InvoiceListExcel.Create(ListEntries(), ListInfo()));
-
-    [RelayCommand]
-    private void ExportListPdf() =>
-        SaveList("Rechnungsliste als PDF speichern", "PDF-Dateien (*.pdf)|*.pdf", "pdf",
-            () => InvoiceListPdf.Create(ListEntries(), ListInfo()));
-
-    private void SaveList(string title, string filter, string extension, Func<byte[]> create)
-    {
-        var path = _ui.PickSaveFile(title, filter, DefaultListFileName(extension));
-        if (path is null) return;
-        try
-        {
-            File.WriteAllBytes(path, create());
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _ui.Error($"Die Datei konnte nicht gespeichert werden (ist sie noch geöffnet?):\n{path}\n\n{ex.Message}");
-            return;
-        }
-        if (_ui.Confirm($"Gespeichert:\n{path}\n\nDatei jetzt öffnen?"))
-        {
-            try { _ui.OpenFile(path); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { _ui.Error($"Die Datei konnte nicht geöffnet werden: {ex.Message}"); }
-        }
-    }
-
-    /// <summary>Rechnungsliste als PDF im Druckfenster (Windows-Druckdialog); die Datei wird danach gelöscht.</summary>
-    [RelayCommand]
-    private void PrintList()
-    {
-        var path = PreviewFiles.NewPath();
-        File.WriteAllBytes(path, InvoiceListPdf.Create(ListEntries(), ListInfo()));
-        try { _ui.ShowPrint(path, "Drucken – Rechnungsliste"); }
-        // reines Aufräumen der temporären Datei: Fehler still, Reste entfernt das Aufräumen beim nächsten Start
-        finally { try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
-    }
 
     // ------------------------------------------------------------------ Stammdaten
 
@@ -443,44 +314,9 @@ public sealed partial class MainViewModel : ObservableObject
         Refresh();
     }
 
-    internal const string PinResetHint =
-        "Bei vergessener PIN: im Datenordner eine leere Datei „pin-reset“ anlegen und Ferdinand neu starten – die PIN wird dann entfernt.";
-
-    /// <summary>
-    /// Admin-PIN festlegen, ändern oder entfernen (Sperre für Firmenstammdaten, Briefbogen und Layout). Ist schon eine
-    /// PIN festgelegt, muss sie zuerst eingegeben werden; eine leere neue PIN entfernt sie.
-    /// </summary>
+    /// <summary>Admin-PIN festlegen, ändern oder entfernen.</summary>
     [RelayCommand]
-    private void EditAdminPin()
-    {
-        var adminLock = _services.AdminLock;
-        var hadPin = adminLock.IsPinSet;
-        if (hadPin)
-        {
-            var current = _ui.AskPin("Admin-PIN ändern", "Bitte zuerst die bisherige Admin-PIN eingeben.");
-            if (current is null) return;
-            if (!adminLock.TryUnlock(current)) { _ui.Error("Die PIN ist falsch.\n\n" + PinResetHint); return; }
-        }
-
-        var message = hadPin
-            ? "Neue Admin-PIN eingeben. Beide Felder leer lassen, um die PIN zu entfernen – dann ist nichts mehr gesperrt."
-            : $"Mit einer Admin-PIN lassen sich Firmenstammdaten, Briefbogen und Layout nur noch nach Eingabe der PIN ändern. " +
-              $"Sie gilt für alle Benutzer dieses Datenordners. Mindestens {AdminLock.MinLength} Zeichen.";
-        var pin = _ui.AskPin(hadPin ? "Admin-PIN ändern" : "Admin-PIN festlegen", message, confirm: true);
-        if (pin is null) return;
-
-        if (pin.Length == 0 && hadPin)
-        {
-            if (!_ui.Confirm("Admin-PIN entfernen?\n\nDanach kann jeder Benutzer Firmenstammdaten, Briefbogen und Layout ändern.")) return;
-            adminLock.RemovePin();
-            _ui.Info("Die Admin-PIN wurde entfernt.");
-            return;
-        }
-        if (AdminLock.Problem(pin) is { } problem) { _ui.Error(problem); return; }
-        adminLock.SetPin(pin);
-        _ui.Info((hadPin ? "Die Admin-PIN wurde geändert." : "Die Admin-PIN ist festgelegt.") +
-                 " In dieser Sitzung bleibt die Bearbeitung freigegeben; nach dem nächsten Start ist sie gesperrt.\n\n" + PinResetHint);
-    }
+    private void EditAdminPin() => new AdminPinFlow(_services.AdminLock, _ui).Run();
 
     // ------------------------------------------------------------------ Speicherorte
 

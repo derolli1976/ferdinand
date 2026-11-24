@@ -1,19 +1,22 @@
 using Ferdinand.Core.Calculation;
 using Ferdinand.Core.Model;
-using Ferdinand.Output;
 using Ferdinand.Output.Layout;
 using Ferdinand.Output.Pdf;
 using PdfSharp.Drawing;
-using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
-using static Ferdinand.Output.Tests.Samples;
+using PdfSharp.Pdf;
+using static Ferdinand.TestSupport.Samples;
 
 namespace Ferdinand.Output.Tests;
 
+/// <summary>Rechnungsseite: Seitenumfang, Überlauf, Überlappungen, Lieferanschrift, Summenblock, Wasserzeichen, Schriften.</summary>
 public class RendererTests
 {
     private static RenderResult Render(Invoice inv, byte[]? template = null, LayoutConfig? layout = null, bool draft = false) =>
         InvoicePdfRenderer.Render(new RenderRequest(inv, Sender(), InvoiceCalculator.Calculate(inv), template, layout ?? LayoutConfig.Default, draft));
+
+    private static Invoice Simple(params InvoiceLine[] lines) =>
+        Invoice("RE-1", lines.Length > 0 ? lines : [Line("Etiketten", 1, "STK", 10m)]);
 
     private static int PageCount(byte[] pdf) => PdfReader.Open(new MemoryStream(pdf), PdfDocumentOpenMode.Import).PageCount;
 
@@ -37,7 +40,7 @@ public class RendererTests
 
         Assert.True(r.Overflow);
         Assert.Contains(r.Warnings, w => w.Contains("unteren Rand"));
-        Assert.True(r.ContentBottomMm > LayoutConfig.Default.BodyBottom);
+        Assert.True(r.Extents.ContentBottom > LayoutConfig.Default.BodyBottom);
     }
 
     [Fact]
@@ -67,7 +70,7 @@ public class RendererTests
         var layout = LayoutConfig.Default with { Body = LayoutConfig.Default.Body with { Y = 55 } };
         var r = Render(All().First().Invoice, layout: layout);
         Assert.Contains(r.Warnings, w => w.Contains("Informationsblock"));
-        Assert.True(r.Overlap);
+        Assert.NotEmpty(r.Overlaps);
         Assert.Contains(r.Blocking, w => w.Contains("Informationsblock"));
     }
 
@@ -81,7 +84,7 @@ public class RendererTests
         var longText = string.Join("\n", Enumerable.Repeat("Sehr langer Freitext, der viele Zeilen belegt und die Seite füllt.", 60));
 
         var r = Render(Invoice("T-97", Line("x", 1, "STK", 1m)) with { FreeText = longText }, ms.ToArray());
-        Assert.False(r.Overlap);
+        Assert.Empty(r.Overlaps);
         Assert.Contains(r.Blocking, w => w.Contains("unteren Rand"));
         Assert.DoesNotContain(r.Blocking, w => w.Contains("mehrere Seiten"));
         Assert.Contains(r.Warnings, w => w.Contains("mehrere Seiten"));
@@ -133,26 +136,113 @@ public class RendererTests
         Assert.Equal(200, hard.Sum(l => l.Length));
     }
 
-    [Fact]
-    public void Sanitizer_RemovesInterpolateFromImages()
-    {
-        var template = File.ReadAllBytes(RepoFile("assets/vorlagen/briefbogen-muster-etiketten.pdf"));
-        var once = PdfASanitizer.Sanitize(template, out var fixedFirst);
-        PdfASanitizer.Sanitize(once, out var fixedSecond);
+    // ------------------------------------------------------------------ Lieferanschrift
 
-        Assert.True(fixedFirst >= 1);
-        Assert.Equal(0, fixedSecond);
+    [Fact]
+    public void DeliveryLine_OnlyWhenDifferent_CountryOnlyIfForeign()
+    {
+        var inv = Simple();
+        Assert.Null(InvoicePdfRenderer.DeliveryLine(inv, Sender()));
+
+        // gleiche Anschrift (andere Schreibweise) → nicht drucken
+        var same = inv.Recipient.Address with { Line2 = null, Name = " kunde ag ", City = "KUNDENSTADT" };
+        Assert.Null(InvoicePdfRenderer.DeliveryLine(inv with { DeliveryAddress = same }, Sender()));
+
+        var other = new Address { Name = "Kunde AG Lager", Street = "Hafenstraße 1", Postcode = "20457", City = "Hamburg", CountryCode = "DE" };
+        Assert.Equal("Lieferanschrift: Kunde AG Lager, Hafenstraße 1, 20457 Hamburg",
+            InvoicePdfRenderer.DeliveryLine(inv with { DeliveryAddress = other }, Sender()));
+
+        var foreign = other with { Postcode = "1010", City = "Wien", CountryCode = "AT" };
+        Assert.Equal("Lieferanschrift: Kunde AG Lager, Hafenstraße 1, 1010 Wien, Österreich",
+            InvoicePdfRenderer.DeliveryLine(inv with { DeliveryAddress = foreign }, Sender()));
     }
 
     [Fact]
-    public void LayoutConfig_JsonRoundTrip()
+    public void DeliveryLine_IsPrinted_AndCountsForContentHeight()
     {
-        var layout = LayoutConfig.Default with { FontFamily = "Calibri", Info = new Block(120, 48, 75), PrintSenderLine = false };
-        Assert.Equal(layout, LayoutConfig.FromJson(layout.ToJson()));
-        Assert.Equal(LayoutConfig.Default, LayoutConfig.FromJson(null));
+        var inv = Simple();
+        var with = inv with { DeliveryAddress = new Address { Name = "Lager", Street = "Hafenstraße 1", Postcode = "20457", City = "Hamburg" } };
+        var a = Render(inv);
+        var b = Render(with);
+        Assert.True(b.Extents.ContentBottom > a.Extents.ContentBottom + 3);
     }
 
-    // ------------------------------------------------------------------ R2: Einheit und Schriften
+    [Fact]
+    public void DeliveryLine_TakesPartInOverflowCheck()
+    {
+        var inv = Simple() with { DeliveryAddress = new Address { Name = string.Join(" ", Enumerable.Repeat("Lieferanschrift", 400)), City = "Hamburg" } };
+        var r = Render(inv);
+        Assert.True(r.Overflow);
+        Assert.NotEmpty(r.Blocking);
+    }
+
+    [Fact]
+    public void WorstCaseSample_HasDeliveryAddressAndLargeAmounts()
+    {
+        var inv = LayoutSample.WorstCase(1, new DateOnly(2026, 11, 22));
+        Assert.NotNull(InvoicePdfRenderer.DeliveryLine(inv, Sender()));
+        Assert.Contains(inv.Lines, l => l.UnitPrice >= 99_999m);
+        Assert.Contains(inv.Lines, l => l.Quantity >= 1000m);
+    }
+
+    // ------------------------------------------------------------------ Zeilenhöhe über alle Zellen
+
+    [Fact]
+    public void RowHeight_IncludesWrappingNumberColumns()
+    {
+        var layout = LayoutConfig.Default with { FontSize = LayoutConfig.MaxFontSize };
+        var small = Render(Simple(Line("X", 1, "STK", 1m)), layout: layout);
+        var large = Render(Simple(Line("X", 1, "STK", 999_999_999.99m)), layout: layout);
+        // „999.999.999,99 €“ bricht bei 12 pt in Einzelpreis und Gesamt um – die Zeile muss mitwachsen
+        Assert.True(large.Extents.ContentBottom > small.Extents.ContentBottom + 3,
+            $"{small.Extents.ContentBottom:0.0} → {large.Extents.ContentBottom:0.0}");
+    }
+
+    [Fact]
+    public void WorstCaseSample_AtLargestFont_ShowsProblemsInLayout()
+    {
+        var inv = LayoutSample.WorstCase(1, new DateOnly(2026, 11, 22));
+        var normal = Render(inv);
+        var large = Render(inv, layout: LayoutConfig.Default with { FontSize = LayoutConfig.MaxFontSize });
+        Assert.False(normal.Overflow);
+        Assert.True(large.Overflow); // große Beträge und lange Texte passen bei 12 pt nicht mehr
+    }
+
+    // ------------------------------------------------------------------ Nettopreise
+
+    [Fact]
+    public void NetPrices_RenderWithoutWarnings_AndShorterTotalsThanGrossWithRounding()
+    {
+        var gross = Invoice("RE-1", Line("Kleinteil", 1, "STK", 1.22m), Line("Buch", 1, "STK", 1.22m, 7));
+        Assert.NotEqual(0m, InvoiceCalculator.Calculate(gross).RoundingAmount);
+        var net = gross with { PriceMode = PriceMode.Net };
+
+        var g = Render(gross);
+        var n = Render(net);
+        Assert.Empty(n.Warnings);
+        // brutto mit Rundung: Netto, 2× USt, Summe, Rundung, Zahlbetrag – netto: Netto, 2× USt, Gesamtbetrag
+        Assert.True(n.Extents.ContentBottom < g.Extents.ContentBottom - 5, $"{n.Extents.ContentBottom} / {g.Extents.ContentBottom}");
+    }
+
+    // ------------------------------------------------------------------ Wasserzeichen „DEMO“
+
+    [Fact]
+    public void DemoWatermark_IsDrawn_WithoutLayoutWarnings()
+    {
+        var inv = Simple();
+        var calc = InvoiceCalculator.Calculate(inv);
+        var plain = InvoicePdfRenderer.Render(new RenderRequest(inv, Sender(), calc, null, LayoutConfig.Default, Draft: false));
+        var demo = InvoicePdfRenderer.Render(new RenderRequest(inv, Sender(), calc, null, LayoutConfig.Default, Draft: false, Demo: true));
+        Assert.Empty(demo.Warnings);
+        Assert.Equal(plain.Extents, demo.Extents);
+        Assert.True(demo.Pdf.Length > plain.Pdf.Length);
+
+        var generator = new InvoiceDocumentGenerator { Demo = true };
+        Assert.True(generator.Preview(inv, Sender(), null, LayoutConfig.Default).Pdf.Length
+                    > new InvoiceDocumentGenerator().Preview(inv, Sender(), null, LayoutConfig.Default).Pdf.Length);
+    }
+
+    // ------------------------------------------------------------------ Einheit und Schriften
 
     [Fact]
     public void QuantityText_UnknownUnit_ShowsKey_KnownUnitShowsLabel()
@@ -206,10 +296,4 @@ public class RendererTests
         Assert.Throws<FileNotFoundException>(() => empty.GetFont("arial"));
     }
 
-    internal static string RepoFile(string relative)
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Ferdinand.slnx"))) dir = dir.Parent;
-        return Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("Repo-Wurzel nicht gefunden."), relative);
-    }
 }

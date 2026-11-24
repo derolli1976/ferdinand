@@ -5,7 +5,7 @@ namespace Ferdinand.Output.Pdf;
 
 /// <summary>
 /// Entfernt Merkmale, die PDF/A-3 verletzen und in Briefbögen häufig vorkommen
-/// (Befund Phase 0: Bilder mit <c>/Interpolate true</c>, ISO 19005-3 Abschnitt 6.2.8).
+/// (z. B. Bilder mit <c>/Interpolate true</c>, unzulässig nach ISO 19005-3 Abschnitt 6.2.8).
 /// Von den Seiten bleiben nur die Schlüssel erhalten, die das Aussehen bestimmen (Whitelist). Damit fallen
 /// Annotationen (Links, Kommentare, <c>/Annots</c>), Seitenaktionen (<c>/AA</c>, z. B. JavaScript), Übergänge,
 /// Vorschaubilder und Metadaten des Briefbogens weg – auf einer Rechnung haben sie keine Funktion.
@@ -19,6 +19,10 @@ public static class PdfASanitizer
         "/Rotate", "/Group", "/UserUnit",
     };
 
+    /// <summary>Bereinigt das PDF (siehe Klassenbeschreibung).</summary>
+    public static byte[] Sanitize(byte[] pdf) => Sanitize(pdf, out _);
+
+    /// <summary>Bereinigt das PDF; <paramref name="fixedCount"/> = Anzahl entfernter Einträge.</summary>
     public static byte[] Sanitize(byte[] pdf, out int fixedCount)
     {
         using var input = new MemoryStream(pdf);

@@ -1,13 +1,16 @@
 using System.Globalization;
+using System.Text;
 using System.Xml.Linq;
 using Ferdinand.Core.Calculation;
 using Ferdinand.Core.Model;
 using Ferdinand.Core.Validation;
+using Ferdinand.Output.Layout;
 using Ferdinand.Output.Xml;
-using static Ferdinand.Output.Tests.Samples;
+using static Ferdinand.TestSupport.Samples;
 
 namespace Ferdinand.Output.Tests;
 
+/// <summary>XML nach EN 16931 (ZUGFeRD/Factur-X) und Zahlungsbedingung im erzeugten Dokument.</summary>
 public class ZugferdWriterTests
 {
     private static readonly XNamespace Ram = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100";
@@ -155,7 +158,7 @@ public class ZugferdWriterTests
     public void MissingNumber_Throws() =>
         Assert.Throws<InvalidOperationException>(() => Xml(Invoice(" ", Line("x", 1, "STK", 1))));
 
-    // ---- Phase 11: Nettoeinzelpreise ----
+    // ---- Nettoeinzelpreise ----
 
     [Fact]
     public void NetPrices_LineNetEqualsEntered_TaxAdded_NoRounding()
@@ -177,4 +180,42 @@ public class ZugferdWriterTests
         var x = Xml(Invoice("N-9", Line("Wartung", 3, "STD", 75m)) with { PriceMode = PriceMode.Net });
         Assert.Equal(75m, Dec(x.Descendants(Ram + "NetPriceProductTradePrice").Single().Descendants(Ram + "ChargeAmount").Single().Value));
     }
+
+    // ---- Zahlungsbedingung, wenn weder Fälligkeit noch Bedingung angegeben sind (BR-CO-25) ----
+
+    [Fact]
+    public void PaymentTerms_DefaultWhenNeitherDueDateNorTerms()
+    {
+        var inv = Simple() with { DueDate = null, PaymentTerms = null };
+        var calc = InvoiceCalculator.Calculate(inv);
+        Assert.Equal(InvoiceDocumentGenerator.DefaultPaymentTerms, InvoiceDocumentGenerator.WithPaymentTerms(inv, calc).PaymentTerms);
+
+        var correction = inv with { Kind = InvoiceKind.Correction, CorrectedInvoiceNumber = "RE-0", CorrectedInvoiceDate = new DateOnly(2026, 11, 1) };
+        Assert.Equal(CorrectionTexts.RefundNote, InvoiceDocumentGenerator.WithPaymentTerms(correction, calc).PaymentTerms);
+
+        var due = inv with { DueDate = new DateOnly(2026, 12, 5) };
+        Assert.Same(due, InvoiceDocumentGenerator.WithPaymentTerms(due, calc));
+        var terms = inv with { PaymentTerms = "Zahlbar in 30 Tagen." };
+        Assert.Same(terms, InvoiceDocumentGenerator.WithPaymentTerms(terms, calc));
+
+        var zero = Simple(Line("Kostenlos", 1, "STK", 0m)) with { DueDate = null, PaymentTerms = null };
+        Assert.Null(InvoiceDocumentGenerator.WithPaymentTerms(zero, InvoiceCalculator.Calculate(zero)).PaymentTerms);
+    }
+
+    [Fact]
+    public void PaymentTerms_DefaultIsInPdfAndXml()
+    {
+        var inv = Simple() with { DueDate = null, PaymentTerms = null };
+        var gen = new InvoiceDocumentGenerator();
+        var final = gen.CreateFinal(inv, Sender(), null, LayoutConfig.Default);
+        Assert.Contains(InvoiceDocumentGenerator.DefaultPaymentTerms, Encoding.UTF8.GetString(final.Xml));
+        // Vorschau druckt den Text ebenfalls (Inhalt wird höher als mit Fälligkeit ohne Zahlungsbedingung)
+        var preview = gen.Preview(inv, Sender(), null, LayoutConfig.Default);
+        var withDue = gen.Preview(inv with { DueDate = new DateOnly(2026, 12, 5) }, Sender(), null, LayoutConfig.Default);
+        Assert.True(preview.Extents.ContentBottom > withDue.Extents.ContentBottom + 3);
+        Assert.Null(inv.PaymentTerms); // gespeicherte Rechnung unverändert
+    }
+
+    private static Invoice Simple(params InvoiceLine[] lines) =>
+        Invoice("RE-1", lines.Length > 0 ? lines : [Line("Etiketten", 1, "STK", 10m)]);
 }

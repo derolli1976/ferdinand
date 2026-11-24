@@ -22,7 +22,10 @@ public sealed record LayoutConfig
     /// <summary>Untere Grenze des Inhalts (Oberkante der Fußzeile des Briefbogens).</summary>
     public double BodyBottom { get; init; } = 262;
 
-    public string FontFamily { get; init; } = "Arial";
+    /// <summary>Standardschrift der Rechnung; auch Ersatzschrift und Schrift der Listen und Wasserzeichen.</summary>
+    public const string DefaultFontFamily = "Arial";
+
+    public string FontFamily { get; init; } = DefaultFontFamily;
     public double FontSize { get; init; } = 9;
     /// <summary>Absenderzeile drucken (falls nicht schon im Briefbogen enthalten).</summary>
     public bool PrintSenderLine { get; init; } = true;
@@ -40,7 +43,7 @@ public sealed record LayoutConfig
     public const double MinBodyHeight = 60;
 
     /// <summary>Wählbare Schriften (werden eingebettet).</summary>
-    public static IReadOnlyList<string> FontFamilies { get; } = ["Arial", "Calibri", "Segoe UI", "Georgia", "Verdana", "Tahoma"];
+    public static IReadOnlyList<string> FontFamilies { get; } = [DefaultFontFamily, "Calibri", "Segoe UI", "Georgia", "Verdana", "Tahoma"];
 
     /// <summary>Eingabefehler, die ein Speichern verhindern (Blöcke außerhalb der Seite, zu schmal …).</summary>
     public IReadOnlyList<string> Validate()

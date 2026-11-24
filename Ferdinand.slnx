@@ -12,5 +12,6 @@
     <Project Path="tests/Ferdinand.Data.Tests/Ferdinand.Data.Tests.csproj" />
     <Project Path="tests/Ferdinand.Integration.Tests/Ferdinand.Integration.Tests.csproj" />
     <Project Path="tests/Ferdinand.Output.Tests/Ferdinand.Output.Tests.csproj" />
+    <Project Path="tests/Ferdinand.TestSupport/Ferdinand.TestSupport.csproj" />
   </Folder>
 </Solution>

@@ -1,3 +1,4 @@
+using Ferdinand.Output.Layout;
 using PdfSharp.Fonts;
 
 namespace Ferdinand.Output.Pdf;
@@ -16,7 +17,7 @@ public sealed class WindowsFontResolver : IFontResolver
     /// <summary>Für Tests: anderer Schriftenordner.</summary>
     internal WindowsFontResolver(string fontDir) => _fontDir = fontDir;
 
-    private const string Fallback = "Arial";
+    private const string Fallback = LayoutConfig.DefaultFontFamily;
 
     // Familie → (normal, fett, kursiv, fett-kursiv); null = Schnitt gibt es nicht (wird simuliert)
     private static readonly Dictionary<string, string?[]> Families = new(StringComparer.OrdinalIgnoreCase)
@@ -28,8 +29,6 @@ public sealed class WindowsFontResolver : IFontResolver
         ["Verdana"] = ["verdana", "verdanab", "verdanai", "verdanaz"],
         ["Tahoma"] = ["tahoma", "tahomabd", null, null],
     };
-
-    public static IReadOnlyCollection<string> SupportedFamilies => Families.Keys;
 
     public FontResolverInfo? ResolveTypeface(string familyName, bool bold, bool italic)
     {

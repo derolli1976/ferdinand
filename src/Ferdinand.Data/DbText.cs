@@ -56,22 +56,42 @@ public sealed class DuplicateInvoiceNumberException(string number, Exception? in
     public string Number { get; } = number;
 }
 
-/// <summary>Der Ablagepfad ist bereits einer anderen finalisierten Rechnung zugeordnet (UNIQUE-Index, Schema v3).</summary>
+/// <summary>Der Ablagepfad ist bereits einer anderen finalisierten Rechnung zugeordnet (eindeutiger Index <c>ux_invoices_pdf_path</c>).</summary>
 public sealed class DuplicatePdfPathException(string pdfPath, Exception? inner = null)
     : InvalidOperationException($"In der Ablage ist bereits eine finalisierte Rechnung unter „{pdfPath}“ eingetragen.", inner)
 {
     public string PdfPath { get; } = pdfPath;
 }
 
+/// <summary>
+/// Auswertung von SQLite-Fehlern. SQLite meldet verletzte eindeutige Indizes mit den Spalten („UNIQUE constraint failed:
+/// Tabelle.Spalte, …“), nicht mit dem Indexnamen; die Sperr-Trigger mit <see cref="LockedMessage"/>.
+/// </summary>
 internal static class SqliteErrors
 {
-    private const int Constraint = 19;
+    /// <summary>SQLite-Fehlercode SQLITE_CONSTRAINT (UNIQUE, CHECK, RAISE(ABORT) in Triggern).</summary>
+    public const int Constraint = 19;
 
-    public static bool IsLocked(SqliteException ex) => ex.SqliteErrorCode == Constraint && ex.Message.Contains("invoice_locked");
+    /// <summary>Meldung der Sperr-Trigger für finalisierte Rechnungen (<c>RAISE(ABORT, …)</c> in <see cref="Schema"/>).</summary>
+    public const string LockedMessage = "invoice_locked";
 
-    public static bool IsDuplicateNumber(SqliteException ex) =>
-        ex.SqliteErrorCode == Constraint && ex.Message.Contains("invoices.sender_id, invoices.number");
+    /// <summary>Meldungsteil zum Index <c>ux_invoices_sender_number</c>.</summary>
+    private const string DuplicateNumberColumns = "invoices.sender_id, invoices.number";
 
-    public static bool IsDuplicatePdfPath(SqliteException ex) =>
-        ex.SqliteErrorCode == Constraint && ex.Message.Contains("invoices.pdf_path");
+    /// <summary>Meldungsteil zum Index <c>ux_invoices_pdf_path</c>.</summary>
+    private const string DuplicatePdfPathColumns = "invoices.pdf_path";
+
+    /// <summary>Meldungsteil zum Index <c>ux_recipients_customer_number</c>.</summary>
+    private const string DuplicateCustomerNumberColumns = "customer_number";
+
+    public static bool IsLocked(SqliteException ex) => IsConstraint(ex, LockedMessage);
+
+    public static bool IsDuplicateNumber(SqliteException ex) => IsConstraint(ex, DuplicateNumberColumns);
+
+    public static bool IsDuplicatePdfPath(SqliteException ex) => IsConstraint(ex, DuplicatePdfPathColumns);
+
+    public static bool IsDuplicateCustomerNumber(SqliteException ex) => IsConstraint(ex, DuplicateCustomerNumberColumns);
+
+    private static bool IsConstraint(SqliteException ex, string messagePart) =>
+        ex.SqliteErrorCode == Constraint && ex.Message.Contains(messagePart, StringComparison.Ordinal);
 }

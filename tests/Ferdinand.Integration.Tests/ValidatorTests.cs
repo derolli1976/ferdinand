@@ -1,6 +1,6 @@
-using Ferdinand.Output;
 using Ferdinand.Output.Layout;
-using Ferdinand.Output.Tests;
+using Ferdinand.Output;
+using Ferdinand.TestSupport;
 
 namespace Ferdinand.Integration.Tests;
 
@@ -10,7 +10,7 @@ namespace Ferdinand.Integration.Tests;
 /// </summary>
 public class ValidatorTests
 {
-    private static readonly string OutDir = Path.Combine(Mustang.RepoRoot, "artifacts", "beispiele");
+    private static readonly string OutDir = RepoPaths.File(Path.Combine("artifacts", "beispiele"));
 
     public static TheoryData<string, string> Cases()
     {
@@ -26,7 +26,7 @@ public class ValidatorTests
     public void FinalDocument_PassesMustang(string sample, string letterhead)
     {
         var invoice = Samples.All().Single(c => c.Name == sample).Invoice;
-        var template = File.ReadAllBytes(Path.Combine(Mustang.RepoRoot, "assets", "vorlagen", $"briefbogen-muster-{letterhead}.pdf"));
+        var template = File.ReadAllBytes(RepoPaths.Letterhead(letterhead));
 
         var sender = letterhead == "service" ? Samples.ServiceSender() : Samples.Sender();
         var doc = new InvoiceDocumentGenerator().CreateFinal(invoice, sender, template, LayoutConfig.Default);
@@ -46,7 +46,7 @@ public class ValidatorTests
     public void WithoutSanitizer_PdfACheckFails()
     {
         var invoice = Samples.All().First().Invoice;
-        var template = File.ReadAllBytes(Path.Combine(Mustang.RepoRoot, "assets", "vorlagen", "briefbogen-muster-etiketten.pdf"));
+        var template = File.ReadAllBytes(RepoPaths.Letterhead("etiketten"));
         var calc = Ferdinand.Core.Calculation.InvoiceCalculator.Calculate(invoice);
         var visual = Ferdinand.Output.Pdf.InvoicePdfRenderer.Render(
             new(invoice, Samples.Sender(), calc, template, LayoutConfig.Default, Draft: false)).Pdf;
@@ -65,7 +65,7 @@ public class ValidatorTests
     public void Preview_IsWrittenForVisualCheck()
     {
         var invoice = Samples.All().Single(c => c.Name == "gemischt_tsd").Invoice with { Number = null };
-        var template = File.ReadAllBytes(Path.Combine(Mustang.RepoRoot, "assets", "vorlagen", "briefbogen-muster-etiketten.pdf"));
+        var template = File.ReadAllBytes(RepoPaths.Letterhead("etiketten"));
         var preview = new InvoiceDocumentGenerator().Preview(invoice, Samples.Sender(), template, LayoutConfig.Default);
 
         Directory.CreateDirectory(OutDir);

@@ -2,6 +2,11 @@ using Ferdinand.Core.Model;
 
 namespace Ferdinand.Core.Tests;
 
+/// <summary>
+/// Knappe Rechnungsdaten für die Rechen- und Prüfregeln: nur Pflichtangaben (keine Fälligkeit, Zahlungsbedingung,
+/// Kontaktdaten oder Kundennummer), damit jede Prüfung genau die erwarteten Meldungen liefert. Bewusst getrennt von
+/// den Beispielrechnungen in Ferdinand.TestSupport, die vollständige Rechnungen für Ausgabe und Ablauf liefern.
+/// </summary>
 internal static class TestData
 {
     public static SenderCompany Sender() => new()

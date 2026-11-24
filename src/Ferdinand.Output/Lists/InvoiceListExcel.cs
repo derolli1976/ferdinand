@@ -1,6 +1,7 @@
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
+using Ferdinand.Output.Layout;
 
 namespace Ferdinand.Output.Lists;
 
@@ -117,9 +118,9 @@ public static class InvoiceListExcel
             new NumberingFormat { NumberFormatId = 165, FormatCode = "#,##0.00 \"€\";[Red]-#,##0.00 \"€\"" })
         { Count = 2 },
         new Fonts(
-            new Font(new FontSize { Val = 10 }, new FontName { Val = "Arial" }),
-            new Font(new Bold(), new FontSize { Val = 10 }, new FontName { Val = "Arial" }),
-            new Font(new Bold(), new FontSize { Val = 14 }, new FontName { Val = "Arial" }))
+            new Font(new FontSize { Val = 10 }, new FontName { Val = LayoutConfig.DefaultFontFamily }),
+            new Font(new Bold(), new FontSize { Val = 10 }, new FontName { Val = LayoutConfig.DefaultFontFamily }),
+            new Font(new Bold(), new FontSize { Val = 14 }, new FontName { Val = LayoutConfig.DefaultFontFamily }))
         { Count = 3 },
         new Fills(
             new Fill(new PatternFill { PatternType = PatternValues.None }),

@@ -21,6 +21,17 @@ public static class PreviewFiles
     }
 
     /// <summary>
+    /// Löscht eine temporäre Datei (Vorschau, Druckkopie). Reines Aufräumen: Ist die Datei noch geöffnet oder fehlen
+    /// Rechte, bleibt sie liegen und wird beim nächsten Start mit <see cref="DeleteOld"/> entfernt.
+    /// </summary>
+    public static void TryDelete(string? path)
+    {
+        if (path is null) return;
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
     /// Löscht Vorschauen, die älter als <paramref name="maxAge"/> sind; Fehler (Datei geöffnet, keine Rechte)
     /// werden ignoriert. Liefert die Anzahl gelöschter Dateien.
     /// </summary>

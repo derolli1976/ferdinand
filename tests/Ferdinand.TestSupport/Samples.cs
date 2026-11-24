@@ -1,6 +1,6 @@
 using Ferdinand.Core.Model;
 
-namespace Ferdinand.Output.Tests;
+namespace Ferdinand.TestSupport;
 
 /// <summary>Testrechnungen (fiktive Daten).</summary>
 public static class Samples
@@ -72,7 +72,7 @@ public static class Samples
         Recipient = inv.Recipient with { Address = inv.Recipient.Address with { CountryCode = country, Postcode = "1010", City = "Auslandstadt" }, VatId = vat },
     };
 
-    /// <summary>Alle fachlichen Fälle aus Phase 0 und 1 – Name → Rechnung.</summary>
+    /// <summary>Alle fachlichen Beispielfälle – Name → Rechnung. Der Name ist zugleich der Dateiname unter artifacts/beispiele.</summary>
     public static IEnumerable<(string Name, Invoice Invoice)> All()
     {
         yield return ("rundung_122", Invoice("T-01", Line("Kleinteil", 1, "STK", 1.22m, description: "Testposition\nzweite Zeile")));
@@ -88,7 +88,7 @@ public static class Samples
             Kind = InvoiceKind.Correction, CorrectedInvoiceNumber = "RE-2026-0001", CorrectedInvoiceDate = new DateOnly(2026, 11, 1),
             PaymentTerms = "Der Betrag wird Ihrem Konto gutgeschrieben.", DueDate = null,
         });
-        // Phase 5: Storno (alle Positionen, gemischte Sätze, Rundungszeile) und Teilkorrektur mit Erstattungshinweis
+        // Storno (alle Positionen, gemischte Sätze, Rundungszeile) und Teilkorrektur mit Erstattungshinweis
         yield return ("storno", Invoice("ST-01",
             Line("Etiketten", 25, "TSD", 12.50m, description: "Format 50x30 mm"),
             Line("Fachbuch", 3, "STK", 24.99m, 7)) with
@@ -108,18 +108,18 @@ public static class Samples
         yield return ("nicht_steuerbar_O", Invoice("T-09", Line("Entschädigung", 1, "PAU", 250m, cat: TaxCategory.O)));
         yield return ("gemischt_S_E", Invoice("T-10", Line("Etiketten", 2, "TSD", 12.50m), Line("Schulung", 1, "PAU", 300m, cat: TaxCategory.E)));
         yield return ("kleinstpreis", Invoice("T-11", Line("Kleinteil", 12_500, "STK", 0.0279m)));
-        // Phase 5b: ohne Fälligkeit und Zahlungsbedingung („Zahlbar sofort“, BR-CO-25), abweichende Lieferanschrift
+        // ohne Fälligkeit und Zahlungsbedingung („Zahlbar sofort“, BR-CO-25), abweichende Lieferanschrift
         yield return ("sofort_lieferanschrift", Invoice("T-13", Line("Etiketten", 4, "TSD", 12.50m)) with
         {
             PaymentTerms = null, DueDate = null,
             DeliveryAddress = new Address { Name = "Kunde AG Zentrallager", Street = "Hafenstraße 1", Postcode = "20457", City = "Hamburg", CountryCode = "DE" },
         });
         yield return ("kg_bruch", Invoice("T-12", Line("Granulat", 2.345m, "KG", 9.99m), Line("Nieten", 99_999, "STK", 0.0013m), Line("Granulat fein", 0.333m, "KG", 1234.56m, 7)));
-        yield return ("zeitraum", Invoice("T-13", Line("Wartung", 1, "PAU", 595m, description: "Monatliche Wartung")) with
+        yield return ("zeitraum", Invoice("T-14", Line("Wartung", 1, "PAU", 595m, description: "Monatliche Wartung")) with
         {
             ServiceDate = null, ServicePeriodStart = new DateOnly(2026, 11, 1), ServicePeriodEnd = new DateOnly(2026, 11, 30),
         });
-        // Phase 11: Nettoeinzelpreise (Steuer aufgeschlagen, kein Rundungsbetrag)
+        // Nettoeinzelpreise (Steuer aufgeschlagen, kein Rundungsbetrag)
         yield return ("netto_gemischt_tsd", Invoice("N-01",
             Line("Etiketten", 25, "TSD", 10.50m, description: "Format 50x30 mm\nweiß, permanent haftend"),
             Line("Fachbuch", 3, "STK", 23.36m, 7, description: "Druckausgabe"),

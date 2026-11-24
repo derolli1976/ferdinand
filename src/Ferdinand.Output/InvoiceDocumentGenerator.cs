@@ -31,7 +31,7 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
     {
         var calc = InvoiceCalculator.Calculate(invoice);
         var render = InvoicePdfRenderer.Render(new RenderRequest(WithPaymentTerms(invoice, calc), sender, calc, templatePdf, layout, Draft: watermark, Demo));
-        return render with { Pdf = PdfASanitizer.Sanitize(render.Pdf, out _) };
+        return render with { Pdf = PdfASanitizer.Sanitize(render.Pdf) };
     }
 
     /// <summary>
@@ -57,7 +57,7 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
         if (render.Blocking.Count > 0)
             throw new DocumentGenerationException(string.Join(Environment.NewLine, render.Blocking));
 
-        var visual = PdfASanitizer.Sanitize(render.Pdf, out _);
+        var visual = PdfASanitizer.Sanitize(render.Pdf);
         var pdf = writer.CreatePdfA3(visual, invoice, sender, calc);
         var xml = writer.CreateXml(invoice, sender, calc);
         var hash = Convert.ToHexStringLower(SHA256.HashData(pdf));

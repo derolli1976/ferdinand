@@ -1,81 +1,11 @@
 using Ferdinand.Core.Calculation;
 using Ferdinand.Output.Layout;
 using Ferdinand.Output.Pdf;
-using PdfSharp.Pdf.IO;
-using static Ferdinand.Output.Tests.Samples;
+using static Ferdinand.TestSupport.Samples;
 
 namespace Ferdinand.Output.Tests;
 
-public class TemplateInspectorTests
-{
-    private static byte[] Mock(string name) =>
-        File.ReadAllBytes(Path.Combine(RepoRoot(), "assets", "vorlagen", $"briefbogen-muster-{name}.pdf"));
-
-    internal static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Ferdinand.slnx"))) dir = dir.Parent;
-        return dir!.FullName;
-    }
-
-    public static TheoryData<string, bool> Cases()
-    {
-        var data = new TheoryData<string, bool>();
-        foreach (var (name, rejected) in TestTemplates.Cases()) data.Add(name, rejected);
-        return data;
-    }
-
-    [Theory]
-    [MemberData(nameof(Cases))]
-    public void Inspect_FindsExpectedProblem(string name, bool rejected)
-    {
-        var r = TemplateInspector.Inspect(TestTemplates.Create(name));
-        Assert.True(rejected != r.Accepted, $"{name}: {string.Join(" | ", r.Errors)}");
-        if (rejected) Assert.Contains(r.Errors, e => e.Contains("PDF/A") || e.Contains("neu exportieren"));
-    }
-
-    [Theory]
-    [InlineData("etiketten")]
-    [InlineData("service")]
-    public void MockLetterheads_AreAccepted_InterpolateNoted(string name)
-    {
-        var r = TemplateInspector.Inspect(Mock(name));
-        Assert.True(r.Accepted, string.Join(" | ", r.Errors));
-        Assert.Contains(r.Notes, n => n.Contains("Interpolate"));
-    }
-
-    [Fact]
-    public void Specific_Messages()
-    {
-        Assert.Contains(TemplateInspector.Inspect(TestTemplates.Create("schrift_nicht_eingebettet")).Errors, e => e.Contains("Helvetica"));
-        Assert.Contains(TemplateInspector.Inspect(TestTemplates.Create("lzw_grafik")).Errors, e => e.Contains("LZW"));
-        Assert.Contains(TemplateInspector.Inspect(TestTemplates.Create("cmyk_bild")).Errors, e => e.Contains("CMYK"));
-        Assert.Contains(TemplateInspector.Inspect(TestTemplates.Create("javascript_links")).Notes, n => n.Contains("Links"));
-    }
-
-    [Fact]
-    public void PasswordProtected_IsRejected()
-    {
-        var r = TemplateInspector.Inspect(TestTemplates.Create("kennwort"));
-        Assert.False(r.Accepted);
-        Assert.Contains(r.Errors, e => e.Contains("kennwort"));
-    }
-
-    [Fact]
-    public void NotAPdf_IsRejected() =>
-        Assert.False(TemplateInspector.Inspect("Hallo"u8.ToArray()).Accepted);
-
-    [Fact]
-    public void Sanitizer_RemovesLinksAndPageActions()
-    {
-        var clean = PdfASanitizer.Sanitize(TestTemplates.Create("javascript_links"), out var n);
-        Assert.True(n >= 2);
-        var page = PdfReader.Open(new MemoryStream(clean), PdfDocumentOpenMode.Import).Pages[0];
-        Assert.False(page.Elements.ContainsKey("/Annots"));
-        Assert.False(page.Elements.ContainsKey("/AA"));
-    }
-}
-
+/// <summary>Layout je Absendefirma: ungünstigste Beispielrechnung, gemessene Ausdehnung, Überlappungen, Prüfregeln, JSON.</summary>
 public class LayoutTests
 {
     private static RenderResult Render(LayoutConfig layout, Ferdinand.Core.Model.Invoice? inv = null)
@@ -142,6 +72,7 @@ public class LayoutTests
     {
         var l = LayoutConfig.Default with { Info = new Block(120, 45, 70), FontFamily = "Calibri", PrintSenderLine = false };
         Assert.Equal(l, LayoutConfig.FromJson(l.ToJson()));
+        Assert.Equal(LayoutConfig.Default, LayoutConfig.FromJson(null)); // kein gespeichertes Layout → Standard
 
         // Älteres JSON ohne neuere Eigenschaften → Standardwerte
         var old = LayoutConfig.FromJson("""{ "Address": { "X": 20, "Y": 60, "Width": 80 } }""");

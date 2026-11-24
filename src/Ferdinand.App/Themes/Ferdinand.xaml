@@ -24,6 +24,8 @@
     <SolidColorBrush x:Key="HeaderBackground" Color="#F1F3F6" />
     <SolidColorBrush x:Key="ReadOnlyBackground" Color="#F5F6F8" />
     <SolidColorBrush x:Key="HoverBackground" Color="#EEF2F7" />
+    <!-- Fläche hinter einer Seitenvorschau (Layout-Editor) -->
+    <SolidColorBrush x:Key="PageBackdrop" Color="#E9ECEF" />
 
     <SolidColorBrush x:Key="ErrorBrush" Color="#B00020" />
     <SolidColorBrush x:Key="OkBrush" Color="#1B7F3A" />

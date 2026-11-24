@@ -1,45 +1,29 @@
 using Ferdinand.App.Services;
 using Ferdinand.App.ViewModels;
-using Ferdinand.Application;
 using Ferdinand.Output.Layout;
-using Ferdinand.Output.Tests;
-using Microsoft.Data.Sqlite;
+using Ferdinand.TestSupport;
 
 namespace Ferdinand.App.Tests;
 
-public sealed class LayoutEditorTests : IDisposable
+/// <summary>Layout-Editor und Briefbogen je Absendefirma: Speichern, Ziehen, Zahleneingabe, Vorschau, Überlappung, Hochladen.</summary>
+public sealed class LayoutEditorTests : AppTestContext
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-app-tests", Guid.NewGuid().ToString("N"));
-    private readonly AppServices _services;
-    private readonly FakeUi _ui = new();
-    private readonly long _senderId;
-
-    public LayoutEditorTests()
-    {
-        _services = new AppServices(new AppSettings { DataDirectory = _dir });
-        _senderId = _services.Senders.Insert(Samples.Sender() with { Id = 0 });
-    }
-
-    public void Dispose()
-    {
-        SqliteConnection.ClearAllPools();
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
-    }
-
-    private LayoutEditorViewModel Editor() => new(_services, _ui, _services.Senders.Get(_senderId)!);
+    private LayoutEditorViewModel Editor() => new(Services, Ui, Services.Senders.Get(SenderId)!);
 
     private string WriteTemp(string name, byte[] pdf)
     {
-        Directory.CreateDirectory(_dir);
-        var path = Path.Combine(_dir, name);
+        Directory.CreateDirectory(Dir);
+        var path = Path.Combine(Dir, name);
         File.WriteAllBytes(path, pdf);
         return path;
     }
 
+    // ------------------------------------------------------------------ Layout bearbeiten und speichern
+
     [Fact]
     public void Opens_WithStoredLayout_NotDirty()
     {
-        _services.Workflow.SaveLayout(_senderId, LayoutConfig.Default with { Info = new Block(120, 45, 70) });
+        Services.Workflow.SaveLayout(SenderId, LayoutConfig.Default with { Info = new Block(120, 45, 70) });
         var vm = Editor();
         Assert.Equal(120, vm.InfoX);
         Assert.Equal(45, vm.InfoY);
@@ -57,7 +41,7 @@ public sealed class LayoutEditorTests : IDisposable
         Assert.True(vm.IsDirty);
         vm.SaveCommand.Execute(null);
 
-        var stored = _services.Workflow.LoadTemplate(_senderId).Layout;
+        var stored = Services.Workflow.LoadTemplate(SenderId).Layout;
         Assert.Equal(60, stored.Address.Y);
         Assert.Equal("Calibri", stored.FontFamily);
         Assert.False(vm.IsDirty);
@@ -66,14 +50,14 @@ public sealed class LayoutEditorTests : IDisposable
     [Fact]
     public void Save_BrokenTemplate_SavesLayout_ButReportsFailedCheck()
     {
-        _services.Senders.SetTemplate(_senderId, "kaputt.pdf", "kein PDF"u8.ToArray());
+        Services.Senders.SetTemplate(SenderId, "kaputt.pdf", "kein PDF"u8.ToArray());
         var vm = Editor();
         vm.AddressY = 60;
 
         Assert.True(vm.TrySave());
 
-        Assert.Equal(60, _services.Workflow.LoadTemplate(_senderId).Layout.Address.Y);
-        Assert.Contains(_ui.Messages, m => m.StartsWith("INFO: Das Layout wurde gespeichert, konnte aber nicht mit der Beispielrechnung geprüft werden"));
+        Assert.Equal(60, Services.Workflow.LoadTemplate(SenderId).Layout.Address.Y);
+        Assert.Contains(Ui.Messages, m => m.StartsWith("INFO: Das Layout wurde gespeichert, konnte aber nicht mit der Beispielrechnung geprüft werden"));
     }
 
     [Fact]
@@ -83,8 +67,8 @@ public sealed class LayoutEditorTests : IDisposable
         vm.BodyWidth = 300;
         Assert.True(vm.HasProblems);
         Assert.False(vm.TrySave());
-        Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR: Layout nicht gespeichert"));
-        Assert.Equal(LayoutConfig.Default, _services.Workflow.LoadTemplate(_senderId).Layout);
+        Assert.Contains(Ui.Messages, m => m.StartsWith("ERROR: Layout nicht gespeichert"));
+        Assert.Equal(LayoutConfig.Default, Services.Workflow.LoadTemplate(SenderId).Layout);
     }
 
     [Fact]
@@ -114,7 +98,7 @@ public sealed class LayoutEditorTests : IDisposable
     [Fact]
     public void Reset_RestoresDefault()
     {
-        _services.Workflow.SaveLayout(_senderId, LayoutConfig.Default with { FontSize = 11 });
+        Services.Workflow.SaveLayout(SenderId, LayoutConfig.Default with { FontSize = 11 });
         var vm = Editor();
         vm["AddressX"] = "2.5"; // Fehleingabe in einem Feld, dessen Wert sich beim Zurücksetzen nicht ändert
         vm.ResetToDefaultCommand.Execute(null);
@@ -125,30 +109,7 @@ public sealed class LayoutEditorTests : IDisposable
         Assert.True(vm.TrySave());
     }
 
-    [Fact]
-    public void Preview_WorstCaseAndLatestInvoice_ReportExtents()
-    {
-        _services.Invoices.CreateDraft(Samples.All().First().Invoice with { SenderId = _senderId });
-        var vm = Editor();
-        Assert.Equal(2, vm.PreviewDataOptions.Count);
-
-        var worst = vm.RenderPreview(vm.ToLayout(), LayoutPreviewData.WorstCase);
-        var latest = vm.RenderPreview(vm.ToLayout(), LayoutPreviewData.LatestInvoice);
-        Assert.True(worst.Extents.ContentBottom > latest.Extents.ContentBottom); // Beispiel ist der ungünstigere Fall
-
-        vm.ApplyPreview(worst);
-        Assert.Equal(worst.Extents, vm.Extents);
-        Assert.True(vm.FrameHeight(LayoutBlock.Address) > 20);
-    }
-
-    [Fact]
-    public void Preview_OverlapWarning_IsListed()
-    {
-        var vm = Editor();
-        vm.BodyY = 70; // Rechnungsinhalt beginnt im Anschriftfeld
-        vm.ApplyPreview(vm.RenderPreview(vm.ToLayout(), LayoutPreviewData.WorstCase));
-        Assert.Contains(vm.Problems, p => p.Contains("Anschriftfeld reicht bis"));
-    }
+    // ------------------------------------------------------------------ Zahleneingabe
 
     [Fact]
     public void NumberText_DotAsDecimal_IsRejected_AndBlocksSave()
@@ -163,14 +124,14 @@ public sealed class LayoutEditorTests : IDisposable
         Assert.Contains(vm.Problems, p => p.StartsWith("Anschriftfeld X") && p.Contains(De.CommaHint));
         Assert.True(vm.IsDirty);
         Assert.False(vm.TrySave());
-        Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR: Layout nicht gespeichert") && m.Contains("Anschriftfeld X"));
+        Assert.Contains(Ui.Messages, m => m.StartsWith("ERROR: Layout nicht gespeichert") && m.Contains("Anschriftfeld X"));
 
         vm["AddressX"] = "22,5";
         Assert.Equal(22.5, vm.AddressX);
         Assert.Equal("22,5", vm["AddressX"]);
         Assert.DoesNotContain(vm.Problems, p => p.StartsWith("Anschriftfeld X"));
         Assert.True(vm.TrySave());
-        Assert.Equal(22.5, _services.Workflow.LoadTemplate(_senderId).Layout.Address.X);
+        Assert.Equal(22.5, Services.Workflow.LoadTemplate(SenderId).Layout.Address.X);
     }
 
     [Fact]
@@ -208,11 +169,57 @@ public sealed class LayoutEditorTests : IDisposable
         Assert.Equal("50,", vm["InfoY"]);
     }
 
+    // ------------------------------------------------------------------ Vorschau: Überlappung ist ein Fehler, Überlauf ein Hinweis
+
+    [Fact]
+    public void Preview_WorstCaseAndLatestInvoice_ReportExtents()
+    {
+        Services.Invoices.CreateDraft(Samples.All().First().Invoice with { SenderId = SenderId });
+        var vm = Editor();
+        Assert.Equal(2, vm.PreviewDataOptions.Count);
+
+        var worst = vm.RenderPreview(vm.ToLayout(), LayoutPreviewData.WorstCase);
+        var latest = vm.RenderPreview(vm.ToLayout(), LayoutPreviewData.LatestInvoice);
+        Assert.True(worst.Extents.ContentBottom > latest.Extents.ContentBottom); // Beispiel ist der ungünstigere Fall
+
+        vm.ApplyPreview(worst);
+        Assert.Equal(worst.Extents, vm.Extents);
+        Assert.True(vm.FrameHeight(LayoutBlock.Address) > 20);
+    }
+
+    [Fact]
+    public void LayoutEditor_Overlap_IsError_AndBlocksSave()
+    {
+        var vm = new LayoutEditorViewModel(Services, Ui, Services.Senders.Get(SenderId)!);
+        vm.BodyY = 70; // Rechnungsinhalt beginnt im Anschriftfeld
+        vm.ApplyPreview(vm.RenderPreview(vm.ToLayout(), LayoutPreviewData.WorstCase));
+        var overlap = Assert.Single(vm.Problems, p => p.Contains("Anschriftfeld reicht bis"));
+        Assert.False(overlap.StartsWith("Hinweis"));
+
+        Assert.False(vm.TrySave());
+        Assert.Contains(Ui.Messages, m => m.StartsWith("ERROR: Layout nicht gespeichert") && m.Contains("Anschriftfeld reicht bis"));
+        Assert.Equal(Ferdinand.Output.Layout.LayoutConfig.Default.Body.Y, Services.Workflow.LoadTemplate(SenderId).Layout.Body.Y);
+    }
+
+    [Fact]
+    public void LayoutEditor_Overflow_RemainsHint_SaveAllowed()
+    {
+        var vm = new LayoutEditorViewModel(Services, Ui, Services.Senders.Get(SenderId)!);
+        vm.SetBodyBottom(0); // kleinste zulässige Höhe: Beispielrechnung läuft über, überlappt aber nicht
+        var preview = vm.RenderPreview(vm.ToLayout(), LayoutPreviewData.WorstCase);
+        vm.ApplyPreview(preview);
+        Assert.Empty(preview.Overlaps);
+        Assert.Contains(vm.Problems, p => p.StartsWith("Hinweis:") && p.Contains("unteren Rand"));
+        Assert.True(vm.TrySave());
+    }
+
+    // ------------------------------------------------------------------ Briefbogen
+
     [Fact]
     public void ExistingTemplate_IsInspectedOnOpen()
     {
-        // Briefbogen aus einer älteren Version (ohne Prüfung gespeichert)
-        _services.Senders.SetTemplate(_senderId, "alt.pdf", TestTemplates.Create("cmyk_fuellung"));
+        // Briefbogen, der gespeichert wurde, bevor das Programm Briefbögen beim Hochladen prüfte
+        Services.Senders.SetTemplate(SenderId, "alt.pdf", TestTemplates.Create("cmyk_fuellung"));
         var vm = Editor();
         Assert.Contains(vm.TemplateNotes, n => n.StartsWith("Fehler:") && n.Contains("CMYK"));
     }
@@ -220,36 +227,51 @@ public sealed class LayoutEditorTests : IDisposable
     [Fact]
     public void Upload_RejectedTemplate_ShowsReasons_NotStored()
     {
-        var page = new SendersViewModel(_services, _ui);
-        _ui.PickFile = WriteTemp("schrift.pdf", TestTemplates.Create("schrift_nicht_eingebettet"));
+        var page = new SendersViewModel(Services, Ui);
+        Ui.PickFile = WriteTemp("schrift.pdf", TestTemplates.Create("schrift_nicht_eingebettet"));
         page.UploadTemplateCommand.Execute(null);
 
-        Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR:") && m.Contains("nicht eingebettet"));
-        Assert.Null(_services.Senders.GetTemplate(_senderId));
+        Assert.Contains(Ui.Messages, m => m.StartsWith("ERROR:") && m.Contains("nicht eingebettet"));
+        Assert.Null(Services.Senders.GetTemplate(SenderId));
     }
 
     [Fact]
     public void Upload_GoodTemplate_IsStored_WithNotes()
     {
-        var page = new SendersViewModel(_services, _ui);
-        _ui.PickFile = Path.Combine(TestPaths.RepoRoot, "assets", "vorlagen", "briefbogen-muster-service.pdf");
+        var page = new SendersViewModel(Services, Ui);
+        Ui.PickFile = RepoPaths.Letterhead("service");
         page.UploadTemplateCommand.Execute(null);
 
-        Assert.Contains(_ui.Messages, m => m.StartsWith("INFO: Briefbogen gespeichert") && m.Contains("Interpolate"));
-        Assert.Equal("briefbogen-muster-service.pdf", _services.Senders.GetTemplate(_senderId)!.Value.FileName);
+        Assert.Contains(Ui.Messages, m => m.StartsWith("INFO: Briefbogen gespeichert") && m.Contains("Interpolate"));
+        Assert.Equal("briefbogen-muster-service.pdf", Services.Senders.GetTemplate(SenderId)!.Value.FileName);
         Assert.Contains("briefbogen-muster-service.pdf", page.TemplateInfo);
+    }
+
+    [Fact]
+    public void Senders_TemplateTooLarge_IsRejectedBeforeReading()
+    {
+        var vm = new SendersViewModel(Services, Ui);
+        Directory.CreateDirectory(Dir);
+        var file = Path.Combine(Dir, "riesig.pdf");
+        using (var fs = File.Create(file)) fs.SetLength(SendersViewModel.MaxTemplateBytes + 1);
+        Ui.PickFile = file;
+
+        vm.UploadTemplateCommand.Execute(null);
+
+        Assert.Contains(Ui.Messages, m => m.StartsWith("ERROR: Der Briefbogen „riesig.pdf“ ist zu groß") && m.Contains("5 MB"));
+        Assert.Null(Services.Senders.GetTemplate(SenderId));
     }
 
     [Fact]
     public void RemoveTemplate_And_EditLayout()
     {
-        _services.Senders.SetTemplate(_senderId, "x.pdf", TestTemplates.Create("rgb_sauber"));
-        var page = new SendersViewModel(_services, _ui);
+        Services.Senders.SetTemplate(SenderId, "x.pdf", TestTemplates.Create("rgb_sauber"));
+        var page = new SendersViewModel(Services, Ui);
         page.RemoveTemplateCommand.Execute(null);
-        Assert.Null(_services.Senders.GetTemplate(_senderId));
+        Assert.Null(Services.Senders.GetTemplate(SenderId));
         Assert.StartsWith("Kein Briefbogen", page.TemplateInfo);
 
         page.EditLayoutCommand.Execute(null);
-        Assert.Single(_ui.OpenedLayoutEditors);
+        Assert.Single(Ui.OpenedLayoutEditors);
     }
 }

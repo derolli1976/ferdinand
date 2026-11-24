@@ -4,7 +4,7 @@ using static Ferdinand.Core.Tests.TestData;
 
 namespace Ferdinand.Core.Tests;
 
-/// <summary>Phase 11: Rechnen mit Nettoeinzelpreisen (Plan Abschnitt 24).</summary>
+/// <summary>Rechnen mit Nettoeinzelpreisen.</summary>
 public class NetPriceCalculatorTests
 {
     private static decimal D(string s) => decimal.Parse(s, System.Globalization.CultureInfo.InvariantCulture);

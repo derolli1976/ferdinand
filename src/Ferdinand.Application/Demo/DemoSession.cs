@@ -1,7 +1,7 @@
 namespace Ferdinand.Application.Demo;
 
 /// <summary>
-/// Eine Demo-Sitzung (<c>Ferdinand.exe --demo</c>, Plan Abschnitt 25): frischer Datenordner
+/// Eine Demo-Sitzung (<c>Ferdinand.exe --demo</c>) zum Ausprobieren ohne Folgen: frischer Datenordner
 /// <c>%TEMP%\Ferdinand\Demo-&lt;zufällig&gt;</c> mit den Demodaten (<see cref="DemoSeeder"/>). Echte Einstellungen, echter
 /// Datenordner und deren Sitzungssperre bleiben unberührt. <see cref="Dispose"/> löscht den Ordner; Reste abgestürzter
 /// Sitzungen räumt der nächste Start weg (<see cref="CleanupStale"/>).
@@ -16,12 +16,12 @@ public sealed class DemoSession : IDisposable
 
     private SessionLock? _lock;
 
-    private DemoSession(string directory, SessionLock sessionLock, DemoSeeder.Result data)
+    private DemoSession(AppSettings settings, SessionLock sessionLock, DemoSeeder.Result data)
     {
-        Directory = directory;
+        Directory = settings.DataDirectory;
         _lock = sessionLock;
         Data = data;
-        Settings = new AppSettings { DataDirectory = directory, IsDemo = true };
+        Settings = settings;
     }
 
     /// <summary>Datenordner dieser Sitzung (Datenbank und Ablage).</summary>
@@ -42,7 +42,7 @@ public sealed class DemoSession : IDisposable
         {
             var settings = new AppSettings { DataDirectory = directory, IsDemo = true };
             var data = DemoSeeder.Seed(settings, today);
-            return new DemoSession(directory, sessionLock, data);
+            return new DemoSession(settings, sessionLock, data);
         }
         catch
         {

@@ -1,44 +1,22 @@
-using Ferdinand.App.Services;
 using Ferdinand.App.ViewModels;
-using Ferdinand.Application;
 using Ferdinand.Core.Model;
-using Ferdinand.Output.Tests;
-using Microsoft.Data.Sqlite;
+using Ferdinand.TestSupport;
 
 namespace Ferdinand.App.Tests;
 
-/// <summary>Phase 5: Stornieren, Rechnungskorrektur und Korrektur zu Altrechnungen in Liste und Maske.</summary>
-public sealed class CorrectionUiTests : IDisposable
+/// <summary>Stornieren, Rechnungskorrektur und Korrektur zu Altrechnungen in Liste und Maske.</summary>
+public sealed class CorrectionUiTests : AppTestContext
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-app-tests", Guid.NewGuid().ToString("N"));
-    private readonly AppServices _services;
-    private readonly FakeUi _ui = new();
-    private readonly long _senderId;
-
-    public CorrectionUiTests()
-    {
-        _services = new AppServices(new AppSettings { DataDirectory = _dir });
-        _senderId = _services.Senders.Insert(Samples.Sender() with { Id = 0 });
-    }
-
-    public void Dispose()
-    {
-        SqliteConnection.ClearAllPools();
-        if (Directory.Exists(_dir))
-            foreach (var f in Directory.GetFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
-    }
-
     private long FinalizedOriginal(string number = "RE-A")
     {
-        var id = _services.Invoices.CreateDraft(Samples.All().Single(c => c.Name == "gemischt_tsd").Invoice with { SenderId = _senderId, Number = number });
-        Assert.True(_services.Workflow.Finalize(id).Success);
+        var id = Services.Invoices.CreateDraft(Samples.All().Single(c => c.Name == "gemischt_tsd").Invoice with { SenderId = SenderId, Number = number });
+        Assert.True(Services.Workflow.Finalize(id).Success);
         return id;
     }
 
     private MainViewModel MainWith(string number)
     {
-        var main = new MainViewModel(_services, _ui);
+        var main = new MainViewModel(Services, Ui);
         main.Selected = main.Invoices.Single(r => r.Number == number);
         return main;
     }
@@ -52,12 +30,12 @@ public sealed class CorrectionUiTests : IDisposable
         Assert.True(main.CorrectionCommand.CanExecute(null));
 
         main.CancelCommand.Execute(null);
-        var editor = Assert.Single(_ui.OpenedEditors);
+        var editor = Assert.Single(Ui.OpenedEditors);
         Assert.True(editor.IsCancellation);
         Assert.True(editor.IsLinkedCorrection);
         Assert.False(editor.CanEditLines);
         Assert.False(editor.CanChangeSender);
-        Assert.Equal("Stornorechnung", editor.IsCorrectionText);
+        Assert.Equal("Stornorechnung", editor.KindTitle);
         Assert.Contains(editor.Totals, t => t.Label == "Stornobetrag");
         Assert.Contains("Storno der Rechnung RE-A", editor.CorrectionHint);
         Assert.Equal(CorrectionTexts.RefundNote, editor.PaymentTerms);
@@ -65,12 +43,12 @@ public sealed class CorrectionUiTests : IDisposable
         // Speichern und erneut öffnen: Bezug und Kennzeichen bleiben erhalten
         editor.Number = "ST-1";
         Assert.True(editor.TrySave());
-        var reopened = new InvoiceEditorViewModel(_services, _ui, _services.Invoices.Get(editor.InvoiceId!.Value)!);
+        var reopened = new InvoiceEditorViewModel(Services, Ui, Services.Invoices.Get(editor.InvoiceId!.Value)!);
         Assert.True(reopened.IsCancellation);
         Assert.NotNull(reopened.CorrectedInvoiceId);
         Assert.False(reopened.HasIssues, string.Join(" | ", reopened.Issues));
 
-        Assert.True(_services.Workflow.Finalize(editor.InvoiceId.Value).Success);
+        Assert.True(Services.Workflow.Finalize(editor.InvoiceId.Value).Success);
         main.Refresh();
         var original = main.Invoices.Single(r => r.Number == "RE-A");
         Assert.Equal("Finalisiert · storniert", original.Status);
@@ -90,10 +68,10 @@ public sealed class CorrectionUiTests : IDisposable
         FinalizedOriginal();
         var main = MainWith("RE-A");
         main.CorrectionCommand.Execute(null);
-        var editor = Assert.Single(_ui.OpenedEditors);
+        var editor = Assert.Single(Ui.OpenedEditors);
 
         Assert.True(editor.CanEditLines);
-        Assert.Equal("Rechnungskorrektur", editor.IsCorrectionText);
+        Assert.Equal("Rechnungskorrektur", editor.KindTitle);
         Assert.Contains("Noch nicht korrigierter Betrag", editor.CorrectionHint);
 
         editor.Number = "KO-1";
@@ -105,7 +83,7 @@ public sealed class CorrectionUiTests : IDisposable
         editor.Lines[2].Clear();
         Assert.False(editor.HasIssues, string.Join(" | ", editor.Issues));
         Assert.True(editor.TrySave());
-        Assert.True(_services.Workflow.Finalize(editor.InvoiceId!.Value).Success);
+        Assert.True(Services.Workflow.Finalize(editor.InvoiceId!.Value).Success);
 
         main.Refresh();
         main.Selected = main.Invoices.Single(r => r.Number == "RE-A");
@@ -117,9 +95,9 @@ public sealed class CorrectionUiTests : IDisposable
     [Fact]
     public void ExternalCorrection_HasEditableReference_NoLimit()
     {
-        var main = new MainViewModel(_services, _ui);
+        var main = new MainViewModel(Services, Ui);
         main.ExternalCorrectionCommand.Execute(null);
-        var editor = Assert.Single(_ui.OpenedEditors);
+        var editor = Assert.Single(Ui.OpenedEditors);
 
         Assert.True(editor.IsExternalCorrection);
         Assert.False(editor.IsLinkedCorrection);
@@ -134,29 +112,29 @@ public sealed class CorrectionUiTests : IDisposable
     [Fact]
     public void Storno_DoesNotOverwriteRecipientMasterData()
     {
-        var recipientId = _services.Recipients.Insert(Samples.Invoice("x").Recipient);
-        var id = _services.Invoices.CreateDraft(Samples.All().Single(c => c.Name == "gemischt_tsd").Invoice with
+        var recipientId = Services.Recipients.Insert(Samples.Invoice("x").Recipient);
+        var id = Services.Invoices.CreateDraft(Samples.All().Single(c => c.Name == "gemischt_tsd").Invoice with
         {
-            SenderId = _senderId, Number = "RE-A", RecipientId = recipientId,
+            SenderId = SenderId, Number = "RE-A", RecipientId = recipientId,
         });
-        Assert.True(_services.Workflow.Finalize(id).Success);
+        Assert.True(Services.Workflow.Finalize(id).Success);
         // Kunde ist inzwischen umgezogen
-        var moved = _services.Recipients.Get(recipientId)!;
-        _services.Recipients.Update(moved with { Address = moved.Address with { Street = "Neue Straße 1" } });
+        var moved = Services.Recipients.Get(recipientId)!;
+        Services.Recipients.Update(moved with { Address = moved.Address with { Street = "Neue Straße 1" } });
 
         MainWith("RE-A").CancelCommand.Execute(null);
-        var editor = Assert.Single(_ui.OpenedEditors);
+        var editor = Assert.Single(Ui.OpenedEditors);
         Assert.False(editor.SaveRecipient);
         editor.Number = "ST-1";
         Assert.True(editor.TrySave());
 
-        Assert.Equal("Neue Straße 1", _services.Recipients.Get(recipientId)!.Address.Street);
+        Assert.Equal("Neue Straße 1", Services.Recipients.Get(recipientId)!.Address.Street);
     }
 
     [Fact]
     public void DraftOriginal_CannotBeCorrected()
     {
-        _services.Invoices.CreateDraft(Samples.All().First().Invoice with { SenderId = _senderId, Number = "RE-D" });
+        Services.Invoices.CreateDraft(Samples.All().First().Invoice with { SenderId = SenderId, Number = "RE-D" });
         var main = MainWith("RE-D");
         Assert.False(main.CancelCommand.CanExecute(null));
         Assert.False(main.CorrectionCommand.CanExecute(null));

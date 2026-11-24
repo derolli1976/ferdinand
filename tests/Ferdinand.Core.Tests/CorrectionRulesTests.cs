@@ -175,7 +175,7 @@ public class CorrectionRulesTests
         Assert.DoesNotContain(CorrectionRules.Validate(storno, original, []), i => i.IsWarning);
     }
 
-    // ---- Phase 11: Preisart ----
+    // ---- Preisart (brutto/netto) ----
 
     [Fact]
     public void Correction_WithOtherPriceMode_IsRejected()

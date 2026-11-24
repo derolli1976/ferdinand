@@ -1,9 +1,8 @@
 using System.Text;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
-using PdfSharp.Pdf.Advanced;
 
-namespace Ferdinand.Output.Tests;
+namespace Ferdinand.TestSupport;
 
 /// <summary>
 /// Künstliche Briefbögen mit je genau einem Merkmal, das PDF/A-3 verletzt (bzw. unkritisch sein soll).
@@ -21,7 +20,7 @@ public static class TestTemplates
         yield return ("lzw_grafik", true);
         yield return ("lzw_seiteninhalt", false); // PDFsharp kodiert den Seiteninhalt beim Übernehmen neu
         yield return ("javascript_links", false);
-        // Erwartung für die folgenden Fälle per Mustang ermittelt (siehe PLAN.md Abschnitt 14)
+        // Erwartung für die folgenden Fälle per Mustang/veraPDF ermittelt (Gegenprobe: TemplateCheckTests)
         yield return ("transparenzgruppe_cmyk_seite", TransparencyGroupPageRejected);
         yield return ("transparenzgruppe_cmyk_grafik", TransparencyGroupFormRejected);
         yield return ("ebenen", false);

@@ -5,7 +5,7 @@ namespace Ferdinand.App.Services;
 /// <summary>Programmname und Version (aus der Assembly; im Release-Build aus dem Git-Tag gesetzt).</summary>
 public static class AppInfo
 {
-    /// <summary>Sichtbarer Programmname (intern heißen Namespaces und Datenordner weiter „Ferdinand“).</summary>
+    /// <summary>Sichtbarer Programmname.</summary>
     public const string Name = "Ferdinand";
 
     public const string Subtitle = "E-Rechnungen für kleine Firmengruppen";
