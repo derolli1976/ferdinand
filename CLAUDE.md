@@ -15,7 +15,7 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 ## Projektstand (Stand 2026-11-24)
 
 - Funktional vollständig für den ersten Einsatz; auf dem Terminal Server getestet. Noch **nicht an Kunden
-  ausgeliefert**. Releases v0.1.0–v0.5.0 gibt es auf GitHub; 1.0.0 bei Auslieferung.
+  ausgeliefert**. Releases v0.1.0–v0.5.1 gibt es auf GitHub; 1.0.0 bei Auslieferung.
 - Review und Refactoring (Altlasten, Fehler, Struktur, Doku) sind abgeschlossen.
 - **`docs/KONZEPT.md`** beschreibt Architektur, Regeln, gültige Entscheidungen und offene Punkte – vor Änderungen
   lesen und neue Entscheidungen/Stände dort fortschreiben (kein Phasenprotokoll; die Geschichte steht in git).
@@ -46,7 +46,9 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
 
 - **Datenbankschema:** Schemaversion 5 ist im Einsatz. Die Struktur einer neuen Datenbank ist per
   `SchemaCompatibilityTests` gegen `tests/Ferdinand.Data.Tests/schema-v5.txt` fixiert. Jede Schemaänderung braucht eine
-  neue Version, eine Migration in `Database.EnsureCreated` und eine neue Momentaufnahme.
+  neue Version, eine Migration in `Database.EnsureCreated` und eine neue Momentaufnahme. Einzige vorhandene
+  Migration: Schema 4 (0.3.0) → 5, getestet mit `schema-v4.db`. Nie Migrationen entfernen, solange eine Datenbank
+  dieses Standes im Einsatz sein kann – vorher beim Nutzer nachfragen.
 - Nach UI-Änderungen Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern. Das Skript sichert die echten
   Benutzereinstellungen und stellt sie danach wieder her.
 - UI-Sichtprüfung per PowerShell UI Automation + Screenshot; owned Windows hängen im UIA-Baum unter dem Hauptfenster.

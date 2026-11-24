@@ -140,9 +140,11 @@ CHECK-Regeln verlangen für Nicht-Entwürfe Nummer, Snapshot, `finalized_at` und
 - **Kein WAL** (Standard-Journal) – WAL ist auf Netzlaufwerken und umgeleiteten Profilen unzuverlässig. Jede
   Verbindung: `synchronous=FULL`, `busy_timeout=5000`, Fremdschlüssel an, kein Pooling.
 - **Schemaversion 5** (`PRAGMA user_version`). `Database.EnsureCreated` legt eine neue Datei in einem Schritt an,
-  öffnet Version 5 und lehnt jede andere Version sowie den WAL-Modus mit `IncompatibleDatabaseException` ab (Meldung,
-  Programmende). Es gibt keine Migrationen.
-- `SchemaCompatibilityTests` vergleicht eine neu angelegte Datenbank mit der Momentaufnahme
+  öffnet Version 5 und stellt eine Datenbank mit Version 4 (Ferdinand 0.3.0) nach einer Sicherungskopie
+  `ferdinand.db.v4.bak` auf Version 5 um (Spalte `price_mode`, alle Rechnungen brutto). Jede andere Version sowie
+  den WAL-Modus lehnt sie mit `IncompatibleDatabaseException` ab (Meldung, Programmende).
+- `SchemaCompatibilityTests` vergleicht eine neu angelegte und eine von Version 4 umgestellte Datenbank
+  (`schema-v4.db`, mit dem SQL von 0.3.0 erzeugt) mit der Momentaufnahme
   `tests/Ferdinand.Data.Tests/schema-v5.txt`. Sie stammt aus einer mit 0.4.0 angelegten Datenbank; 0.4.0 legte auch
   neue Dateien über dieselbe Kette Version 1 → Migrationen 2–5 an, die bestehende Datenbanken durchlaufen haben. So
   bleibt die Datenbank auf dem Terminal Server ohne Umstellung nutzbar.

@@ -49,7 +49,8 @@ unter **Hilfe → Über Ferdinand…**. Benutzerbezogene Hilfsdaten (Vorschau-Zw
 im selben Modus und Ordner. Findet er eine vorhandene Installation, zeigt er zuerst die Seite **„Update“** mit
 Modus („Nur für mich“ / „Für alle Benutzer“), Ordner und Version jeder gefundenen Installation und welche davon
 aktualisiert wird; Moduswahl und Zielordner werden dann nicht abgefragt.
-Datenbank, Ablage und Einstellungen bleiben unverändert. Ein Programm öffnet nur eine Datenbank mit dem Aufbau, den
+Datenbank, Ablage und Einstellungen bleiben erhalten. Eine Datenbank von Version 0.3.0 stellt Ferdinand beim
+ersten Start automatisch um; vorher legt es die Kopie `ferdinand.db.v4.bak` im Datenordner an. Ein Programm öffnet nur eine Datenbank mit dem Aufbau, den
 es kennt; passt er nicht (z. B. weil eine neuere Version sie bereits umgestellt hat), meldet es „Die Datenbank … kann
 mit dieser Programmversion nicht geöffnet werden“ und beendet sich. Bei einem Update deshalb **alle Benutzer**
 gleichzeitig aktualisieren.
@@ -287,6 +288,7 @@ im Demo-Modus“). Für die Einrichtung wichtig:
 | `<Datenordner>\ferdinand.db` | Datenbank (SQLite) |
 | `<Datenordner>\ferdinand.lock` | Sperrdatei (nur eine Person gleichzeitig) |
 | `<Ablage>\<Firma>\<Jahr>\<Nummer>.pdf` | finalisierte Rechnungen, schreibgeschützt |
+| `<Datenordner>\ferdinand.db.v4.bak` | Kopie der Datenbank vor der Umstellung einer Datenbank von Version 0.3.0 |
 | `<Datenordner>\pin-reset` | Notfall-Freigabe: entfernt beim nächsten Start die Admin-PIN (wird danach gelöscht) |
 | `%LOCALAPPDATA%\Programs\Ferdinand` bzw. `C:\Program Files\Ferdinand` | Programmordner (nur für mich bzw. für alle Benutzer); darin `Hilfe\` mit den Anleitungen |
 | `C:\ProgramData\Ferdinand\ferdinand.settings.json` | Speicherorte für alle Benutzer des Rechners (optional) |

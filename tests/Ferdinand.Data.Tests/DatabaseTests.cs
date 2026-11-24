@@ -52,7 +52,8 @@ public sealed class DatabaseTests : IDisposable
 
     [Theory]
     [InlineData(Schema.Version + 1, "neueren Programmversion")]
-    [InlineData(Schema.Version - 1, "unbekannte Schemaversion")]
+    [InlineData(3, "unbekannte Schemaversion")]
+    [InlineData(1, "unbekannte Schemaversion")]
     public void OtherSchemaVersion_IsRejected_AndLeftUnchanged(int version, string expected)
     {
         var db = Create("andere.db");

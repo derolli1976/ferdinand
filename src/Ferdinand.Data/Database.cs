@@ -40,9 +40,13 @@ public sealed class Database
         return connection;
     }
 
+    /// <summary>Pfad der Sicherung, die <see cref="EnsureCreated"/> vor einer Umstellung von Version 4 anlegt.</summary>
+    public string BackupPathV4 => FilePath + ".v4.bak";
+
     /// <summary>
-    /// Legt das Schema in einer neuen, leeren Datei an. Eine vorhandene Datenbank muss genau die Schemaversion
-    /// <see cref="Schema.Version"/> haben und im Standard-Journal (nicht WAL) laufen, sonst wird sie nicht geöffnet.
+    /// Legt das Schema in einer neuen, leeren Datei an. Eine Datenbank mit Schemaversion 4 (Ferdinand 0.3.0) wird nach
+    /// einer Sicherungskopie (<see cref="BackupPathV4"/>) auf <see cref="Schema.Version"/> umgestellt. Jede andere
+    /// Version sowie der WAL-Modus werden abgelehnt.
     /// </summary>
     /// <exception cref="IncompatibleDatabaseException">Andere Schemaversion oder WAL-Modus.</exception>
     public void EnsureCreated()
@@ -56,7 +60,7 @@ public sealed class Database
             throw new IncompatibleDatabaseException(FilePath,
                 $"Sie stammt von einer neueren Programmversion (Schemaversion {version}, dieses Programm kennt {Schema.Version}). " +
                 "Bitte die aktuelle Programmversion verwenden.");
-        if (version != 0 && version != Schema.Version)
+        if (version != 0 && version != Schema.Version && version != 4)
             throw new IncompatibleDatabaseException(FilePath,
                 $"Sie hat die unbekannte Schemaversion {version} (erwartet: {Schema.Version}).");
 
@@ -68,8 +72,11 @@ public sealed class Database
 
         if (version == Schema.Version) return;
 
+        // Schema 4 → 5: vorher kopieren; eine vorhandene Sicherung bleibt unverändert
+        if (version == 4 && !File.Exists(BackupPathV4)) File.Copy(FilePath, BackupPathV4);
+
         using var tx = connection.BeginTransaction(deferred: false);
-        connection.Execute(Schema.Create(), transaction: tx);
+        connection.Execute(version == 4 ? Schema.MigrateFrom4() : Schema.Create(), transaction: tx);
         connection.Execute($"PRAGMA user_version = {Schema.Version};", transaction: tx);
         tx.Commit();
     }

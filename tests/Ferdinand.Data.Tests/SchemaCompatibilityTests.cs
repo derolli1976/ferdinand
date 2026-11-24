@@ -33,6 +33,72 @@ public sealed partial class SchemaCompatibilityTests : IDisposable
         Assert.Equal(expected, Dump(db));
     }
 
+    /// <summary>
+    /// Kopie von <c>schema-v4.db</c>: angelegt mit dem SQL von Ferdinand 0.3.0 (Version 1 + Migrationen 2–4) mit einer
+    /// finalisierten Rechnung (2 Positionen), einem Entwurf, einer Absendefirma ohne Preisart und einem Kunden 10001.
+    /// </summary>
+    private Database CopyOfVersion4()
+    {
+        var path = Path.Combine(_dir, "ferdinand.db");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "schema-v4.db"), path);
+        return new Database(path);
+    }
+
+    [Fact]
+    public void Version4_IsMigrated_ToExactlyTheSnapshotStructure_WithBackup()
+    {
+        var db = CopyOfVersion4();
+        db.EnsureCreated();
+
+        var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema-v5.txt")).ReplaceLineEndings("\n");
+        Assert.Equal(expected, Dump(db));
+
+        using var backup = new SqliteConnection($"Data Source={db.BackupPathV4};Pooling=False;Mode=ReadOnly");
+        backup.Open();
+        Assert.Equal(4, backup.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal(2, backup.ExecuteScalar<long>("SELECT COUNT(*) FROM invoices;"));
+    }
+
+    [Fact]
+    public void Version4_KeepsAllData_InvoicesAndSendersBecomeGross()
+    {
+        var db = CopyOfVersion4();
+        db.EnsureCreated();
+        db.EnsureCreated(); // erneutes Öffnen ändert nichts
+
+        var invoices = new InvoiceRepository(db);
+        var finalized = invoices.Get(1)!;
+        Assert.Equal((Core.Model.InvoiceStatus.Finalized, "RE-2026-0001", 2), (finalized.Status, finalized.Number, finalized.Lines.Count));
+        Assert.Equal(Core.Model.PriceMode.Gross, finalized.PriceMode);
+        Assert.Equal(119m, finalized.Lines[0].UnitPrice);
+        Assert.Equal(Core.Model.InvoiceStatus.Draft, invoices.Get(2)!.Status);
+        Assert.Equal(2, invoices.List().Count);
+        Assert.Equal(Core.Model.PriceMode.Gross, new SenderRepository(db).Get(1)!.PriceMode);
+        Assert.Equal("Kunde AG", new RecipientRepository(db).GetByCustomerNumber("10001")!.Address.Name);
+    }
+
+    [Fact]
+    public void Version4_AfterMigration_FinalizedInvoiceStaysLocked_IncludingPriceMode()
+    {
+        var db = CopyOfVersion4();
+        db.EnsureCreated();
+        using var c = db.Open();
+        Assert.Contains("invoice_locked", Assert.Throws<SqliteException>(() =>
+            c.Execute("UPDATE invoices SET price_mode = 'Net' WHERE id = 1;")).Message);
+        Assert.Contains("invoice_locked", Assert.Throws<SqliteException>(() =>
+            c.Execute("UPDATE invoice_lines SET gross_unit_price = '1' WHERE invoice_id = 1;")).Message);
+        c.Execute("UPDATE invoices SET status = 'Sent', sent_at = '2026-11-25T10:00:00.0000000+01:00' WHERE id = 1;");
+    }
+
+    [Fact]
+    public void Version4_ExistingBackup_IsNotOverwritten()
+    {
+        var db = CopyOfVersion4();
+        File.WriteAllText(db.BackupPathV4, "ältere Sicherung");
+        db.EnsureCreated();
+        Assert.Equal("ältere Sicherung", File.ReadAllText(db.BackupPathV4));
+    }
+
     /// <summary>Struktur der Datenbank als Text (gleiches Format wie die Momentaufnahme).</summary>
     internal static string Dump(Database db)
     {

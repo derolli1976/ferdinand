@@ -37,6 +37,17 @@ internal static class Schema
         """;
     }
 
+    /// <summary>
+    /// Umstellung einer Datenbank mit Schemaversion 4 (Ferdinand 0.3.0) auf Version 5 – dieselbe Änderung wie in 0.4.0:
+    /// Preisart je Rechnung (alle vorhandenen Rechnungen wurden brutto erfasst) und der Sperr-Trigger mit der neuen
+    /// Spalte. Die Preisart der Absendefirmen fehlt in deren JSON und gilt dann als brutto.
+    /// </summary>
+    public static string MigrateFrom4() => $"""
+        ALTER TABLE invoices ADD COLUMN price_mode TEXT NOT NULL DEFAULT 'Gross' CHECK (price_mode IN ('Gross', 'Net'));
+        DROP TRIGGER trg_invoices_locked;
+        {LockTrigger()}
+        """;
+
     public static string Create()
     {
         return $"""
