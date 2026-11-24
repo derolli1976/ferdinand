@@ -84,6 +84,45 @@ public sealed class Phase10UiTests : IDisposable
     }
 
     [Fact]
+    public void Entries_SortByValue_NotByFormattedText_LikeTheView()
+    {
+        // Betrag 9 / 10 / 100 und Datum über den Jahreswechsel: als Text sortiert wäre die Reihenfolge eine andere
+        void Draft(string number, decimal price, DateOnly date) =>
+            _services.Invoices.CreateDraft(Samples.Invoice(number, Samples.Line("x", 1, "STK", price)) with { SenderId = _senderId, InvoiceDate = date });
+        Draft("RE-9", 9m, new DateOnly(2026, 1, 5));
+        Draft("RE-100", 100m, new DateOnly(2025, 12, 10));
+        Draft("RE-10", 10m, new DateOnly(2025, 3, 20));
+        var main = new MainViewModel(_services, _ui);
+        var view = CollectionViewSource.GetDefaultView(main.Invoices);
+
+        // Spalten „Betrag“ und „Datum“ sortieren nach dem Wert (SortMemberPath in MainWindow.xaml)
+        view.SortDescriptions.Add(new SortDescription("Summary.GrossTotal", ListSortDirection.Ascending));
+        Assert.Equal(["RE-9", "RE-10", "RE-100"], main.ListEntries().Select(e => e.Number));
+        Assert.Equal(["RE-9", "RE-10", "RE-100"], view.Cast<InvoiceRow>().Select(r => r.Number));
+
+        view.SortDescriptions.Clear();
+        view.SortDescriptions.Add(new SortDescription("Summary.InvoiceDate", ListSortDirection.Ascending));
+        Assert.Equal(["RE-10", "RE-100", "RE-9"], main.ListEntries().Select(e => e.Number));
+        Assert.Equal(["RE-10", "RE-100", "RE-9"], view.Cast<InvoiceRow>().Select(r => r.Number));
+    }
+
+    [Fact]
+    public void Search_UsesLoadedSenderNames_RefreshReloadsThem()
+    {
+        Finalized("RE-1");
+        var main = new MainViewModel(_services, _ui);
+        var oldName = main.Invoices.Single().SenderName;
+
+        // Umbenennen an der Liste vorbei: die Suche fragt die Firmen nicht bei jedem Tastendruck neu ab
+        _services.Senders.Update(_services.Senders.Get(_senderId)! with { ShortName = "Neuname" });
+        main.Search = "RE";
+        Assert.Equal(oldName, main.Invoices.Single().SenderName);
+
+        main.Refresh(); // z. B. nach „Stammdaten → Absendefirmen…“
+        Assert.Equal("Neuname", main.Invoices.Single().SenderName);
+    }
+
+    [Fact]
     public void ExportExcel_WritesWorkbook_AsksToOpen()
     {
         Finalized("RE-1");

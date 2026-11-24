@@ -168,7 +168,7 @@ public sealed class ViewModelTests : IDisposable
 
         Assert.Equal("300,00 €", vm.Lines[0].LineTotal);
         Assert.Contains(vm.Totals, t => t.Label == "Gesamtbetrag" && t.Amount == "300,00 €" && t.Bold);
-        Assert.Contains(vm.Totals, t => t.Label == "darin 19 % USt" && t.Amount == "47,90 €");
+        Assert.Contains(vm.Totals, t => t.Label == "darin enthalten 19 % USt" && t.Amount == "47,90 €");
         Assert.DoesNotContain(vm.Totals, t => t.Label == "Rundungsdifferenz");
     }
 
@@ -183,6 +183,9 @@ public sealed class ViewModelTests : IDisposable
 
         Assert.Contains(vm.Totals, t => t.Label == "Rundungsdifferenz" && t.Amount == "-0,01 €");
         Assert.Contains(vm.Totals, t => t.Label == "Zahlbetrag" && t.Amount == "1,22 €");
+        // dieselben Zeilen wie im PDF (InvoicePdfRenderer): Netto, USt, Summe, Rundung, Zahlbetrag
+        Assert.Equal(["Nettobetrag", "zzgl. 19 % USt", "Summe", "Rundungsdifferenz", "Zahlbetrag"], vm.Totals.Select(t => t.Label));
+        Assert.Contains(vm.Totals, t => t.Label == "Summe" && t.Amount == "1,23 €");
     }
 
     [Fact]
@@ -477,6 +480,93 @@ public sealed class ViewModelTests : IDisposable
         vm.FreeText = "";
         vm.ApplyLayoutProblems(vm.RenderPreview(writeFile: false)!.LayoutProblems);
         Assert.False(vm.HasIssues, string.Join("; ", vm.Issues));
+    }
+
+    // ------------------------------------------------------------------ R2: Fehler der Vorschau sichtbar
+
+    /// <summary>Editor mit defektem Briefbogen (an der Prüfung beim Hochladen vorbei gespeichert).</summary>
+    private InvoiceEditorViewModel EditorWithBrokenTemplate()
+    {
+        _services.Senders.SetTemplate(_senderId, "kaputt.pdf", "kein PDF"u8.ToArray());
+        var vm = NewEditor();
+        FillValid(vm);
+        return vm;
+    }
+
+    [Fact]
+    public void Editor_Finalize_BrokenTemplate_ShowsPreviewIssue_SaveStillWorks()
+    {
+        var vm = EditorWithBrokenTemplate();
+
+        vm.FinalizeInvoiceCommand.Execute(null);
+
+        Assert.Contains(vm.Issues, i => i.StartsWith(InvoiceEditorViewModel.PreviewFailedPrefix));
+        Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR: Rechnung RE-1 kann noch nicht finalisiert werden")
+                                           && m.Contains(InvoiceEditorViewModel.PreviewFailedPrefix));
+        Assert.Equal(InvoiceStatus.Draft, _services.Invoices.Get(vm.InvoiceId!.Value)!.Status); // gespeichert, nicht finalisiert
+        Assert.True(vm.TrySave());
+
+        // Briefbogen entfernt → nächste Vorschau gelingt, die Meldung verschwindet
+        _services.Senders.RemoveTemplate(_senderId);
+        vm.SelectedSender = null;
+        vm.SelectedSender = vm.Senders.Single(s => s.Id == _senderId);
+        vm.ApplyLayoutProblems(vm.RenderPreview(writeFile: false)!.LayoutProblems);
+        Assert.DoesNotContain(vm.Issues, i => i.StartsWith(InvoiceEditorViewModel.PreviewFailedPrefix));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Editor_Finalize_TruncatedTemplate_ShowsPreviewIssue(int fraction)
+    {
+        // abgeschnittene, echte PDF: Lesefehler (ggf. IOException) dürfen nicht als Temp-Datei-Problem verschluckt werden
+        var pdf = TestTemplates.Create("rgb_sauber");
+        _services.Senders.SetTemplate(_senderId, "halb.pdf", pdf[..(pdf.Length / fraction)]);
+        var vm = NewEditor();
+        FillValid(vm);
+
+        vm.FinalizeInvoiceCommand.Execute(null);
+
+        Assert.Contains(vm.Issues, i => i.StartsWith(InvoiceEditorViewModel.PreviewFailedPrefix));
+        Assert.Equal(InvoiceStatus.Draft, _services.Invoices.Get(vm.InvoiceId!.Value)!.Status);
+    }
+
+    [Fact]
+    public void Editor_OpenPreviewExternal_BrokenTemplate_ShowsMessage()
+    {
+        var vm = EditorWithBrokenTemplate();
+
+        vm.OpenPreviewExternalCommand.Execute(null);
+
+        Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR: " + InvoiceEditorViewModel.PreviewFailedPrefix));
+        Assert.Contains(vm.Issues, i => i.StartsWith(InvoiceEditorViewModel.PreviewFailedPrefix));
+        Assert.Empty(_ui.OpenedFiles);
+    }
+
+    [Fact]
+    public void Editor_OpenPreviewExternal_HugeAmount_ShowsAmountMessage()
+    {
+        var vm = NewEditor();
+        FillValid(vm);
+        vm.Lines[0].Quantity = "99999999999999999999";
+        vm.Lines[0].Price = "99999999999999999999";
+
+        vm.OpenPreviewExternalCommand.Execute(null);
+
+        Assert.Contains(_ui.Messages, m => m == "ERROR: " + InvoiceEditorViewModel.PreviewFailedPrefix + InvoiceEditorViewModel.AmountTooLarge);
+        Assert.Single(vm.Issues, InvoiceEditorViewModel.AmountTooLarge); // keine zweite Meldung über die Vorschau
+    }
+
+    [Fact]
+    public void Editor_OpenPreviewExternal_OpenFails_ShowsMessage()
+    {
+        var vm = NewEditor();
+        FillValid(vm);
+        _ui.FailOpenFile = true;
+
+        vm.OpenPreviewExternalCommand.Execute(null);
+
+        Assert.Contains(_ui.Messages, m => m.StartsWith("ERROR: Die Vorschau konnte nicht geöffnet werden"));
     }
 
     // ------------------------------------------------------------------ Phase 5b: Kundenwechsel

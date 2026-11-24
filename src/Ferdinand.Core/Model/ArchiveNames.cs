@@ -26,7 +26,12 @@ public static class ArchiveNames
     {
         var invalid = Path.GetInvalidFileNameChars();
         var cleaned = new string(name.Trim().Select(c => invalid.Contains(c) ? '_' : c).ToArray());
-        if (cleaned.Length > MaxSegmentLength) cleaned = cleaned[..MaxSegmentLength];
+        if (cleaned.Length > MaxSegmentLength)
+        {
+            // Ein Zeichen außerhalb der BMP (z. B. Emoji) besteht aus zwei UTF-16-Einheiten – nie mittendrin trennen
+            var cut = char.IsHighSurrogate(cleaned[MaxSegmentLength - 1]) ? MaxSegmentLength - 1 : MaxSegmentLength;
+            cleaned = cleaned[..cut];
+        }
         cleaned = cleaned.TrimEnd('.', ' ');
         if (cleaned.Length == 0) return "_";
 

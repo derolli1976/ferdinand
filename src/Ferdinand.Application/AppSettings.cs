@@ -86,9 +86,31 @@ public sealed class SettingsStore(string? appDirectory = null, string? userDirec
         return result ?? new AppSettings();
     }
 
+    /// <summary>
+    /// Speichert die Benutzereinstellungen atomar: erst in eine Temp-Datei im selben Ordner, dann per Umbenennen an die
+    /// Stelle der alten Datei. Ein Abbruch hinterlässt so nie eine halb geschriebene Einstellungsdatei; die Temp-Datei
+    /// wird bei einem Fehler entfernt.
+    /// </summary>
     public void Save(AppSettings settings)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_userFile)!);
-        File.WriteAllText(_userFile, JsonSerializer.Serialize(settings, Json));
+        var dir = Path.GetDirectoryName(_userFile)!;
+        Directory.CreateDirectory(dir);
+        // eindeutiger Name: mehrere Sitzungen desselben Benutzers (Terminal Server) kommen sich nicht in die Quere
+        var temp = Path.Combine(dir, $"{Path.GetFileName(_userFile)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(stream, settings, Json);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temp, _userFile, overwrite: true);
+        }
+        catch
+        {
+            try { File.Delete(temp); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // ursprünglichen Fehler melden
+            throw;
+        }
     }
 }

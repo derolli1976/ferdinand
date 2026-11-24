@@ -23,6 +23,7 @@ public partial class PrintWindow : Window
         {
             _closed = true;
             Preview.Dispose();
+            // reines Aufräumen der Kopie: Fehler still, Reste entfernt das Aufräumen beim nächsten Start (PreviewFiles)
             if (_copy is not null) { try { File.Delete(_copy); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         };
     }

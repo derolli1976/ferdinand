@@ -127,7 +127,9 @@ public sealed partial class MainViewModel : ObservableObject
     private void LoadInvoices()
     {
         if (StatusFilter is null || SenderFilter is null) return;
-        var names = _services.Senders.List().ToDictionary(s => s.Id, s => s.ShortName);
+        // Firmennamen aus der Filterauswahl (geladen in Refresh, also nach Stammdatenänderungen) – nicht bei jedem
+        // Tastendruck der Suche die Datenbank (Netzlaufwerk) abfragen
+        var names = SenderOptions.Where(o => o.Value is not null).ToDictionary(o => o.Value!.Value, o => o.Label);
         var selectedId = Selected?.Summary.Id;
         Invoices.Clear();
         foreach (var s in _services.Invoices.List(StatusFilter.Value, SenderFilter.Value, Search))
@@ -339,11 +341,14 @@ public sealed partial class MainViewModel : ObservableObject
         var rows = _services.Invoices.List(StatusFilter?.Value, SenderFilter?.Value, Search, limit: -1)
             .Select(s => new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")))
             .ToList();
+        // alle Rechnungen mit Positionen in einem Durchgang laden (nicht je Zeile)
+        var invoices = _services.Invoices.GetMany(rows.Select(r => r.Summary.Id));
         return SortLikeView(rows).Select(r =>
         {
             var sign = r.IsCorrection ? -1m : 1m;
-            var invoice = _services.Invoices.Get(r.Summary.Id);
-            var calc = invoice is null ? InvoiceCalculator.Calculate([]) : InvoiceCalculator.Calculate(invoice);
+            var calc = invoices.TryGetValue(r.Summary.Id, out var invoice)
+                ? InvoiceCalculator.Calculate(invoice)
+                : InvoiceCalculator.Calculate([]);
             return new InvoiceListEntry(r.Number, r.Kind, r.Summary.InvoiceDate, r.SenderName, r.Summary.CustomerNumber, r.Recipient,
                 sign * calc.NetTotal, sign * calc.TaxTotal, sign * r.Summary.GrossTotal, r.StatusText, r.CorrectionText,
                 r.Summary.SentAt is { } sent ? DateOnly.FromDateTime(sent.LocalDateTime) : null);
@@ -417,6 +422,7 @@ public sealed partial class MainViewModel : ObservableObject
         var path = PreviewFiles.NewPath();
         File.WriteAllBytes(path, InvoiceListPdf.Create(ListEntries(), ListInfo()));
         try { _ui.ShowPrint(path, "Drucken – Rechnungsliste"); }
+        // reines Aufräumen der temporären Datei: Fehler still, Reste entfernt das Aufräumen beim nächsten Start
         finally { try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
 

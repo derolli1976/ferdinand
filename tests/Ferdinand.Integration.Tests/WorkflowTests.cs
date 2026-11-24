@@ -110,7 +110,8 @@ public sealed class WorkflowTests : IDisposable
         var result = _workflow.Finalize(id);
 
         Assert.False(result.Success);
-        Assert.Contains(result.Issues, i => i.Field == "Number" && i.Message.Contains(path) && i.Message.Contains("manuell prüfen"));
+        Assert.Contains(result.Issues, i => i.Field == "Number" && i.Message.Contains(path) && i.Message.Contains("manuell prüfen")
+                                            && i.Message.Contains("darf ein Administrator die Datei löschen"));
         Assert.Equal("fremde Rechnung", File.ReadAllText(path));
         Assert.Equal(InvoiceStatus.Draft, _invoices.Get(id)!.Status);
     }
@@ -163,6 +164,32 @@ public sealed class WorkflowTests : IDisposable
         Assert.False(result.Success);
         Assert.Contains(result.Issues, i => i.Field == "Number" && i.Message.Contains("bereits eine finalisierte"));
         Assert.False(File.Exists(path));
+    }
+
+    [Theory]
+    [InlineData("A/1", "A_1")]
+    [InlineData("re-7", "RE-7")] // Windows unterscheidet Groß-/Kleinschreibung im Dateinamen nicht
+    public void Check_NumberWithSameArchiveFileName_IsReportedClearly(string first, string second)
+    {
+        Assert.True(_workflow.Finalize(Draft(first)).Success);
+        var id = Draft(second);
+
+        var issue = Assert.Single(_workflow.Check(_invoices.Get(id)!), i => i.Field == "Number");
+        Assert.Contains($"„{second}“ ergibt denselben Dateinamen wie Rechnung „{first}“ in der Ablage", issue.Message);
+        Assert.DoesNotContain("bereits vergeben", issue.Message);
+
+        var result = _workflow.Finalize(id);
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, i => i.Message == issue.Message);
+        Assert.Equal(InvoiceStatus.Draft, _invoices.Get(id)!.Status);
+    }
+
+    [Fact]
+    public void Check_SameNumberAsOwnSender_ReportsOnlyDuplicateNumber()
+    {
+        Assert.True(_workflow.Finalize(Draft("RE-DUP")).Success);
+        var issue = Assert.Single(_workflow.Check(_invoices.Get(Draft("RE-DUP"))!), i => i.Field == "Number");
+        Assert.Contains("bereits vergeben", issue.Message);
     }
 
     [Fact]

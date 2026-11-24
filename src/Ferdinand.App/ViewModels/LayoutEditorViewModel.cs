@@ -375,7 +375,8 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         var problems = InputProblems();
         problems.AddRange(layout.Validate());
         // Mit der Beispielrechnung (ungünstigster Fall) prüfen – unabhängig davon, was die Vorschau gerade zeigt
-        if (problems.Count == 0) problems.AddRange(WorstCaseOverlaps(layout));
+        string? checkFailed = null;
+        if (problems.Count == 0) problems.AddRange(WorstCaseOverlaps(layout, out checkFailed));
         if (problems.Count > 0)
         {
             _ui.Error("Layout nicht gespeichert:\n• " + string.Join("\n• ", problems));
@@ -383,14 +384,29 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         }
         _services.Workflow.SaveLayout(Sender.Id, layout);
         IsDirty = false;
+        // Das Layout selbst ist in Ordnung – gespeichert wird trotzdem, aber der Fehler (z. B. defekter Briefbogen) wird gezeigt
+        if (checkFailed is not null)
+            _ui.Info(string.Format(De.Culture, LayoutCheckFailed, checkFailed));
         return true;
     }
 
-    /// <summary>Überlappende Blöcke mit der Beispielrechnung; ist die Vorschau nicht möglich, entscheidet das Finalisieren.</summary>
-    private IReadOnlyList<string> WorstCaseOverlaps(LayoutConfig layout)
+    internal const string LayoutCheckFailed =
+        "Das Layout wurde gespeichert, konnte aber nicht mit der Beispielrechnung geprüft werden:\n{0}\n\n" +
+        "Bitte den Briefbogen prüfen – solange die Vorschau nicht möglich ist, lassen sich keine Rechnungen finalisieren.";
+
+    /// <summary>
+    /// Überlappende Blöcke mit der Beispielrechnung. Ist die Vorschau nicht möglich, liefert <paramref name="failure"/>
+    /// den Grund (das Layout wird trotzdem gespeichert, das Finalisieren prüft erneut).
+    /// </summary>
+    private IReadOnlyList<string> WorstCaseOverlaps(LayoutConfig layout, out string? failure)
     {
+        failure = null;
         try { return RenderPreview(layout, LayoutPreviewData.WorstCase).Overlaps; }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return []; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            failure = ex.Message;
+            return [];
+        }
     }
 
     [RelayCommand]

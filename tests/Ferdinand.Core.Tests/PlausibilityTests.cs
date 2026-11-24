@@ -109,6 +109,19 @@ public class PlausibilityTests
     }
 
     [Fact]
+    public void SafeName_Shortening_NeverSplitsSurrogatePair()
+    {
+        // Emoji (zwei UTF-16-Einheiten) beginnt an Position 60 → fällt ganz weg statt halbiert zu werden
+        var cut = ArchiveNames.SafeName(new string('A', ArchiveNames.MaxSegmentLength - 1) + "😀" + "Rest");
+        Assert.Equal(new string('A', ArchiveNames.MaxSegmentLength - 1), cut);
+        Assert.DoesNotContain(cut, char.IsSurrogate);
+
+        // passt das Emoji ganz hinein, bleibt es erhalten
+        var kept = new string('A', ArchiveNames.MaxSegmentLength - 2) + "😀" + "Rest";
+        Assert.Equal(new string('A', ArchiveNames.MaxSegmentLength - 2) + "😀", ArchiveNames.SafeName(kept));
+    }
+
+    [Fact]
     public void SenderFolder_UsesShortName_OrCompanyName()
     {
         Assert.Equal("Etiketten", ArchiveNames.SenderFolder(Sender()));

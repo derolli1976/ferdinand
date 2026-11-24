@@ -37,7 +37,7 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Authenticode-Signatur und Betriebsdoku (NTFS-Rechte, Snapshots, PLAN 17.4) **entfallen** auf Wunsch des Nutzers.
 - **Review und Refactoring** (PLAN 28): Phasen R1–R4. **R1** (Altlasten: Migrationen, `LegacyNames`, alte Namen im
   Installer, `spike/`, `tools/MockLetterhead` entfernt; Schema 5 bleibt strukturgleich, `SchemaCompatibilityTests`)
-  ist umgesetzt. Ältere Angaben weiter oben zu Migrationen und alten Namen sind damit überholt (Bereinigung in R4).
+  und **R2** (Fehlerbehebungen, PLAN 28.2) sind umgesetzt. Ältere Angaben weiter oben zu Migrationen und alten Namen sind damit überholt (Bereinigung in R4).
 - Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen
   (dort stehen alle Entscheidungen und der Stand jeder Phase). Neue Stände dort fortschreiben.
 

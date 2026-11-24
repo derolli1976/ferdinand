@@ -134,6 +134,24 @@ public sealed class SollUiTests : IDisposable
     }
 
     [Fact]
+    public void NumberWithSameArchiveFileName_IsReportedLive()
+    {
+        var sample = Samples.All().First().Invoice;
+        var a = _services.Invoices.CreateDraft(sample with { SenderId = _senderId, Number = "A/1" });
+        Assert.True(_services.Workflow.Finalize(a).Success);
+
+        var vm = new InvoiceEditorViewModel(_services, _ui);
+        FillValid(vm, "A_1");
+        vm.InvoiceDate = sample.InvoiceDate.ToDateTime(TimeOnly.MinValue);
+        vm.CheckNumber();
+        Assert.Contains(vm.Issues, i => i.Contains("denselben Dateinamen") && i.Contains("„A/1“"));
+
+        vm.Number = "A_2";
+        vm.CheckNumber();
+        Assert.DoesNotContain(vm.Issues, i => i.Contains("denselben Dateinamen"));
+    }
+
+    [Fact]
     public void ExistingDraft_WithTakenNumber_IsReportedOnOpen()
     {
         var a = _services.Invoices.CreateDraft(Samples.All().First().Invoice with { SenderId = _senderId, Number = "RE-7" });

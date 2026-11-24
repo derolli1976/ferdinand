@@ -68,7 +68,15 @@ public partial class InvoiceEditorWindow : Window
         try
         {
             // Auch ohne WebView2 rendern: Überlauf/Überlappung müssen in den Prüfmeldungen erscheinen
-            var result = await Task.Run(() => _vm.RenderPreview(snapshot, writeFile: webView));
+            PreviewResult? result = null;
+            string? failure = null;
+            try { result = await Task.Run(() => _vm.RenderPreview(snapshot, writeFile: webView)); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Fehler der Rechnung bzw. des Briefbogens (z. B. defekte PDF) auch in den Prüfmeldungen zeigen
+                if (_closed) return;
+                failure = _vm.ReportPreviewFailure(ex);
+            }
             if (_closed)
             {
                 // Fenster wurde während des Renderns geschlossen: Datei nicht mehr anzeigen, sondern löschen
@@ -86,7 +94,7 @@ public partial class InvoiceEditorWindow : Window
                     DeletePreviewFile(previous);
                 }
             }
-            PreviewState.Text = "";
+            PreviewState.Text = failure ?? "";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -103,6 +111,7 @@ public partial class InvoiceEditorWindow : Window
     private static void DeletePreviewFile(string? path)
     {
         if (path is null) return;
+        // reines Aufräumen: ist die Datei noch geöffnet, entfernt sie das Aufräumen beim nächsten Start (PreviewFiles)
         try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 

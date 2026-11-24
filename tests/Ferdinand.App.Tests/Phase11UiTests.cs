@@ -81,7 +81,7 @@ public sealed class Phase11UiTests : IDisposable
         var vm = NewEditor(_grossId);
         Fill(vm, "119");
         Assert.Equal("€ brutto", vm.Lines[0].PriceUnitLabel);
-        Assert.Equal("Gesamtbetrag: 119,00 € | darin 19 % USt: 19,00 € | Nettobetrag: 100,00 €", Totals(vm));
+        Assert.Equal("Gesamtbetrag: 119,00 € | darin enthalten 19 % USt: 19,00 € | Nettobetrag: 100,00 €", Totals(vm));
     }
 
     [Fact]
@@ -98,6 +98,75 @@ public sealed class Phase11UiTests : IDisposable
 
         Assert.True(vm.TrySave());
         Assert.Equal(PriceMode.Net, _services.Invoices.Get(vm.InvoiceId!.Value)!.PriceMode);
+    }
+
+    private const string SwitchWarning = "gelten jetzt als";
+
+    private InvoiceEditorViewModel SwitchedWithTwoPrices()
+    {
+        var vm = NewEditor(_grossId);
+        Fill(vm);
+        vm.AddLineCommand.Execute(null);
+        vm.Lines[1].Name = "Zweite";
+        vm.Lines[1].Quantity = "1";
+        vm.Lines[1].Price = "50";
+        vm.SelectedSender = vm.Senders.Single(s => s.Id == _netId);
+        Assert.Contains(vm.Warnings, w => w.Contains(SwitchWarning));
+        return vm;
+    }
+
+    [Fact]
+    public void SwitchWarning_Disappears_WhenSwitchedBack()
+    {
+        var vm = SwitchedWithTwoPrices();
+        vm.SelectedSender = vm.Senders.Single(s => s.Id == _grossId);
+        Assert.Equal(PriceMode.Gross, vm.PriceMode);
+        Assert.Empty(vm.Warnings);
+    }
+
+    [Fact]
+    public void SwitchWarning_Stays_UntilAllPricesReentered()
+    {
+        var vm = SwitchedWithTwoPrices();
+        vm.Lines[0].Price = "84,03";
+        Assert.Contains(vm.Warnings, w => w.Contains(SwitchWarning)); // Position 2 noch in der alten Preisart
+
+        vm.Lines[1].Price = "42,02";
+        Assert.DoesNotContain(vm.Warnings, w => w.Contains(SwitchWarning));
+
+        // neu als netto eingegebene Preise → beim Zurückwechseln auf brutto wieder prüfen
+        vm.SelectedSender = vm.Senders.Single(s => s.Id == _grossId);
+        Assert.Contains(vm.Warnings, w => w.Contains(SwitchWarning) && w.Contains("brutto"));
+    }
+
+    [Fact]
+    public void SwitchWarning_ClearingTheOldPrice_RemovesIt()
+    {
+        var vm = SwitchedWithTwoPrices();
+        vm.Lines[0].Price = "84,03";
+        vm.ClearLineCommand.Execute(vm.Lines[1]);
+        Assert.DoesNotContain(vm.Warnings, w => w.Contains(SwitchWarning));
+    }
+
+    [Fact]
+    public void SwitchWarning_RemovingALine_DoesNotCountAsReentered()
+    {
+        var vm = NewEditor(_grossId);
+        Fill(vm);
+        vm.AddLineCommand.Execute(null);
+        vm.AddLineCommand.Execute(null);
+        foreach (var line in vm.Lines.Skip(1)) { line.Name = "Weitere"; line.Quantity = "1"; line.Price = "50"; }
+        vm.SelectedSender = vm.Senders.Single(s => s.Id == _netId);
+
+        vm.Lines[0].Price = "84,03";
+        vm.Lines[1].Price = "42,02";
+        // Position 3 (Preis noch brutto erfasst) rückt auf Platz 2 – das Kopieren ist keine Neueingabe
+        vm.RemoveLineCommand.Execute(vm.Lines[1]);
+        Assert.Equal("50", vm.Lines[1].Price);
+        Assert.Contains(vm.Warnings, w => w.Contains(SwitchWarning));
+
+        vm.Lines[1].Price = "42,02";
+        Assert.DoesNotContain(vm.Warnings, w => w.Contains(SwitchWarning));
     }
 
     [Fact]

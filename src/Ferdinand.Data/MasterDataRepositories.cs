@@ -172,11 +172,11 @@ public sealed class RecipientRepository(Database db)
     public IReadOnlyList<Recipient> Search(string? term, int limit = 50)
     {
         using var c = db.Open();
-        var pattern = "%" + (term ?? "").Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+        var pattern = DbText.LikeContains(term);
         return c.Query<Row>($"""
                 SELECT {Columns} FROM recipients
                 WHERE name LIKE @pattern ESCAPE '\' OR customer_number LIKE @pattern ESCAPE '\'
-                ORDER BY updated_at DESC LIMIT @limit;
+                ORDER BY {DbText.Chronological("updated_at")} DESC, id DESC LIMIT @limit;
                 """, new { pattern, limit })
             .Select(r => ToModel(r)!)
             .ToList();

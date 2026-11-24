@@ -29,14 +29,14 @@ public sealed class Database
     public string FilePath { get; }
 
     /// <summary>
-    /// Öffnet eine Verbindung; Fremdschlüssel, Busy-Timeout und <c>synchronous=FULL</c> (jede Transaktion vor dem
-    /// Bestätigen auf den Datenträger) werden bei jeder Verbindung gesetzt.
+    /// Öffnet eine Verbindung; Busy-Timeout und <c>synchronous=FULL</c> (jede Transaktion vor dem Bestätigen auf den
+    /// Datenträger) werden bei jeder Verbindung gesetzt, Fremdschlüssel über den Connection-String (<c>Foreign Keys=True</c>).
     /// </summary>
     public SqliteConnection Open()
     {
         var connection = new SqliteConnection(_connectionString);
         connection.Open();
-        connection.Execute("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;");
+        connection.Execute("PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;");
         return connection;
     }
 

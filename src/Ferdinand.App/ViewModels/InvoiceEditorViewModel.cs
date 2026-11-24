@@ -35,7 +35,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     // Zwischenspeicher, damit nicht jeder Tastendruck die (ggf. entfernte) Datenbank abfragt
     private byte[]? _template;
     private LayoutConfig _layout = LayoutConfig.Default;
-    private bool _numberTaken;
+    private ValidationIssue? _numberIssue;
 
     public InvoiceEditorViewModel(AppServices services, IUiService ui, Invoice? existing = null)
     {
@@ -50,6 +50,8 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         foreach (var line in Lines)
             line.PropertyChanged += (_, e) =>
             {
+                // vor Changed(): die Preisart-Warnung hängt davon ab, in welcher Preisart der Preis eingegeben wurde
+                if (e.PropertyName is nameof(LineViewModel.Price) && !_loading && !_shiftingLines) NotePriceEntered(line);
                 // Ein- und Ausblenden allein ist keine Änderung der Rechnung
                 if (e.PropertyName is not (nameof(LineViewModel.LineTotal) or nameof(LineViewModel.Suggestion) or nameof(LineViewModel.IsShown))) Changed();
             };
@@ -68,6 +70,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             Load(existing);
         }
         _loading = false;
+        foreach (var line in Lines) NotePriceEntered(line); // gespeicherte Preise gelten in der gespeicherten Preisart
         IsDirty = false;
         CheckNumber(recalculate: false);
         Recalculate();
@@ -127,8 +130,25 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] public partial PriceMode PriceMode { get; set; } = PriceMode.Gross;
 
-    /// <summary>Die Preisart wurde durch einen Wechsel der Absendefirma bei schon erfassten Preisen umgestellt.</summary>
-    private bool _priceModeSwitched;
+    /// <summary>
+    /// Preisart, in der der Einzelpreis jeder Position eingegeben (bzw. gespeichert) wurde. Weicht sie nach einem
+    /// Wechsel der Absendefirma von <see cref="PriceMode"/> ab, erscheint die Preisart-Warnung – bis der Preis neu
+    /// eingegeben, die Position geleert oder zur ursprünglichen Preisart zurückgewechselt wird.
+    /// </summary>
+    private readonly Dictionary<LineViewModel, PriceMode> _priceEnteredIn = [];
+
+    // Beim Nachrücken der Positionen (RemoveLine) gilt ein kopierter Preis nicht als neu eingegeben
+    private bool _shiftingLines;
+
+    private void NotePriceEntered(LineViewModel line)
+    {
+        if (string.IsNullOrWhiteSpace(line.Price)) _priceEnteredIn.Remove(line);
+        else _priceEnteredIn[line] = PriceMode;
+    }
+
+    /// <summary>Die Preisart wurde durch einen Wechsel der Absendefirma umgestellt, nachdem schon Preise erfasst waren.</summary>
+    private bool PriceModeSwitched =>
+        _priceEnteredIn.Any(p => p.Value != PriceMode && !string.IsNullOrWhiteSpace(p.Key.Price));
 
     /// <summary>Hinweis über den Positionen, z. B. „Einzelpreise netto (zzgl. USt)“.</summary>
     public string PriceModeHint => PriceMode == PriceMode.Net
@@ -227,27 +247,31 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     {
         (_template, _layout) = value is null ? (null, LayoutConfig.Default) : _services.Workflow.LoadTemplate(value.Id);
         // Wechsel der Firma durch den Benutzer: deren Preisart übernehmen (beim Laden bleibt die gespeicherte)
+        // Schon erfasste Preise behalten ihre Preisart → Warnung (PriceModeWarnings), bis sie neu eingegeben sind
         if (!_loading && value is not null && !IsLinkedCorrection && value.PriceMode != PriceMode)
-        {
-            if (Lines.Any(l => !string.IsNullOrWhiteSpace(l.Price))) _priceModeSwitched = true;
             PriceMode = value.PriceMode;
-        }
         CheckNumber(recalculate: false);
     }
 
     // Nicht bei jedem Tastendruck die Datenbank fragen: Das Fenster ruft CheckNumber entprellt auf (mit der Vorschau)
-    partial void OnNumberChanged(string value) => _numberTaken = false;
+    partial void OnNumberChanged(string value) => _numberIssue = null;
 
     /// <summary>
-    /// Prüft, ob die Rechnungsnummer für die Absendefirma schon vergeben ist (Datenbankabfrage). Wird entprellt
-    /// nach Eingaben, beim Wechsel der Absendefirma und vor dem Finalisieren aufgerufen.
+    /// Prüft, ob die Rechnungsnummer für die Absendefirma schon vergeben ist oder denselben Dateinamen in der Ablage
+    /// ergibt wie eine andere Rechnung (Datenbankabfrage). Wird entprellt nach Eingaben, beim Wechsel der
+    /// Absendefirma und vor dem Finalisieren aufgerufen.
     /// </summary>
     public void CheckNumber(bool recalculate = true)
     {
-        var taken = SelectedSender is not null && !string.IsNullOrWhiteSpace(Number)
-                    && _services.Invoices.NumberExists(SelectedSender.Id, Number);
-        if (taken == _numberTaken) return;
-        _numberTaken = taken;
+        var issue = SelectedSender is null || string.IsNullOrWhiteSpace(Number) || InvoiceDate is null
+            ? null
+            : _services.Workflow.NumberIssue(SelectedSender, new Invoice
+            {
+                Id = InvoiceId ?? 0, SenderId = SelectedSender.Id, Number = Number,
+                InvoiceDate = DateOnly.FromDateTime(InvoiceDate.Value),
+            });
+        if (issue?.Message == _numberIssue?.Message) return;
+        _numberIssue = issue;
         if (recalculate && !_loading) Recalculate();
     }
 
@@ -430,13 +454,14 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         else if (calc.RoundingAmount == 0m)
         {
             Totals.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: false), De.Euro(calc.DuePayable), true));
-            foreach (var t in sGroups) Totals.Add(new($"darin {De.Number(t.Rate)} % USt", De.Euro(t.Tax)));
+            foreach (var t in sGroups) Totals.Add(new($"darin enthalten {De.Number(t.Rate)} % USt", De.Euro(t.Tax)));
             if (sGroups.Count > 0) Totals.Add(new("Nettobetrag", De.Euro(calc.NetTotal)));
         }
         else
         {
             Totals.Add(new("Nettobetrag", De.Euro(calc.NetTotal)));
             foreach (var t in sGroups) Totals.Add(new($"zzgl. {De.Number(t.Rate)} % USt", De.Euro(t.Tax)));
+            Totals.Add(new("Summe", De.Euro(calc.GrandTotal)));
             Totals.Add(new("Rundungsdifferenz", De.Euro(calc.RoundingAmount)));
             Totals.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: true), De.Euro(calc.DuePayable), true));
         }
@@ -449,7 +474,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             var checks = new List<ValidationIssue>();
             if (SelectedSender is null) issues.Add("Bitte eine Absendefirma wählen.");
             else checks.AddRange(InvoiceValidator.Validate(invoice, SelectedSender, DateOnly.FromDateTime(DateTime.Today)));
-            if (_numberTaken) checks.Add(new("Number", $"Die Rechnungsnummer „{Number.Trim()}“ ist für diese Absendefirma bereits vergeben."));
+            if (_numberIssue is not null) checks.Add(_numberIssue);
             if (IsLinkedCorrection) checks.AddRange(CorrectionRules.Validate(invoice, _original, _priorCorrections));
             checks.AddRange(PriceModeWarnings());
             if (ExtraChecks is { } extra) checks.AddRange(extra(invoice));
@@ -469,7 +494,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     /// <summary>Hinweise zur Preisart: nach einem Wechsel durch die Absendefirma und bei abweichender Firmeneinstellung.</summary>
     private IEnumerable<ValidationIssue> PriceModeWarnings()
     {
-        if (_priceModeSwitched)
+        if (PriceModeSwitched)
             yield return new(nameof(PriceMode),
                 $"Die Absendefirma arbeitet mit {PriceTexts.Plural(PriceMode)} – die eingegebenen Einzelpreise gelten jetzt als {PriceTexts.Adjective(PriceMode)}. Bitte prüfen.",
                 IssueSeverity.Warning);
@@ -682,10 +707,37 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     [RelayCommand]
     private void OpenPreviewExternal()
     {
-        var preview = RenderPreview();
+        PreviewResult? preview;
+        try { preview = RenderPreview(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _ui.Error(ReportPreviewFailure(ex));
+            return;
+        }
         if (preview?.Path is null) return;
         ApplyLayoutProblems(preview.LayoutProblems);
-        _ui.OpenFile(preview.Path);
+        try { _ui.OpenFile(preview.Path); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _ui.Error($"Die Vorschau konnte nicht geöffnet werden: {ex.Message}");
+        }
+    }
+
+    /// <summary>Anfang der Prüfmeldung, wenn die Vorschau nicht erzeugt werden kann (z. B. defekter Briefbogen).</summary>
+    public const string PreviewFailedPrefix = "Vorschau nicht möglich: ";
+
+    /// <summary>
+    /// Fehler beim Erzeugen der Vorschau als Prüfmeldung übernehmen (UI-Thread) und die Meldung liefern. Sie
+    /// verhindert das Finalisieren (das ohnehin scheitern würde), nicht das Speichern, und verschwindet mit der nächsten
+    /// gelungenen Vorschau. „Betrag zu groß“ meldet <see cref="Recalculate()"/> bereits; Fehler beim Schreiben der
+    /// temporären Datei betreffen nicht die Rechnung und erscheinen nur als Meldung.
+    /// </summary>
+    public string ReportPreviewFailure(Exception ex)
+    {
+        if (ex is OverflowException) return PreviewFailedPrefix + AmountTooLarge;
+        var message = PreviewFailedPrefix + ex.Message;
+        if (ex is not PreviewFileException) ApplyLayoutProblems([message]);
+        return message;
     }
 
     [RelayCommand]
@@ -708,7 +760,19 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     {
         if (line is null || line.IsFirst || !line.IsShown || !CanEditLines) return;
         var shown = Lines.Where(l => l.IsShown).ToList();
-        for (int i = shown.IndexOf(line); i < shown.Count - 1; i++) shown[i].CopyFrom(shown[i + 1]);
+        // Preisart der Preise mitrücken lassen – ein kopierter Preis ist kein neu eingegebener
+        var enteredIn = shown.Select(l => _priceEnteredIn.TryGetValue(l, out var m) ? m : (PriceMode?)null).ToList();
+        _shiftingLines = true;
+        try
+        {
+            for (int i = shown.IndexOf(line); i < shown.Count - 1; i++)
+            {
+                shown[i].CopyFrom(shown[i + 1]);
+                if (enteredIn[i + 1] is { } mode) _priceEnteredIn[shown[i]] = mode;
+                else _priceEnteredIn.Remove(shown[i]);
+            }
+        }
+        finally { _shiftingLines = false; }
         var last = shown[^1];
         last.Clear();
         last.IsShown = false;
@@ -741,10 +805,22 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             : _services.Workflow.Preview(snapshot);
         if (!writeFile) return new PreviewResult(null, result.Blocking);
 
-        var path = PreviewFiles.NewPath();
-        File.WriteAllBytes(path, result.Pdf);
-        return new PreviewResult(path, result.Blocking);
+        try
+        {
+            var path = PreviewFiles.NewPath();
+            File.WriteAllBytes(path, result.Pdf);
+            return new PreviewResult(path, result.Blocking);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Problem des Temp-Ordners, nicht der Rechnung – getrennt von Lesefehlern des Briefbogens (auch IOException)
+            throw new PreviewFileException(ex);
+        }
     }
+
+    /// <summary>Die Vorschau-Datei konnte nicht geschrieben werden (Temp-Ordner); die Rechnung selbst ist in Ordnung.</summary>
+    private sealed class PreviewFileException(Exception inner)
+        : Exception("Die Vorschau-Datei konnte nicht geschrieben werden: " + inner.Message, inner);
 
     // Blockierende Layoutprobleme der letzten Vorschau – erscheinen in den Prüfmeldungen
     private IReadOnlyList<string> _layoutProblems = [];
@@ -761,8 +837,8 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private void CheckLayoutNow()
     {
         try { ApplyLayoutProblems(RenderPreview(writeFile: false)?.LayoutProblems ?? []); }
-        // „Betrag zu groß“ meldet Recalculate; andere Fehler (z. B. defekter Briefbogen) meldet das Finalisieren selbst
-        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        // z. B. defekter Briefbogen: als Prüfmeldung „Vorschau nicht möglich: …“ zeigen („Betrag zu groß“ meldet Recalculate)
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ReportPreviewFailure(ex); }
     }
 
     // ------------------------------------------------------------------ Laden

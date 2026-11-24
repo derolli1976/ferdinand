@@ -105,4 +105,33 @@ public sealed class SollTests : IDisposable
         Assert.Equal(@"\\server\user", store.Load(out error).DataDirectory);
         Assert.Null(error);
     }
+
+    [Fact]
+    public void Settings_Save_ReplacesFileAtomically_WithoutLeftoverTempFile()
+    {
+        var user = Path.Combine(_dir, "user");
+        var store = new SettingsStore(Path.Combine(_dir, "app"), user, Path.Combine(_dir, "common"));
+        store.Save(new AppSettings { DataDirectory = @"\\server\alt" });
+        store.Save(new AppSettings { DataDirectory = @"\\server\neu" });
+
+        Assert.Equal(@"\\server\neu", store.Load().DataDirectory);
+        Assert.Equal([store.UserFile], Directory.GetFiles(user));
+    }
+
+    [Fact]
+    public void Settings_Save_Failure_KeepsOldFile_AndRemovesTempFile()
+    {
+        var user = Path.Combine(_dir, "user");
+        var store = new SettingsStore(Path.Combine(_dir, "app"), user, Path.Combine(_dir, "common"));
+        store.Save(new AppSettings { DataDirectory = @"\\server\alt" });
+
+        // Datei gesperrt (z. B. von einer anderen Sitzung geöffnet) → Ersetzen scheitert
+        Exception? error;
+        using (new FileStream(store.UserFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            error = Record.Exception(() => store.Save(new AppSettings { DataDirectory = @"\\server\neu" }));
+
+        Assert.True(error is IOException or UnauthorizedAccessException, error?.ToString());
+        Assert.Equal(@"\\server\alt", store.Load().DataDirectory);
+        Assert.Equal([store.UserFile], Directory.GetFiles(user));
+    }
 }

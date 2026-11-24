@@ -227,6 +227,23 @@ public sealed class InvoiceRepository(Database db)
     }
 
     /// <summary>
+    /// Mehrere Rechnungen inkl. Positionen mit einer Verbindung und zwei Abfragen (z. B. für den Listenexport statt
+    /// <see cref="Get(long)"/> je Zeile). Nicht vorhandene Ids fehlen im Ergebnis.
+    /// </summary>
+    public IReadOnlyDictionary<long, Invoice> GetMany(IEnumerable<long> ids)
+    {
+        // Ids als ein JSON-Parameter: keine Obergrenze für die Anzahl der SQL-Parameter
+        var json = DbText.ToJson(ids.Distinct().ToArray())!;
+        using var c = db.Open();
+        var rows = c.Query<InvoiceRow>("SELECT * FROM invoices WHERE id IN (SELECT value FROM json_each(@json));", new { json }).ToList();
+        var lines = c.Query<LineRow>(
+                $"SELECT {LineColumns} FROM invoice_lines WHERE invoice_id IN (SELECT value FROM json_each(@json)) ORDER BY invoice_id, position;",
+                new { json })
+            .ToLookup(l => l.InvoiceId, FromRow);
+        return rows.ToDictionary(r => r.Id, r => FromRow(r, lines[r.Id].ToList()));
+    }
+
+    /// <summary>
     /// Prüfsumme des gespeicherten Stands einer Rechnung (SHA-256 über die JSON-Darstellung aller Felder und Positionen).
     /// <see cref="MarkFinalized"/> vergleicht sie, damit nur der Stand gesperrt wird, aus dem PDF und Hash erzeugt wurden.
     /// </summary>
@@ -237,18 +254,25 @@ public sealed class InvoiceRepository(Database db)
     public IReadOnlyList<InvoiceSummary> List(InvoiceStatus? status = null, long? senderId = null, string? search = null, int limit = 500)
     {
         using var c = db.Open();
-        var pattern = string.IsNullOrWhiteSpace(search) ? null : "%" + search.Trim() + "%";
+        var pattern = string.IsNullOrWhiteSpace(search) ? null : DbText.LikeContains(search.Trim());
+        // Korrekturstand aller Rechnungen in einem Durchgang (statt drei Unterabfragen je Zeile)
         return c.Query<SummaryRow>("""
                 SELECT i.*,
-                       (SELECT COUNT(*) FROM invoices x WHERE x.corrected_invoice_id = i.id AND x.status <> 'Draft') AS correction_count,
-                       (SELECT COALESCE(MAX(x.is_cancellation), 0) FROM invoices x WHERE x.corrected_invoice_id = i.id AND x.status <> 'Draft') AS cancelled,
-                       (SELECT group_concat(x.gross_total, ';') FROM invoices x WHERE x.corrected_invoice_id = i.id AND x.status <> 'Draft') AS corrected_totals
+                       COALESCE(x.correction_count, 0) AS correction_count,
+                       COALESCE(x.cancelled, 0) AS cancelled,
+                       x.corrected_totals
                 FROM invoices i
-                WHERE (@status IS NULL OR status = @status)
-                  AND (@senderId IS NULL OR sender_id = @senderId)
-                  AND (@pattern IS NULL OR number LIKE @pattern OR json_extract(recipient, '$.Address.Name') LIKE @pattern
-                       OR json_extract(recipient, '$.CustomerNumber') LIKE @pattern)
-                ORDER BY invoice_date DESC, id DESC
+                LEFT JOIN (SELECT corrected_invoice_id, COUNT(*) AS correction_count, MAX(is_cancellation) AS cancelled,
+                                  group_concat(gross_total, ';') AS corrected_totals
+                           FROM invoices
+                           WHERE corrected_invoice_id IS NOT NULL AND status <> 'Draft'
+                           GROUP BY corrected_invoice_id) x ON x.corrected_invoice_id = i.id
+                WHERE (@status IS NULL OR i.status = @status)
+                  AND (@senderId IS NULL OR i.sender_id = @senderId)
+                  AND (@pattern IS NULL OR i.number LIKE @pattern ESCAPE '\'
+                       OR json_extract(i.recipient, '$.Address.Name') LIKE @pattern ESCAPE '\'
+                       OR json_extract(i.recipient, '$.CustomerNumber') LIKE @pattern ESCAPE '\')
+                ORDER BY i.invoice_date DESC, i.id DESC
                 LIMIT @limit;
                 """, new { status = status?.ToString(), senderId, pattern, limit })
             .Select(r =>
@@ -271,11 +295,19 @@ public sealed class InvoiceRepository(Database db)
     }
 
     /// <summary>Ist der Ablagepfad bereits einer nicht-Entwurfsrechnung zugeordnet?</summary>
-    public bool PdfPathInUse(string pdfPath)
+    public bool PdfPathInUse(string pdfPath) => PdfPathOwner(pdfPath) is not null;
+
+    /// <summary>
+    /// Nummer der nicht-Entwurfsrechnung, der der Ablagepfad (ohne Groß-/Kleinschreibung, wie unter Windows) zugeordnet
+    /// ist, oder <c>null</c>. Verschiedene Nummern können denselben Dateinamen ergeben (z. B. „A/1“ und „A_1“).
+    /// </summary>
+    /// <param name="exceptId">Diese Rechnung nicht berücksichtigen (0 = keine).</param>
+    public string? PdfPathOwner(string pdfPath, long exceptId = 0)
     {
         using var c = db.Open();
-        return c.ExecuteScalar<long>("SELECT COUNT(*) FROM invoices WHERE pdf_path = @pdfPath COLLATE NOCASE AND status <> 'Draft';",
-            new { pdfPath }) > 0;
+        return c.QueryFirstOrDefault<string?>(
+            "SELECT number FROM invoices WHERE pdf_path = @pdfPath COLLATE NOCASE AND status <> 'Draft' AND id <> @exceptId LIMIT 1;",
+            new { pdfPath, exceptId });
     }
 
     // ------------------------------------------------------------------ Wiederverwendung
@@ -284,20 +316,40 @@ public sealed class InvoiceRepository(Database db)
 
     public IReadOnlyList<string> RecentFreeTexts(int limit = 20) => RecentTexts("free_text", limit);
 
-    /// <summary>Zuletzt verwendete Positionen, je Preisart bis zu <paramref name="limit"/> Einträge.</summary>
+    /// <summary>
+    /// Zuletzt verwendete Positionen ohne Wiederholungen, neueste zuerst, je Preisart bis zu <paramref name="limit"/>
+    /// Einträge. Eindeutigkeit und Begrenzung erledigt die Datenbank (Fensterfunktionen), es werden nicht alle Positionen
+    /// geladen.
+    /// </summary>
     public IReadOnlyList<LineSuggestion> RecentLines(int limit = 30)
     {
+        // Dezimaltexte ohne Nullen am Ende vergleichen ("10.50" = "10.5"), wie die decimal-Gleichheit der Vorschläge
+        static string Number(string column) =>
+            $"(CASE WHEN instr({column}, '.') > 0 THEN rtrim(rtrim({column}, '0'), '.') ELSE {column} END)";
+        var newest = $"{DbText.Chronological("i.created_at")} DESC, i.id DESC, l.position";
         using var c = db.Open();
         return c.Query<SuggestionRow>($"""
-                SELECT {LineColumns}, i.price_mode FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
-                ORDER BY i.created_at DESC, l.position
-                """)
+                WITH lines AS (
+                    SELECT {LineColumns}, i.price_mode, i.created_at, i.id AS invoice_order,
+                           ROW_NUMBER() OVER (PARTITION BY l.name, l.description, l.unit_key, {Number("l.gross_unit_price")},
+                                                           l.tax_category, {Number("l.tax_rate")}, l.exemption_reason, i.price_mode
+                                              ORDER BY {newest}) AS occurrence
+                    FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
+                ),
+                distinct_lines AS (
+                    SELECT *, ROW_NUMBER() OVER (PARTITION BY price_mode
+                                                 ORDER BY {DbText.Chronological("created_at")} DESC, invoice_order DESC, position) AS suggestion_rank
+                    FROM lines WHERE occurrence = 1
+                )
+                SELECT * FROM distinct_lines WHERE suggestion_rank <= @limit
+                ORDER BY {DbText.Chronological("created_at")} DESC, invoice_order DESC, position;
+                """, new { limit })
             .Select(r => (Line: FromRow(r), Mode: Enum.Parse<PriceMode>(r.PriceMode)))
             .Select(x => new LineSuggestion(x.Line.Name, x.Line.Description, x.Line.UnitKey, x.Line.UnitPrice, x.Line.TaxCategory,
                 x.Line.TaxRate, x.Line.ExemptionReason, x.Mode))
-            .Distinct()
+            .Distinct() // nur zur Sicherheit, die Datenbank liefert bereits eindeutige Einträge
             .GroupBy(s => s.PriceMode)
-            .SelectMany(g => g.Take(limit))
+            .SelectMany(g => g)
             .ToList();
     }
 
@@ -306,7 +358,7 @@ public sealed class InvoiceRepository(Database db)
         using var c = db.Open();
         return c.Query<string>($"""
             SELECT {column} FROM invoices WHERE {column} IS NOT NULL AND trim({column}) <> ''
-            GROUP BY {column} ORDER BY MAX(created_at) DESC LIMIT @limit;
+            GROUP BY {column} ORDER BY MAX({DbText.Chronological("created_at")}) DESC, MAX(id) DESC LIMIT @limit;
             """, new { limit }).ToList();
     }
 

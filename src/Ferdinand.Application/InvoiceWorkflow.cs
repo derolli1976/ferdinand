@@ -44,8 +44,7 @@ public sealed class InvoiceWorkflow
         if (sender is null) return [new("SenderId", "Bitte eine Absendefirma wählen.")];
 
         var issues = InvoiceValidator.Validate(invoice, sender, DateOnly.FromDateTime(_time.GetLocalNow().DateTime)).ToList();
-        if (!string.IsNullOrWhiteSpace(invoice.Number) && _invoices.NumberExists(invoice.SenderId, invoice.Number))
-            issues.Add(new("Number", $"Die Rechnungsnummer „{invoice.Number.Trim()}“ ist für diese Absendefirma bereits vergeben."));
+        if (NumberIssue(sender, invoice) is { } numberIssue) issues.Add(numberIssue);
         if (invoice.CorrectedInvoiceId is long originalId)
             issues.AddRange(CorrectionRules.Validate(invoice, _invoices.Get(originalId), _invoices.FinalCorrectionsOf(originalId)));
         return issues;
@@ -107,8 +106,9 @@ public sealed class InvoiceWorkflow
 
         var relative = RelativeArchivePath(sender, invoice);
         var path = Path.Combine(ArchiveRoot, relative);
-        if (_invoices.PdfPathInUse(relative))
-            return FinalizeResult.Failed([new("Number", $"In der Ablage existiert bereits eine finalisierte Rechnung: {path}")]);
+        // erneut prüfen: Seit Check kann eine andere Sitzung finalisiert haben
+        if (ArchiveNameConflict(sender, invoice) is { } conflict)
+            return FinalizeResult.Failed([conflict]);
 
         bool written;
         try
@@ -138,6 +138,36 @@ public sealed class InvoiceWorkflow
             throw;
         }
         return new FinalizeResult(true, [], path, [.. checkWarnings, .. doc.Warnings]);
+    }
+
+    /// <summary>
+    /// Rechnungsnummer schon vergeben (je Absendefirma) oder ergibt sie denselben Ablagepfad wie eine andere
+    /// finalisierte Rechnung? Für die Prüfung vor dem Finalisieren und live in der Maske (Datenbankabfragen).
+    /// </summary>
+    public ValidationIssue? NumberIssue(SenderCompany sender, Invoice invoice)
+    {
+        if (string.IsNullOrWhiteSpace(invoice.Number)) return null;
+        if (_invoices.NumberExists(invoice.SenderId, invoice.Number))
+            return new("Number", $"Die Rechnungsnummer „{invoice.Number.Trim()}“ ist für diese Absendefirma bereits vergeben.");
+        return ArchiveNameConflict(sender, invoice);
+    }
+
+    /// <summary>
+    /// Ablagepfad schon von einer anderen finalisierten Rechnung belegt? Verschiedene Nummern können nach
+    /// <see cref="ArchiveNames.SafeName"/> denselben Dateinamen ergeben (z. B. „A/1“ und „A_1“, auch „a-1“ und „A-1“),
+    /// ebenso gleiche Nummern zweier Absendefirmen mit demselben Ablageordner.
+    /// </summary>
+    private ValidationIssue? ArchiveNameConflict(SenderCompany sender, Invoice invoice)
+    {
+        var relative = RelativeArchivePath(sender, invoice);
+        if (_invoices.PdfPathOwner(relative, invoice.Id) is not { } other) return null;
+        var number = invoice.Number!.Trim();
+        var path = Path.Combine(ArchiveRoot, relative);
+        return new("Number", string.Equals(other, number, StringComparison.Ordinal)
+            ? $"In der Ablage existiert bereits eine finalisierte Rechnung „{other}“ unter diesem Dateinamen " +
+              $"(andere Absendefirma mit demselben Ablageordner): {path}"
+            : $"Die Rechnungsnummer „{number}“ ergibt denselben Dateinamen wie Rechnung „{other}“ in der Ablage ({path}). " +
+              "Bitte eine andere Rechnungsnummer wählen.");
     }
 
     private bool StillDraft(long invoiceId)
@@ -317,7 +347,9 @@ public sealed class InvoiceWorkflow
         throw new ArchiveFileException("Number",
             $"In der Ablage liegt bereits eine Datei mit diesem Namen, die in der Datenbank nicht bekannt ist: {path}. " +
             "Das kann z. B. nach dem Zurückspielen einer älteren Datenbank passieren. Die Datei wird nicht überschrieben – " +
-            "bitte manuell prüfen (ggf. eine andere Rechnungsnummer verwenden).");
+            "bitte manuell prüfen (ggf. eine andere Rechnungsnummer verwenden). Stammt die Datei von einem abgebrochenen " +
+            "Finalisieren genau dieser Rechnung (sie ist noch Entwurf), darf ein Administrator die Datei löschen; danach " +
+            "erneut finalisieren.");
     }
 
     private static string HashOf(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));

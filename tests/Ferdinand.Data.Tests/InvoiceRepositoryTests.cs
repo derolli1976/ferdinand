@@ -336,6 +336,157 @@ public sealed class InvoiceRepositoryTests : IDisposable
         Assert.Equal(3, _invoices.RecentLines().Count);
     }
 
+    [Fact]
+    public void List_Search_TreatsLikeWildcardsLiterally()
+    {
+        _invoices.CreateDraft(Draft("RE-1"));
+        _invoices.CreateDraft(Draft("REX1"));
+        _invoices.CreateDraft(Draft("RE_1"));
+        _invoices.CreateDraft(Draft("100%-Rabatt"));
+
+        Assert.Equal("RE_1", Assert.Single(_invoices.List(search: "RE_1")).Number);
+        Assert.Equal("100%-Rabatt", Assert.Single(_invoices.List(search: "0%-")).Number);
+        Assert.Equal("100%-Rabatt", Assert.Single(_invoices.List(search: "%")).Number);
+        Assert.Empty(_invoices.List(search: "\\"));
+        Assert.Equal(4, _invoices.List(search: "  ").Count); // leer = keine Suche
+    }
+
+    [Fact]
+    public void List_CorrectionState_MatchesCorrectionStateOf()
+    {
+        var cancelled = CreateFinalized("RE-1");
+        var partial = CreateFinalized("RE-2");
+        var untouched = CreateFinalized("RE-3");
+        FinalizeCorrection(_invoices.CreateCorrection(cancelled, new DateOnly(2026, 11, 22), cancellation: true), "ST-1");
+        var part = _invoices.CreateCorrection(partial, new DateOnly(2026, 11, 22));
+        _invoices.UpdateDraft(_invoices.Get(part)! with { Lines = [_invoices.Get(part)!.Lines[0] with { Quantity = 1m }] });
+        FinalizeCorrection(part, "KO-1");
+        _invoices.CreateCorrection(untouched, new DateOnly(2026, 11, 22)); // Entwurf zählt nicht
+
+        var list = _invoices.List().ToDictionary(s => s.Id);
+        Assert.Equal(CorrectionState.Cancelled, list[cancelled].CorrectionState);
+        Assert.Equal(CorrectionState.Partial, list[partial].CorrectionState);
+        Assert.Equal(CorrectionState.None, list[untouched].CorrectionState);
+        foreach (var id in new[] { cancelled, partial, untouched })
+            Assert.Equal(_invoices.CorrectionStateOf(id), list[id].CorrectionState);
+    }
+
+    private void FinalizeCorrection(long id, string number)
+    {
+        _invoices.UpdateDraft(_invoices.Get(id)! with { Number = number });
+        _invoices.MarkFinalized(id, Sender(), $"C:\\Ablage\\{number}.pdf", "hash", DateTimeOffset.Now);
+    }
+
+    [Fact]
+    public void GetMany_LoadsSameInvoicesAsGet_WithLines()
+    {
+        var finalized = CreateFinalized("RE-1");
+        var correction = _invoices.CreateCorrection(finalized, new DateOnly(2026, 11, 22));
+        var withoutLines = _invoices.CreateDraft(Draft("RE-2") with { Lines = [] });
+
+        var many = _invoices.GetMany([finalized, correction, withoutLines, 9999, finalized]);
+
+        Assert.Equal(3, many.Count); // unbekannte Id fehlt, doppelte zählt einmal
+        foreach (var id in new[] { finalized, correction, withoutLines })
+            Assert.Equal(InvoiceRepository.Fingerprint(_invoices.Get(id)!), InvoiceRepository.Fingerprint(many[id]));
+        Assert.Equal(["Etiketten", "Kleinteil", "Schulung"], many[finalized].Lines.Select(l => l.Name));
+        Assert.Empty(many[withoutLines].Lines);
+        Assert.Empty(_invoices.GetMany([]));
+    }
+
+    [Fact]
+    public void PdfPathOwner_FindsFinalizedInvoice_IgnoringCase()
+    {
+        var id = CreateFinalized("A-1");
+        Assert.Equal("A-1", _invoices.PdfPathOwner($"c:\\ablage\\{_senderId}\\a-1.PDF"));
+        Assert.Null(_invoices.PdfPathOwner($"C:\\Ablage\\{_senderId}\\A-1.pdf", exceptId: id));
+        Assert.Null(_invoices.PdfPathOwner("C:\\Ablage\\anders.pdf"));
+    }
+
+    // ------------------------------------------------------------------ Zeitstempel über die Zeitumstellung
+
+    // Letzter Oktobersonntag 2026: 03:00 MESZ → 02:00 MEZ. 02:10+01:00 (= 01:10 UTC) liegt NACH 02:30+02:00
+    // (= 00:30 UTC), als Text sortiert aber davor.
+    private const string AfterSwitch = "2026-10-25T02:10:00.0000000+01:00";
+    private const string BeforeSwitch = "2026-10-25T02:30:00.0000000+02:00";
+
+    private void SetCreatedAt(long id, string createdAt)
+    {
+        using var c = _db.Open();
+        c.Execute("UPDATE invoices SET created_at = @createdAt WHERE id = @id;", new { id, createdAt });
+    }
+
+    [Fact]
+    public void Julianday_ParsesStoredTimestampFormat_WithOffset()
+    {
+        // Format von DbText.Time ("O"): 7 Nachkommastellen und Offset
+        Assert.Equal(AfterSwitch, DbText.Time(new DateTimeOffset(2026, 10, 25, 2, 10, 0, TimeSpan.FromHours(1))));
+        using var c = _db.Open();
+        Assert.Equal(1L, c.ExecuteScalar<long>(
+            "SELECT julianday(@a) = julianday('2026-10-25 01:10:00') AND julianday(@b) = julianday('2026-10-25 00:30:00');",
+            new { a = AfterSwitch, b = BeforeSwitch }));
+        Assert.Equal(1L, c.ExecuteScalar<long>(
+            "SELECT julianday('2026-11-24T10:00:00.1234567+01:00') > julianday('2026-11-24T10:00:00.1000000+01:00');"));
+    }
+
+    [Fact]
+    public void RecentTexts_AreChronological_AcrossDaylightSavingSwitch()
+    {
+        // kleinere Id mit dem späteren Zeitpunkt: weder Text- noch Id-Reihenfolge ergäben das richtige Ergebnis
+        var later = _invoices.CreateDraft(Draft() with { PaymentTerms = "Neuer Text" });
+        var earlier = _invoices.CreateDraft(Draft() with { PaymentTerms = "Alter Text" });
+        SetCreatedAt(later, AfterSwitch);
+        SetCreatedAt(earlier, BeforeSwitch);
+
+        Assert.Equal(["Neuer Text", "Alter Text"], _invoices.RecentPaymentTerms());
+    }
+
+    [Fact]
+    public void RecentLines_AreChronological_AcrossDaylightSavingSwitch()
+    {
+        var later = _invoices.CreateDraft(Draft() with { Lines = [new() { Name = "Neu", Quantity = 1m, UnitKey = "TSD", UnitPrice = 1m }] });
+        var earlier = _invoices.CreateDraft(Draft() with { Lines = [new() { Name = "Alt", Quantity = 1m, UnitKey = "TSD", UnitPrice = 1m }] });
+        SetCreatedAt(later, AfterSwitch);
+        SetCreatedAt(earlier, BeforeSwitch);
+
+        Assert.Equal(["Neu", "Alt"], _invoices.RecentLines().Select(l => l.Name));
+        Assert.Equal(["Neu"], _invoices.RecentLines(limit: 1).Select(l => l.Name));
+    }
+
+    [Fact]
+    public void Recipients_Search_IsChronological_AcrossDaylightSavingSwitch()
+    {
+        var later = _recipients.Insert(new Recipient { Address = new Address { Name = "Neu GmbH" } });
+        var earlier = _recipients.Insert(new Recipient { Address = new Address { Name = "Alt GmbH" } });
+        using (var c = _db.Open())
+        {
+            c.Execute("UPDATE recipients SET updated_at = @t WHERE id = @id;", new { id = later, t = AfterSwitch });
+            c.Execute("UPDATE recipients SET updated_at = @t WHERE id = @id;", new { id = earlier, t = BeforeSwitch });
+        }
+
+        Assert.Equal(["Neu GmbH", "Alt GmbH"], _recipients.Search(null).Select(r => r.Address.Name));
+    }
+
+    // ------------------------------------------------------------------ Vorschläge aus früheren Positionen
+
+    [Fact]
+    public void RecentLines_NewestFirst_Distinct_LimitedPerPriceMode()
+    {
+        static InvoiceLine Line(string name, decimal price) => new() { Name = name, Quantity = 1m, UnitKey = "TSD", UnitPrice = price };
+        _invoices.CreateDraft(Draft() with { Lines = [Line("A", 10.50m), Line("B", 2m)] });
+        _invoices.CreateDraft(Draft() with { Lines = [Line("C", 3m), Line("A", 10.5m)] }); // „A“ zum selben Preis, andere Schreibweise
+        _invoices.CreateDraft(Draft() with { PriceMode = PriceMode.Net, Lines = [Line("N", 1m)] });
+
+        var all = _invoices.RecentLines();
+        Assert.Equal(["C", "A", "B"], all.Where(l => l.PriceMode == PriceMode.Gross).Select(l => l.Name));
+        Assert.Equal(["N"], all.Where(l => l.PriceMode == PriceMode.Net).Select(l => l.Name));
+        Assert.Equal(10.5m, all.Single(l => l.Name == "A").UnitPrice);
+
+        var limited = _invoices.RecentLines(limit: 2);
+        Assert.Equal(["C", "A"], limited.Where(l => l.PriceMode == PriceMode.Gross).Select(l => l.Name));
+        Assert.Equal(["N"], limited.Where(l => l.PriceMode == PriceMode.Net).Select(l => l.Name));
+    }
+
     // ------------------------------------------------------------------ Datenbank allgemein
 
     [Fact]

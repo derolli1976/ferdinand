@@ -1152,3 +1152,32 @@ bleibt. **11** Reihenfolge R1 → R2 → R3 → R4.
 - Im Code heißt der Einzelpreis der Position `UnitPrice`; die Spalte `gross_unit_price` wird per Alias gelesen.
 - Der Handler für unerwartete Fehler wird jetzt als Erstes beim Start registriert.
 - Tests: 572, alle grün (Core 169, Data 68, Output 71, App 161, Integration 103 mit Mustang).
+
+### 28.2 Stand R2 (2026-11-24)
+
+Behoben (jeweils mit Test, außer Programmstart und Explorer-Aufruf):
+
+- **Start:** Jede unerwartete Ausnahme beim Start (auch im Demo-Modus) schließt das Startbild, gibt Sitzungssperre bzw.
+  Demodaten frei, meldet „Ferdinand konnte nicht gestartet werden“ und beendet das Programm (vorher lief der Prozess
+  unsichtbar weiter und hielt die Sperre).
+- **Vorschau:** Fehler beim Erzeugen (z. B. defekter Briefbogen) erscheinen als Prüfmeldung „Vorschau nicht möglich: …“
+  und blockieren das Finalisieren, nicht das Speichern; „Vorschau extern öffnen“ ist abgesichert. Der Layout-Editor
+  speichert bei gescheiterter Probe mit Hinweis.
+- **Netzlaufwerk:** Positionsvorschläge werden in SQL begrenzt (`ROW_NUMBER`); die Rechnungsliste ermittelt den
+  Korrekturstand per JOIN statt drei Unterabfragen je Zeile; der Listenexport lädt alle Rechnungen in einem Durchgang
+  (`GetMany`); die Suche fragt die Firmennamen nicht mehr bei jedem Tastendruck ab.
+- **Suche:** `%`, `_` und `\` im Suchbegriff gelten wörtlich (Rechnungen und Empfänger).
+- **Sortierung** nach Zeitpunkten chronologisch (`julianday`), auch über die Sommerzeitumstellung.
+- **Ablage:** Nummern, die denselben Dateinamen ergeben („A/1“ und „A_1“, „re-7“ und „RE-7“), meldet die Maske live
+  mit klarer Meldung; `SafeName` trennt beim Kürzen keine Surrogatpaare; Meldung bei unbekannter Ablagedatei mit
+  Hinweis für den Administrator.
+- **Einstellungen** werden atomar gespeichert (Temp-Datei + Move).
+- **Preisart-Warnung** verschwindet, sobald keine Preise der alten Preisart mehr stehen oder zurückgewechselt wird.
+- **Maske** zeigt die Summenzeilen mit denselben Texten wie das PDF („darin enthalten …“, „Summe“).
+- **PDF:** unbekannte Einheit → Schlüssel statt Leerzeichen; Tahoma kursiv simuliert, fehlende Schriften mit
+  Ausweichschrift bzw. klarer Meldung.
+- `OpenFolder` ohne selbst gebaute Befehlszeile; doppeltes `PRAGMA foreign_keys` entfernt.
+- Kein Fehler: Export-Sortierung (sortiert schon nach Werten, jetzt per Test abgesichert).
+- Tests: 604, alle grün (Core 170, Data 77, Output 74, App 175, Integration 108 mit Mustang).
+- Offen für R3: Korrekturstand wird an zwei Stellen berechnet; Summenzeilen der Maske und des PDFs zusammenführen.
+  Bildschirmfotos (Summenzeilen) in R4 erneuern.

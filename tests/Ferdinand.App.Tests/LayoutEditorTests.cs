@@ -64,6 +64,19 @@ public sealed class LayoutEditorTests : IDisposable
     }
 
     [Fact]
+    public void Save_BrokenTemplate_SavesLayout_ButReportsFailedCheck()
+    {
+        _services.Senders.SetTemplate(_senderId, "kaputt.pdf", "kein PDF"u8.ToArray());
+        var vm = Editor();
+        vm.AddressY = 60;
+
+        Assert.True(vm.TrySave());
+
+        Assert.Equal(60, _services.Workflow.LoadTemplate(_senderId).Layout.Address.Y);
+        Assert.Contains(_ui.Messages, m => m.StartsWith("INFO: Das Layout wurde gespeichert, konnte aber nicht mit der Beispielrechnung geprüft werden"));
+    }
+
+    [Fact]
     public void InvalidInput_IsShown_AndNotSaved()
     {
         var vm = Editor();

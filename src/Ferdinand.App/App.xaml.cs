@@ -15,6 +15,7 @@ public partial class App : System.Windows.Application
 {
     private SessionLock? _sessionLock;
     private DemoSession? _demo;
+    private SplashWindow? _splash;
 
     /// <summary>Startparameter des Demo-Modus.</summary>
     public const string DemoArgument = "--demo";
@@ -39,12 +40,42 @@ public partial class App : System.Windows.Application
 
         DispatcherUnhandledException += (_, args) =>
         {
+            // Fehler in Ereignissen (auch in Dialogen während des Starts): melden und weiterarbeiten. Ausnahmen aus dem
+            // Startablauf selbst erreichen diesen Handler nicht – sie beenden die Anwendung (FailStartup).
             MessageBox.Show($"Unerwarteter Fehler:\n\n{args.Exception.Message}", AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
         };
 
+        try
+        {
+            Start(e);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // z. B. defekte Einstellungen oder Datenbank (InvalidOperationException, JsonException …)
+            FailStartup(ex);
+        }
+    }
+
+    /// <summary>
+    /// Unerwarteter Fehler beim Start: Startbild schließen, Sitzungssperre bzw. Demodaten freigeben, Meldung zeigen und
+    /// beenden – sonst liefe der Prozess wegen <see cref="ShutdownMode.OnExplicitShutdown"/> unsichtbar weiter.
+    /// </summary>
+    private void FailStartup(Exception ex)
+    {
+        _splash?.CloseNow();
+        _sessionLock?.Dispose();
+        _sessionLock = null;
+        _demo?.Dispose();
+        _demo = null;
+        MessageBox.Show($"{AppInfo.Name} konnte nicht gestartet werden:\n\n{ex.Message}", AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Error);
+        Shutdown();
+    }
+
+    private void Start(StartupEventArgs e)
+    {
         // Startbild mit Version sofort zeichnen – das Öffnen der Datenbank (Netzlaufwerk) kann dauern
-        var splash = new SplashWindow();
+        var splash = _splash = new SplashWindow();
         splash.Show();
         splash.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
 

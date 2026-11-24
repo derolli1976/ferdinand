@@ -24,6 +24,20 @@ internal static class DbText
     public static T? FromJson<T>(string? json) where T : class => json is null ? null : JsonSerializer.Deserialize<T>(json, Json);
 
     public static string? NullIfBlank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>
+    /// Suchmuster „enthält“ für <c>LIKE … ESCAPE '\'</c>: <c>\</c>, <c>%</c> und <c>_</c> im Suchbegriff werden maskiert
+    /// und gelten damit wörtlich (die Suche nach „RE_1“ findet nicht „RE-1“).
+    /// </summary>
+    public static string LikeContains(string? term) =>
+        "%" + (term ?? "").Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+
+    /// <summary>
+    /// SQL-Ausdruck für die chronologische Sortierung eines gespeicherten Zeitstempels (<see cref="Time(DateTimeOffset?)"/>,
+    /// ISO 8601 mit Offset). Als Text sortiert wäre die Reihenfolge um die Zeitumstellung falsch (02:30+02:00 liegt vor
+    /// 02:10+01:00); <c>julianday</c> rechnet den Offset ein.
+    /// </summary>
+    public static string Chronological(string column) => $"julianday({column})";
 }
 
 /// <summary>Die Rechnung ist finalisiert und darf nicht mehr geändert oder gelöscht werden.</summary>

@@ -152,6 +152,60 @@ public class RendererTests
         Assert.Equal(LayoutConfig.Default, LayoutConfig.FromJson(null));
     }
 
+    // ------------------------------------------------------------------ R2: Einheit und Schriften
+
+    [Fact]
+    public void QuantityText_UnknownUnit_ShowsKey_KnownUnitShowsLabel()
+    {
+        Assert.Equal("25 " + Units.Find("TSD")!.Label, InvoicePdfRenderer.QuantityText(Line("x", 25, "TSD", 1m)));
+        Assert.Equal("3 XYZ", InvoicePdfRenderer.QuantityText(Line("x", 3, "XYZ", 1m)));
+        Assert.Equal("3", InvoicePdfRenderer.QuantityText(Line("x", 3, "", 1m)));
+    }
+
+    private static string FontDir(params string[] faces)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ferdinand-font-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        foreach (var face in faces) File.WriteAllBytes(Path.Combine(dir, face + ".ttf"), [0]);
+        return dir;
+    }
+
+    [Fact]
+    public void FontResolver_TahomaItalic_IsSimulated()
+    {
+        var resolver = new WindowsFontResolver(FontDir("tahoma", "tahomabd", "arial"));
+
+        var italic = resolver.ResolveTypeface("Tahoma", bold: false, italic: true)!;
+        Assert.Equal("tahoma", italic.FaceName);
+        Assert.True(italic.MustSimulateItalic);
+        Assert.False(italic.MustSimulateBold);
+
+        var boldItalic = resolver.ResolveTypeface("Tahoma", bold: true, italic: true)!;
+        Assert.Equal("tahomabd", boldItalic.FaceName);
+        Assert.True(boldItalic.MustSimulateItalic);
+        Assert.False(boldItalic.MustSimulateBold);
+
+        var bold = resolver.ResolveTypeface("Tahoma", bold: true, italic: false)!;
+        Assert.Equal("tahomabd", bold.FaceName);
+        Assert.False(bold.MustSimulateItalic);
+    }
+
+    [Fact]
+    public void FontResolver_MissingArial_FallsBackToOtherFamily_OrReportsClearly()
+    {
+        var resolver = new WindowsFontResolver(FontDir("verdana", "verdanab"));
+        Assert.Equal("verdana", resolver.ResolveTypeface("Arial", false, false)!.FaceName);
+        Assert.Equal("verdana", resolver.ResolveTypeface("Unbekannt", false, false)!.FaceName);
+        var italic = resolver.ResolveTypeface("Arial", false, true)!;
+        Assert.Equal("verdana", italic.FaceName);
+        Assert.True(italic.MustSimulateItalic);
+
+        var empty = new WindowsFontResolver(FontDir());
+        var ex = Assert.Throws<FileNotFoundException>(() => empty.ResolveTypeface("Arial", false, false));
+        Assert.Contains("Keine passende Schrift", ex.Message);
+        Assert.Throws<FileNotFoundException>(() => empty.GetFont("arial"));
+    }
+
     internal static string RepoFile(string relative)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

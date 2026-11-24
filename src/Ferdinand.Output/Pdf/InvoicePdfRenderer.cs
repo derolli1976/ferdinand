@@ -214,13 +214,12 @@ public static class InvoicePdfRenderer
         {
             var line = inv.Lines[i];
             var lc = calc.Lines[i];
-            var unit = Units.Find(line.UnitKey);
             var rowTop = y;
 
             var cells = Max(
                 w.LineHeight(w.Regular),
                 w.Text($"{i + 1}", w.Regular, xPos, y, cPos),
-                w.Text($"{Qty(line.Quantity)} {unit?.Label}", w.Regular, xQty, y, cQty - 2, XStringAlignment.Far),
+                w.Text(QuantityText(line), w.Regular, xQty, y, cQty - 2, XStringAlignment.Far),
                 w.Text(line.TaxCategory == TaxCategory.S ? $"{line.TaxRate.ToString("0.##", De)} %" : "0 %", w.Regular, xTax, y, cTax, XStringAlignment.Far),
                 w.Text(Price(line.UnitPrice), w.Regular, xPrice, y, cPrice, XStringAlignment.Far),
                 w.Text(Euro(lc.Amount), w.Regular, xTotal, y, cTotal, XStringAlignment.Far));
@@ -358,6 +357,10 @@ public static class InvoicePdfRenderer
     private static string Euro(decimal v) => v.ToString("N2", De) + " €";
     private static string Price(decimal v) => v.ToString("#,##0.00##", De) + " €";
     private static string Qty(decimal v) => v.ToString("#,##0.####", De);
+
+    /// <summary>Menge mit Einheit, z. B. „25 Tsd. Stk“; unbekannte Einheit → ihr Schlüssel (statt leer).</summary>
+    internal static string QuantityText(InvoiceLine line) =>
+        $"{Qty(line.Quantity)} {Units.Find(line.UnitKey)?.Label ?? line.UnitKey}".TrimEnd();
 }
 
 /// <summary>Zeichnen in Millimetern mit Zeilenumbruch.</summary>

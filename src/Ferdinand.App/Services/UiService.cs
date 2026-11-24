@@ -79,7 +79,9 @@ public sealed class UiService : IUiService
         return dialog.ShowDialog(Owner) == true ? dialog.FileName : null;
     }
 
-    public void OpenFolder(string path) => Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+    // Den Ordner selbst über die Shell öffnen: keine selbst gebaute Befehlszeile für explorer.exe (dessen eigene
+    // Argumentauswertung scheitert z. B. an einem abschließenden „\“ vor dem Anführungszeichen)
+    public void OpenFolder(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
     private static MessageBoxResult Show(string message, MessageBoxButton buttons, MessageBoxImage image) =>
         Owner is { } owner

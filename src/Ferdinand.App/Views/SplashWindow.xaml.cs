@@ -13,17 +13,20 @@ public partial class SplashWindow : Window
 {
     public static readonly TimeSpan MinVisible = TimeSpan.FromSeconds(1);
     private readonly Stopwatch _shown = Stopwatch.StartNew();
+    private bool _closing;
 
     public SplashWindow()
     {
         InitializeComponent();
         VersionText.Text = $"Version {AppInfo.Version}";
+        Closing += (_, _) => _closing = true;
     }
 
-    /// <summary>Sofort schließen (z. B. bevor ein Dialog erscheint).</summary>
+    /// <summary>Sofort schließen (z. B. bevor ein Dialog erscheint); mehrfacher Aufruf schadet nicht.</summary>
     public void CloseNow()
     {
-        if (IsVisible) Close();
+        // Close() während des Schließens würde eine InvalidOperationException werfen
+        if (!_closing && IsVisible) Close();
     }
 
     /// <summary>Schließt, sobald <paramref name="main"/> gezeichnet ist, frühestens nach <see cref="MinVisible"/>.</summary>
