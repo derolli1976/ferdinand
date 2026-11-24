@@ -8,12 +8,12 @@ namespace Ferdinand.Integration.Tests;
 public sealed class AdminLockTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-it", Guid.NewGuid().ToString("N"));
-    private readonly Database _db;
+    private readonly SqliteDatabase _db;
 
     public AdminLockTests()
     {
         Directory.CreateDirectory(_dir);
-        _db = new Database(Path.Combine(_dir, "ferdinand.db"));
+        _db = new SqliteDatabase(Path.Combine(_dir, "ferdinand.db"));
         _db.EnsureCreated();
     }
 

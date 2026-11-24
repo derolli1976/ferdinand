@@ -46,7 +46,7 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
 
 - **Datenbankschema:** Schemaversion 5 ist im Einsatz. Die Struktur einer neuen Datenbank ist per
   `SchemaCompatibilityTests` gegen `tests/Ferdinand.Data.Tests/schema-v5.txt` fixiert. Jede Schemaänderung braucht eine
-  neue Version, eine Migration in `Database.EnsureCreated` und eine neue Momentaufnahme. Einzige vorhandene
+  neue Version, eine Migration in `SqliteDatabase.EnsureCreated` und eine neue Momentaufnahme. Einzige vorhandene
   Migration: Schema 4 (0.3.0) → 5, getestet mit `schema-v4.db`. Nie Migrationen entfernen, solange eine Datenbank
   dieses Standes im Einsatz sein kann – vorher beim Nutzer nachfragen.
 - Nach UI-Änderungen Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern. Das Skript sichert die echten

@@ -25,8 +25,8 @@ public sealed partial class SchemaCompatibilityTests : IDisposable
     [Fact]
     public void NewDatabase_MatchesSnapshotOfDeployedSchema()
     {
-        Assert.Equal(5, Schema.Version);
-        var db = new Database(Path.Combine(_dir, "neu.db"));
+        Assert.Equal(5, SqliteSchema.Version);
+        var db = new SqliteDatabase(Path.Combine(_dir, "neu.db"));
         db.EnsureCreated();
 
         var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema-v5.txt")).ReplaceLineEndings("\n");
@@ -37,11 +37,11 @@ public sealed partial class SchemaCompatibilityTests : IDisposable
     /// Kopie von <c>schema-v4.db</c>: angelegt mit dem SQL von Ferdinand 0.3.0 (Version 1 + Migrationen 2–4) mit einer
     /// finalisierten Rechnung (2 Positionen), einem Entwurf, einer Absendefirma ohne Preisart und einem Kunden 10001.
     /// </summary>
-    private Database CopyOfVersion4()
+    private SqliteDatabase CopyOfVersion4()
     {
         var path = Path.Combine(_dir, "ferdinand.db");
         File.Copy(Path.Combine(AppContext.BaseDirectory, "schema-v4.db"), path);
-        return new Database(path);
+        return new SqliteDatabase(path);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed partial class SchemaCompatibilityTests : IDisposable
     }
 
     /// <summary>Struktur der Datenbank als Text (gleiches Format wie die Momentaufnahme).</summary>
-    internal static string Dump(Database db)
+    internal static string Dump(SqliteDatabase db)
     {
         using var c = db.Open();
         var lines = new List<string> { $"user_version={c.ExecuteScalar<long>("PRAGMA user_version;")}" };

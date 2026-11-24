@@ -13,7 +13,7 @@ public sealed class ArchivePathTests : IDisposable
 
     public ArchivePathTests()
     {
-        var db = new Database(_temp.Combine("daten.db"));
+        var db = new SqliteDatabase(_temp.Combine("daten.db"));
         db.EnsureCreated();
         _workflow = new InvoiceWorkflow(db, _temp.Combine("Ablage"));
     }

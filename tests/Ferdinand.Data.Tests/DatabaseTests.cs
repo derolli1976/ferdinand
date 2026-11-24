@@ -23,14 +23,14 @@ public sealed class DatabaseTests : IDisposable
                 '2026-11-01T00:00:00.0000000+01:00', '2026-11-01T00:00:00.0000000+01:00', @path, 'h');
         """;
 
-    private Database Create(string name)
+    private SqliteDatabase Create(string name)
     {
-        var db = new Database(Path.Combine(_dir, name));
+        var db = new SqliteDatabase(Path.Combine(_dir, name));
         db.EnsureCreated();
         return db;
     }
 
-    private static long UserVersion(Database db)
+    private static long UserVersion(SqliteDatabase db)
     {
         using var c = db.Open();
         return c.ExecuteScalar<long>("PRAGMA user_version;");
@@ -42,7 +42,7 @@ public sealed class DatabaseTests : IDisposable
         var db = Create("frisch.db");
         db.EnsureCreated(); // erneutes Öffnen ändert nichts
 
-        Assert.Equal(Schema.Version, UserVersion(db));
+        Assert.Equal(SqliteSchema.Version, UserVersion(db));
         using var c = db.Open();
         Assert.Equal("delete", c.ExecuteScalar<string>("PRAGMA journal_mode;"));
         Assert.Equal(2, c.ExecuteScalar<long>("PRAGMA synchronous;")); // 2 = FULL
@@ -51,7 +51,7 @@ public sealed class DatabaseTests : IDisposable
     }
 
     [Theory]
-    [InlineData(Schema.Version + 1, "neueren Programmversion")]
+    [InlineData(SqliteSchema.Version + 1, "neueren Programmversion")]
     [InlineData(3, "unbekannte Schemaversion")]
     [InlineData(1, "unbekannte Schemaversion")]
     public void OtherSchemaVersion_IsRejected_AndLeftUnchanged(int version, string expected)
@@ -72,7 +72,7 @@ public sealed class DatabaseTests : IDisposable
         using (var c = db.Open())
             Assert.Equal("wal", c.ExecuteScalar<string>("PRAGMA journal_mode = WAL;"));
 
-        var ex = Assert.Throws<IncompatibleDatabaseException>(new Database(db.FilePath).EnsureCreated);
+        var ex = Assert.Throws<IncompatibleDatabaseException>(new SqliteDatabase(db.FilePath).EnsureCreated);
         Assert.Contains("WAL", ex.Message);
     }
 

@@ -9,7 +9,7 @@ public sealed class AppServices
     public AppServices(AppSettings settings)
     {
         Settings = settings;
-        Database = new Database(settings.DatabasePath);
+        Database = new SqliteDatabase(settings.DatabasePath);
         Database.EnsureCreated();
         Senders = new SenderRepository(Database);
         Recipients = new RecipientRepository(Database);

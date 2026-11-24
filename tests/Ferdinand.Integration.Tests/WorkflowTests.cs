@@ -11,7 +11,7 @@ public sealed class WorkflowTests : IDisposable
 {
     private readonly TempDirectory _temp = new("ferdinand-it");
     private readonly string _dir;
-    private readonly Database _db;
+    private readonly SqliteDatabase _db;
     private readonly InvoiceRepository _invoices;
     private readonly SenderRepository _senders;
     private readonly InvoiceWorkflow _workflow;
@@ -20,7 +20,7 @@ public sealed class WorkflowTests : IDisposable
     public WorkflowTests()
     {
         _dir = _temp.Path;
-        _db = new Database(Path.Combine(_dir, "daten.db"));
+        _db = new SqliteDatabase(Path.Combine(_dir, "daten.db"));
         _db.EnsureCreated();
         _invoices = new InvoiceRepository(_db);
         _senders = new SenderRepository(_db);
@@ -484,7 +484,7 @@ public sealed class WorkflowTests : IDisposable
     /// <summary>Eigene Datenbank ohne Briefbogen und ein Ablauf, dessen Uhr auf <paramref name="now"/> steht.</summary>
     private (InvoiceWorkflow Workflow, InvoiceRepository Invoices, Invoice Invoice) WithClock(Func<Invoice, DateTimeOffset> now)
     {
-        var db = new Database(_temp.Combine("uhr", "daten.db"));
+        var db = new SqliteDatabase(_temp.Combine("uhr", "daten.db"));
         db.EnsureCreated();
         var senderId = new SenderRepository(db).Insert(Samples.Sender() with { Id = 0 });
         var invoice = Samples.All().Single(c => c.Name == "gemischt_tsd").Invoice with { SenderId = senderId, Number = "RE-2026-0001" };

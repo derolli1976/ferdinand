@@ -23,7 +23,7 @@ public sealed class DemoTests : IDisposable
         var settings = new AppSettings { DataDirectory = Path.Combine(_root, "daten") };
         Directory.CreateDirectory(settings.DataDirectory);
         var result = DemoSeeder.Seed(settings, Today);
-        var db = new Database(settings.DatabasePath);
+        var db = new SqliteDatabase(settings.DatabasePath);
         var y = Today.Year;
 
         var senders = new SenderRepository(db);

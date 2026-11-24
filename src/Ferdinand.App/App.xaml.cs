@@ -134,7 +134,7 @@ public partial class App : System.Windows.Application
                 Shutdown();
                 return;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Data.Common.DbException)
             {
                 _sessionLock?.Dispose();
                 _sessionLock = null;
@@ -180,7 +180,7 @@ public partial class App : System.Windows.Application
             services = new AppServices(_demo.Settings);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
-                                       or Microsoft.Data.Sqlite.SqliteException)
+                                       or System.Data.Common.DbException)
         {
             _demo?.Dispose();
             _demo = null;

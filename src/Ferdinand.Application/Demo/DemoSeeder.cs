@@ -71,7 +71,7 @@ public static class DemoSeeder
         if (File.Exists(settings.DatabasePath))
             throw new InvalidOperationException($"Im Ordner existiert bereits eine Datenbank: {settings.DatabasePath}");
 
-        var db = new Database(settings.DatabasePath);
+        var db = new SqliteDatabase(settings.DatabasePath);
         db.EnsureCreated();
         var senders = new SenderRepository(db);
         var recipients = new RecipientRepository(db);

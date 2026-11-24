@@ -1,7 +1,7 @@
 namespace Ferdinand.Data;
 
 /// <summary>
-/// Datenbankschema. Hinweise:
+/// Datenbankschema für SQLite. Hinweise:
 /// <list type="bullet">
 /// <item>Beträge, Preise, Mengen als TEXT in invarianter Kultur – SQLite würde DECIMAL/NUMERIC in double wandeln.</item>
 /// <item>Datumswerte als ISO-TEXT (yyyy-MM-dd bzw. ISO 8601 mit Offset).</item>
@@ -11,7 +11,7 @@ namespace Ferdinand.Data;
 /// zusammen mit einer neuen Version und einer Migration ändern (Test <c>SchemaCompatibilityTests</c>).</item>
 /// </list>
 /// </summary>
-internal static class Schema
+internal static class SqliteSchema
 {
     /// <summary>Schemaversion (<c>PRAGMA user_version</c>).</summary>
     public const int Version = 5;
@@ -33,7 +33,7 @@ internal static class Schema
         CREATE TRIGGER trg_invoices_locked BEFORE UPDATE ON invoices
         WHEN OLD.status <> 'Draft'
          AND NOT (OLD.status = 'Finalized' AND NEW.status = 'Sent' AND NEW.sent_at IS NOT NULL AND {unchanged})
-        BEGIN SELECT RAISE(ABORT, '{SqliteErrors.LockedMessage}'); END;
+        BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
         """;
     }
 
@@ -133,22 +133,22 @@ internal static class Schema
         -- GoBD: finalisierte Rechnungen sind unveränderlich ------------------------------
         CREATE TRIGGER trg_invoices_no_delete BEFORE DELETE ON invoices
         WHEN OLD.status <> 'Draft'
-        BEGIN SELECT RAISE(ABORT, '{SqliteErrors.LockedMessage}'); END;
+        BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
 
         {LockTrigger()}
 
         CREATE TRIGGER trg_lines_insert_locked BEFORE INSERT ON invoice_lines
         WHEN (SELECT status FROM invoices WHERE id = NEW.invoice_id) <> 'Draft'
-        BEGIN SELECT RAISE(ABORT, '{SqliteErrors.LockedMessage}'); END;
+        BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
 
         CREATE TRIGGER trg_lines_update_locked BEFORE UPDATE ON invoice_lines
         WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) <> 'Draft'
           OR (SELECT status FROM invoices WHERE id = NEW.invoice_id) <> 'Draft'
-        BEGIN SELECT RAISE(ABORT, '{SqliteErrors.LockedMessage}'); END;
+        BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
 
         CREATE TRIGGER trg_lines_delete_locked BEFORE DELETE ON invoice_lines
         WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) <> 'Draft'
-        BEGIN SELECT RAISE(ABORT, '{SqliteErrors.LockedMessage}'); END;
+        BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
         """;
     }
 }

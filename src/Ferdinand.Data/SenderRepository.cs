@@ -6,18 +6,20 @@ namespace Ferdinand.Data;
 /// <summary>Absendefirmen der Gruppe inkl. Briefbogen-Vorlage und Layout.</summary>
 public sealed class SenderRepository(Database db)
 {
+    private SqlDialect Sql => db.Sql;
+
     public long Insert(SenderCompany sender)
     {
         using var c = db.Open();
         return c.ExecuteScalar<long>(
-            "INSERT INTO senders (short_name, data, updated_at) VALUES (@ShortName, @Data, @Now) RETURNING id;",
+            Sql.InsertReturningId($"INSERT INTO {Sql.Senders} (short_name, data, updated_at) VALUES (@ShortName, @Data, @Now)"),
             new { sender.ShortName, Data = DbText.ToJson(sender with { Id = 0 }), Now = DbText.Time(DateTimeOffset.Now) });
     }
 
     public void Update(SenderCompany sender)
     {
         using var c = db.Open();
-        var n = c.Execute("UPDATE senders SET short_name = @ShortName, data = @Data, updated_at = @Now WHERE id = @Id;",
+        var n = c.Execute($"UPDATE {Sql.Senders} SET short_name = @ShortName, data = @Data, updated_at = @Now WHERE id = @Id;",
             new { sender.Id, sender.ShortName, Data = DbText.ToJson(sender with { Id = 0 }), Now = DbText.Time(DateTimeOffset.Now) });
         if (n == 0) throw new KeyNotFoundException($"Absendefirma {sender.Id} nicht gefunden.");
     }
@@ -25,14 +27,14 @@ public sealed class SenderRepository(Database db)
     public SenderCompany? Get(long id)
     {
         using var c = db.Open();
-        var row = c.QuerySingleOrDefault<(long Id, string Data)>("SELECT id, data FROM senders WHERE id = @id;", new { id });
+        var row = c.QuerySingleOrDefault<(long Id, string Data)>($"SELECT id, data FROM {Sql.Senders} WHERE id = @id;", new { id });
         return row.Data is null ? null : DbText.FromJson<SenderCompany>(row.Data)! with { Id = row.Id };
     }
 
     public IReadOnlyList<SenderCompany> List()
     {
         using var c = db.Open();
-        return c.Query<(long Id, string Data)>("SELECT id, data FROM senders ORDER BY short_name COLLATE NOCASE;")
+        return c.Query<(long Id, string Data)>($"SELECT id, data FROM {Sql.Senders} ORDER BY {Sql.NoCase("short_name")};")
             .Select(r => DbText.FromJson<SenderCompany>(r.Data)! with { Id = r.Id })
             .ToList();
     }
@@ -53,8 +55,8 @@ public sealed class SenderRepository(Database db)
     public void SetTemplate(long senderId, string fileName, byte[] pdf)
     {
         using var c = db.Open();
-        var n = c.Execute("""
-            UPDATE senders SET template_pdf = @pdf, template_file_name = @fileName, updated_at = @now
+        var n = c.Execute($"""
+            UPDATE {Sql.Senders} SET template_pdf = @pdf, template_file_name = @fileName, updated_at = @now
             WHERE id = @senderId;
             """, new { senderId, fileName, pdf, now = DbText.Time(DateTimeOffset.Now) });
         if (n == 0) throw new KeyNotFoundException($"Absendefirma {senderId} nicht gefunden.");
@@ -64,7 +66,7 @@ public sealed class SenderRepository(Database db)
     public void RemoveTemplate(long senderId)
     {
         using var c = db.Open();
-        c.Execute("UPDATE senders SET template_pdf = NULL, template_file_name = NULL, updated_at = @now WHERE id = @senderId;",
+        c.Execute($"UPDATE {Sql.Senders} SET template_pdf = NULL, template_file_name = NULL, updated_at = @now WHERE id = @senderId;",
             new { senderId, now = DbText.Time(DateTimeOffset.Now) });
     }
 
@@ -72,7 +74,7 @@ public sealed class SenderRepository(Database db)
     {
         using var c = db.Open();
         var row = c.QuerySingleOrDefault<(string? FileName, byte[]? Pdf)>(
-            "SELECT template_file_name, template_pdf FROM senders WHERE id = @senderId;", new { senderId });
+            $"SELECT template_file_name, template_pdf FROM {Sql.Senders} WHERE id = @senderId;", new { senderId });
         return row.Pdf is null ? null : (row.FileName ?? "vorlage.pdf", row.Pdf);
     }
 
@@ -80,7 +82,7 @@ public sealed class SenderRepository(Database db)
     public void SetLayout(long senderId, string? layoutJson)
     {
         using var c = db.Open();
-        var n = c.Execute("UPDATE senders SET layout_json = @layoutJson, updated_at = @now WHERE id = @senderId;",
+        var n = c.Execute($"UPDATE {Sql.Senders} SET layout_json = @layoutJson, updated_at = @now WHERE id = @senderId;",
             new { senderId, layoutJson, now = DbText.Time(DateTimeOffset.Now) });
         if (n == 0) throw new KeyNotFoundException($"Absendefirma {senderId} nicht gefunden.");
     }
@@ -89,6 +91,6 @@ public sealed class SenderRepository(Database db)
     public string? GetLayout(long senderId)
     {
         using var c = db.Open();
-        return c.ExecuteScalar<string?>("SELECT layout_json FROM senders WHERE id = @senderId;", new { senderId });
+        return c.ExecuteScalar<string?>($"SELECT layout_json FROM {Sql.Senders} WHERE id = @senderId;", new { senderId });
     }
 }

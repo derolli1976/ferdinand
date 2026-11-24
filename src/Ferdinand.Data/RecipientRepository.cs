@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using Dapper;
 using Ferdinand.Core.Model;
 using Row = (long Id, string? CustomerNumber, string Data);
@@ -12,6 +14,8 @@ public sealed class RecipientRepository(Database db)
 {
     private const string Columns = "id, customer_number, data";
 
+    private SqlDialect Sql => db.Sql;
+
     /// <summary>
     /// Höchste je vergebene rein numerische Kundennummer (Tabelle <c>settings</c>). Sie bleibt auch nach dem Löschen
     /// oder Umnummerieren eines Kunden erhalten, damit keine Nummer zweimal vergeben wird – sonst würde ein alter
@@ -20,12 +24,12 @@ public sealed class RecipientRepository(Database db)
     internal const string HighestNumberKey = "recipients.highest_customer_number";
 
     // Höchste rein numerische Nummer (bis 9 Stellen) – vorhandene Empfänger und je vergebene; NULL, wenn keine
-    private static readonly string HighestNumberSql = $"""
+    private string HighestNumberSql => $"""
         SELECT MAX(n) FROM (
-            SELECT CAST(customer_number AS INTEGER) AS n FROM recipients
-            WHERE customer_number <> '' AND customer_number NOT GLOB '*[^0-9]*' AND length(customer_number) <= {CustomerNumbers.MaxAutoDigits}
+            SELECT {Sql.ToInteger("customer_number")} AS n FROM {Sql.Recipients}
+            WHERE {Sql.IsShortDigits("customer_number", CustomerNumbers.MaxAutoDigits)}
             UNION ALL
-            SELECT CAST(value AS INTEGER) FROM settings WHERE key = '{HighestNumberKey}');
+            SELECT {Sql.ToInteger("value")} FROM {Sql.Settings} WHERE key = '{HighestNumberKey}') AS numbers;
         """;
 
     /// <summary>
@@ -37,11 +41,11 @@ public sealed class RecipientRepository(Database db)
     {
         var number = CustomerNumbers.Normalize(recipient.CustomerNumber);
         using var c = db.Open();
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = db.BeginWrite(c);
         number ??= ((c.ExecuteScalar<long?>(HighestNumberSql, transaction: tx) ?? CustomerNumbers.First - 1) + 1)
             .ToString(System.Globalization.CultureInfo.InvariantCulture);
         var id = Execute(number, () => c.ExecuteScalar<long>(
-            "INSERT INTO recipients (name, customer_number, data, updated_at) VALUES (@Name, @number, @Data, @Now) RETURNING id;",
+            Sql.InsertReturningId($"INSERT INTO {Sql.Recipients} (name, customer_number, data, updated_at) VALUES (@Name, @number, @Data, @Now)"),
             new { recipient.Address.Name, number, Data = Json(recipient), Now = DbText.Time(DateTimeOffset.Now) }, tx));
         RememberHighestNumber(c, tx);
         tx.Commit();
@@ -54,10 +58,10 @@ public sealed class RecipientRepository(Database db)
     {
         var number = CustomerNumbers.Normalize(recipient.CustomerNumber);
         using var c = db.Open();
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = db.BeginWrite(c);
         RememberHighestNumber(c, tx); // die bisherige Nummer bleibt vergeben, auch wenn sie sich ändert
-        var n = Execute(number, () => c.Execute("""
-            UPDATE recipients SET name = @Name, customer_number = COALESCE(@number, customer_number), data = @Data, updated_at = @Now
+        var n = Execute(number, () => c.Execute($"""
+            UPDATE {Sql.Recipients} SET name = @Name, customer_number = COALESCE(@number, customer_number), data = @Data, updated_at = @Now
             WHERE id = @Id;
             """, new { recipient.Id, recipient.Address.Name, number, Data = Json(recipient), Now = DbText.Time(DateTimeOffset.Now) }, tx));
         if (n == 0) throw new KeyNotFoundException($"Empfänger {recipient.Id} nicht gefunden.");
@@ -65,17 +69,17 @@ public sealed class RecipientRepository(Database db)
         tx.Commit();
     }
 
-    private static void RememberHighestNumber(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx)
+    private void RememberHighestNumber(DbConnection c, IDbTransaction tx)
     {
         if (c.ExecuteScalar<long?>(HighestNumberSql, transaction: tx) is not { } highest) return;
-        c.Execute("INSERT INTO settings (key, value) VALUES (@key, @value) ON CONFLICT(key) DO UPDATE SET value = excluded.value;",
+        c.Execute(Sql.UpsertSetting,
             new { key = HighestNumberKey, value = highest.ToString(System.Globalization.CultureInfo.InvariantCulture) }, tx);
     }
 
     public Recipient? Get(long id)
     {
         using var c = db.Open();
-        return ToModel(c.QuerySingleOrDefault<Row>($"SELECT {Columns} FROM recipients WHERE id = @id;", new { id }));
+        return ToModel(c.QuerySingleOrDefault<Row>($"SELECT {Columns} FROM {Sql.Recipients} WHERE id = @id;", new { id }));
     }
 
     /// <summary>Empfänger mit dieser Kundennummer (ohne Groß-/Kleinschreibung) oder <c>null</c>.</summary>
@@ -83,7 +87,7 @@ public sealed class RecipientRepository(Database db)
     {
         if (CustomerNumbers.Normalize(customerNumber) is not { } number) return null;
         using var c = db.Open();
-        return ToModel(c.QuerySingleOrDefault<Row>($"SELECT {Columns} FROM recipients WHERE customer_number = @number COLLATE NOCASE;",
+        return ToModel(c.QuerySingleOrDefault<Row>($"SELECT {Columns} FROM {Sql.Recipients} WHERE customer_number = {Sql.NoCase("@number")};",
             new { number }));
     }
 
@@ -98,12 +102,12 @@ public sealed class RecipientRepository(Database db)
     public IReadOnlyList<Recipient> Search(string? term, int limit = 50)
     {
         using var c = db.Open();
-        var pattern = DbText.LikeContains(term);
+        var pattern = Sql.LikeContains(term);
         return c.Query<Row>($"""
-                SELECT {Columns} FROM recipients
+                SELECT {Columns} FROM {Sql.Recipients}
                 WHERE name LIKE @pattern ESCAPE '\' OR customer_number LIKE @pattern ESCAPE '\'
-                ORDER BY {DbText.Chronological("updated_at")} DESC, id DESC LIMIT @limit;
-                """, new { pattern, limit })
+                ORDER BY {Sql.Chronological("updated_at")} DESC, id DESC {Sql.Limit("@limit")};
+                """, new { pattern, limit = SqlDialect.LimitValue(limit) })
             .Select(r => ToModel(r)!)
             .ToList();
     }
@@ -112,19 +116,19 @@ public sealed class RecipientRepository(Database db)
     public void Delete(long id)
     {
         using var c = db.Open();
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = db.BeginWrite(c);
         RememberHighestNumber(c, tx); // die Nummer des gelöschten Kunden wird nicht erneut vergeben
-        c.Execute("DELETE FROM recipients WHERE id = @id;", new { id }, tx);
+        c.Execute($"DELETE FROM {Sql.Recipients} WHERE id = @id;", new { id }, tx);
         tx.Commit();
     }
 
     private static string Json(Recipient r) => DbText.ToJson(r with { Id = 0, CustomerNumber = null })!;
 
     /// <summary>Verletzung des eindeutigen Index als fachliche Ausnahme melden.</summary>
-    private static T Execute<T>(string? number, Func<T> action)
+    private T Execute<T>(string? number, Func<T> action)
     {
         try { return action(); }
-        catch (Microsoft.Data.Sqlite.SqliteException ex) when (SqliteErrors.IsDuplicateCustomerNumber(ex))
+        catch (DbException ex) when (Sql.IsDuplicateCustomerNumber(ex))
         {
             throw new CustomerNumberInUseException(number ?? "");
         }

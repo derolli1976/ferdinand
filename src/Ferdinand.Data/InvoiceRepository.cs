@@ -1,11 +1,11 @@
 using System.Data;
+using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using Dapper;
 using Ferdinand.Core.Calculation;
 using Ferdinand.Core.Model;
 using Ferdinand.Core.Validation;
-using Microsoft.Data.Sqlite;
 using static Ferdinand.Data.InvoiceMapping;
 
 namespace Ferdinand.Data;
@@ -16,18 +16,19 @@ namespace Ferdinand.Data;
 /// </summary>
 public sealed partial class InvoiceRepository(Database db)
 {
+    private SqlDialect Sql => db.Sql;
+
     // ------------------------------------------------------------------ Entwürfe
 
     public long CreateDraft(Invoice invoice)
     {
         using var c = db.Open();
-        using var tx = c.BeginTransaction();
+        using var tx = db.BeginWrite(c);
         var row = ToRow(invoice with { Status = InvoiceStatus.Draft, CreatedAt = DateTimeOffset.Now });
-        var id = c.ExecuteScalar<long>($"""
-            INSERT INTO invoices ({string.Join(", ", HeaderColumns)}, status, created_at)
+        var id = c.ExecuteScalar<long>(Sql.InsertReturningId($"""
+            INSERT INTO {Sql.Invoices} ({string.Join(", ", HeaderColumns)}, status, created_at)
             VALUES ({string.Join(", ", HeaderColumns.Select(Param))}, 'Draft', @CreatedAt)
-            RETURNING id;
-            """, row, tx);
+            """), row, tx);
         InsertLines(c, tx, id, invoice.Lines);
         tx.Commit();
         return id;
@@ -43,11 +44,11 @@ public sealed partial class InvoiceRepository(Database db)
         Execute(() =>
         {
             using var c = db.Open();
-            using var tx = c.BeginTransaction();
+            using var tx = db.BeginWrite(c);
             EnsureDraft(c, tx, invoice.Id);
             var row = ToRow(invoice);
-            c.Execute($"UPDATE invoices SET {string.Join(", ", UpdateColumns.Select(col => $"{col} = {Param(col)}"))} WHERE id = @Id;", row, tx);
-            c.Execute("DELETE FROM invoice_lines WHERE invoice_id = @Id;", new { invoice.Id }, tx);
+            c.Execute($"UPDATE {Sql.Invoices} SET {string.Join(", ", UpdateColumns.Select(col => $"{col} = {Param(col)}"))} WHERE id = @Id;", row, tx);
+            c.Execute($"DELETE FROM {Sql.InvoiceLines} WHERE invoice_id = @Id;", new { invoice.Id }, tx);
             InsertLines(c, tx, invoice.Id, invoice.Lines);
             tx.Commit();
         }, invoice.Number);
@@ -58,9 +59,9 @@ public sealed partial class InvoiceRepository(Database db)
         Execute(() =>
         {
             using var c = db.Open();
-            using var tx = c.BeginTransaction();
+            using var tx = db.BeginWrite(c);
             EnsureDraft(c, tx, id);
-            c.Execute("DELETE FROM invoices WHERE id = @id;", new { id }, tx);
+            c.Execute($"DELETE FROM {Sql.Invoices} WHERE id = @id;", new { id }, tx);
             tx.Commit();
         });
     }
@@ -120,9 +121,9 @@ public sealed partial class InvoiceRepository(Database db)
         return FinalCorrectionsOf(c, null, originalId);
     }
 
-    private static List<Invoice> FinalCorrectionsOf(SqliteConnection c, IDbTransaction? tx, long originalId)
+    private List<Invoice> FinalCorrectionsOf(DbConnection c, IDbTransaction? tx, long originalId)
     {
-        var ids = c.Query<long>("SELECT id FROM invoices WHERE corrected_invoice_id = @originalId AND status <> 'Draft' ORDER BY id;",
+        var ids = c.Query<long>($"SELECT id FROM {Sql.Invoices} WHERE corrected_invoice_id = @originalId AND status <> 'Draft' ORDER BY id;",
             new { originalId }, tx).ToList();
         return ids.Select(id => Get(c, tx, id)!).ToList();
     }
@@ -131,9 +132,9 @@ public sealed partial class InvoiceRepository(Database db)
     public CorrectionState CorrectionStateOf(long originalId)
     {
         using var c = db.Open();
-        var row = c.QuerySingle<(long Count, long Cancelled, string? Total)>("""
-            SELECT COUNT(*), COALESCE(MAX(x.is_cancellation), 0), (SELECT gross_total FROM invoices WHERE id = @originalId)
-            FROM invoices x WHERE x.corrected_invoice_id = @originalId AND x.status <> 'Draft';
+        var row = c.QuerySingle<(long Count, long Cancelled, string? Total)>($"""
+            SELECT COUNT(*), COALESCE(MAX(x.is_cancellation), 0), (SELECT gross_total FROM {Sql.Invoices} WHERE id = @originalId)
+            FROM {Sql.Invoices} x WHERE x.corrected_invoice_id = @originalId AND x.status <> 'Draft';
             """, new { originalId });
         // Korrekturbeträge neu berechnet (nicht die gespeicherten); nur nötig, wenn weder „keine“ noch „storniert“ feststeht
         var corrected = row.Count == 0 || row.Cancelled == 1
@@ -163,7 +164,7 @@ public sealed partial class InvoiceRepository(Database db)
         Execute(() =>
         {
             using var c = db.Open();
-            using var tx = c.BeginTransaction(deferred: false); // BEGIN IMMEDIATE
+            using var tx = db.BeginWrite(c); // Schreibsperre sofort (SQLite: BEGIN IMMEDIATE)
             EnsureDraft(c, tx, id);
             var current = Get(c, tx, id)!;
             number = current.Number;
@@ -178,13 +179,13 @@ public sealed partial class InvoiceRepository(Database db)
                 throw new FinalizeConflictException(string.Join(" ", conflicts.Select(i => i.Message)));
             try
             {
-                c.Execute("""
-                    UPDATE invoices SET status = 'Finalized', sender_snapshot = @snapshot, pdf_path = @pdfPath,
+                c.Execute($"""
+                    UPDATE {Sql.Invoices} SET status = 'Finalized', sender_snapshot = @snapshot, pdf_path = @pdfPath,
                                         pdf_sha256 = @pdfSha256, finalized_at = @finalizedAt
                     WHERE id = @id;
                     """, new { id, snapshot = DbText.ToJson(senderSnapshot), pdfPath, pdfSha256, finalizedAt = DbText.Time(finalizedAt) }, tx);
             }
-            catch (SqliteException ex) when (SqliteErrors.IsDuplicatePdfPath(ex))
+            catch (DbException ex) when (Sql.IsDuplicatePdfPath(ex))
             {
                 throw new DuplicatePdfPathException(pdfPath, ex);
             }
@@ -198,7 +199,7 @@ public sealed partial class InvoiceRepository(Database db)
         Execute(() =>
         {
             using var c = db.Open();
-            var n = c.Execute("UPDATE invoices SET status = 'Sent', sent_at = @sentAt WHERE id = @id AND status = 'Finalized';",
+            var n = c.Execute($"UPDATE {Sql.Invoices} SET status = 'Sent', sent_at = @sentAt WHERE id = @id AND status = 'Finalized';",
                 new { id, sentAt = DbText.Time(sentAt) });
             if (n == 0) throw new InvalidOperationException("Nur finalisierte Rechnungen können als versendet markiert werden.");
         });
@@ -212,11 +213,11 @@ public sealed partial class InvoiceRepository(Database db)
         return Get(c, null, id);
     }
 
-    private static Invoice? Get(SqliteConnection c, IDbTransaction? tx, long id)
+    private Invoice? Get(DbConnection c, IDbTransaction? tx, long id)
     {
-        var row = c.QuerySingleOrDefault<InvoiceRow>("SELECT * FROM invoices WHERE id = @id;", new { id }, tx);
+        var row = c.QuerySingleOrDefault<InvoiceRow>($"SELECT * FROM {Sql.Invoices} WHERE id = @id;", new { id }, tx);
         if (row is null) return null;
-        var lines = c.Query<LineRow>($"SELECT {LineColumns} FROM invoice_lines WHERE invoice_id = @id ORDER BY position;", new { id }, tx);
+        var lines = c.Query<LineRow>($"SELECT {LineColumns} FROM {Sql.InvoiceLines} WHERE invoice_id = @id ORDER BY position;", new { id }, tx);
         return FromRow(row, lines.Select(FromRow).ToList());
     }
 
@@ -229,9 +230,9 @@ public sealed partial class InvoiceRepository(Database db)
         // Ids als ein JSON-Parameter: keine Obergrenze für die Anzahl der SQL-Parameter
         var json = DbText.ToJson(ids.Distinct().ToArray())!;
         using var c = db.Open();
-        var rows = c.Query<InvoiceRow>("SELECT * FROM invoices WHERE id IN (SELECT value FROM json_each(@json));", new { json }).ToList();
+        var rows = c.Query<InvoiceRow>($"SELECT * FROM {Sql.Invoices} WHERE id IN ({Sql.JsonArrayValues("@json")});", new { json }).ToList();
         var lines = c.Query<LineRow>(
-                $"SELECT {LineColumns} FROM invoice_lines WHERE invoice_id IN (SELECT value FROM json_each(@json)) ORDER BY invoice_id, position;",
+                $"SELECT {LineColumns} FROM {Sql.InvoiceLines} WHERE invoice_id IN ({Sql.JsonArrayValues("@json")}) ORDER BY invoice_id, position;",
                 new { json })
             .ToLookup(l => l.InvoiceId, FromRow);
         return rows.ToDictionary(r => r.Id, r => FromRow(r, lines[r.Id].ToList()));
@@ -248,27 +249,27 @@ public sealed partial class InvoiceRepository(Database db)
     public IReadOnlyList<InvoiceSummary> List(InvoiceStatus? status = null, long? senderId = null, string? search = null, int limit = 500)
     {
         using var c = db.Open();
-        var pattern = string.IsNullOrWhiteSpace(search) ? null : DbText.LikeContains(search.Trim());
+        var pattern = string.IsNullOrWhiteSpace(search) ? null : Sql.LikeContains(search.Trim());
         // Korrekturstand aller Rechnungen in einem Durchgang (statt drei Unterabfragen je Zeile)
-        return c.Query<SummaryRow>("""
+        return c.Query<SummaryRow>($"""
                 SELECT i.*,
                        COALESCE(x.correction_count, 0) AS correction_count,
                        COALESCE(x.cancelled, 0) AS cancelled,
                        x.corrected_totals
-                FROM invoices i
+                FROM {Sql.Invoices} i
                 LEFT JOIN (SELECT corrected_invoice_id, COUNT(*) AS correction_count, MAX(is_cancellation) AS cancelled,
-                                  group_concat(gross_total, ';') AS corrected_totals
-                           FROM invoices
+                                  {Sql.GroupConcat("gross_total", ";")} AS corrected_totals
+                           FROM {Sql.Invoices}
                            WHERE corrected_invoice_id IS NOT NULL AND status <> 'Draft'
                            GROUP BY corrected_invoice_id) x ON x.corrected_invoice_id = i.id
                 WHERE (@status IS NULL OR i.status = @status)
                   AND (@senderId IS NULL OR i.sender_id = @senderId)
                   AND (@pattern IS NULL OR i.number LIKE @pattern ESCAPE '\'
-                       OR json_extract(i.recipient, '$.Address.Name') LIKE @pattern ESCAPE '\'
-                       OR json_extract(i.recipient, '$.CustomerNumber') LIKE @pattern ESCAPE '\')
+                       OR {Sql.JsonValue("i.recipient", "$.Address.Name")} LIKE @pattern ESCAPE '\'
+                       OR {Sql.JsonValue("i.recipient", "$.CustomerNumber")} LIKE @pattern ESCAPE '\')
                 ORDER BY i.invoice_date DESC, i.id DESC
-                LIMIT @limit;
-                """, new { status = status?.ToString(), senderId, pattern, limit })
+                {Sql.Limit("@limit")};
+                """, new { status = status?.ToString(), senderId, pattern, limit = SqlDialect.LimitValue(limit) })
             .Select(ToSummary)
             .ToList();
     }
@@ -277,7 +278,7 @@ public sealed partial class InvoiceRepository(Database db)
     public bool NumberExists(long senderId, string number)
     {
         using var c = db.Open();
-        return c.ExecuteScalar<long>("SELECT COUNT(*) FROM invoices WHERE sender_id = @senderId AND number = @number AND status <> 'Draft';",
+        return c.ExecuteScalar<long>($"SELECT COUNT(*) FROM {Sql.Invoices} WHERE sender_id = @senderId AND number = @number AND status <> 'Draft';",
             new { senderId, number = number.Trim() }) > 0;
     }
 
@@ -290,28 +291,28 @@ public sealed partial class InvoiceRepository(Database db)
     {
         using var c = db.Open();
         return c.QueryFirstOrDefault<string?>(
-            "SELECT number FROM invoices WHERE pdf_path = @pdfPath COLLATE NOCASE AND status <> 'Draft' AND id <> @exceptId LIMIT 1;",
+            $"SELECT number FROM {Sql.Invoices} WHERE pdf_path = {Sql.NoCase("@pdfPath")} AND status <> 'Draft' AND id <> @exceptId ORDER BY id {Sql.Limit("1")};",
             new { pdfPath, exceptId });
     }
 
     // ------------------------------------------------------------------ Intern
 
-    private static void EnsureDraft(SqliteConnection c, IDbTransaction tx, long id)
+    private void EnsureDraft(DbConnection c, IDbTransaction tx, long id)
     {
-        var status = c.ExecuteScalar<string?>("SELECT status FROM invoices WHERE id = @id;", new { id }, tx)
+        var status = c.ExecuteScalar<string?>($"SELECT status FROM {Sql.Invoices} WHERE id = @id;", new { id }, tx)
                      ?? throw new KeyNotFoundException($"Rechnung {id} nicht gefunden.");
         if (status != nameof(InvoiceStatus.Draft))
             throw new InvoiceLockedException("Die Rechnung ist finalisiert und kann nicht mehr geändert werden.");
     }
 
-    private static void InsertLines(SqliteConnection c, IDbTransaction tx, long invoiceId, IReadOnlyList<InvoiceLine> lines)
+    private void InsertLines(DbConnection c, IDbTransaction tx, long invoiceId, IReadOnlyList<InvoiceLine> lines)
     {
         if (lines.Count > Invoice.MaxLines)
             throw new ArgumentException($"Höchstens {Invoice.MaxLines} Positionen.", nameof(lines));
         for (int i = 0; i < lines.Count; i++)
         {
-            c.Execute("""
-                INSERT INTO invoice_lines (invoice_id, position, name, description, quantity, unit_key, gross_unit_price,
+            c.Execute($"""
+                INSERT INTO {Sql.InvoiceLines} (invoice_id, position, name, description, quantity, unit_key, gross_unit_price,
                                            tax_category, tax_rate, exemption_reason)
                 VALUES (@invoiceId, @position, @Name, @Description, @Quantity, @UnitKey, @UnitPrice,
                         @TaxCategory, @TaxRate, @ExemptionReason);
@@ -319,19 +320,19 @@ public sealed partial class InvoiceRepository(Database db)
         }
     }
 
-    private static void Execute(Action action, string? number = null) => Execute(action, () => number);
+    private void Execute(Action action, string? number = null) => Execute(action, () => number);
 
-    private static void Execute(Action action, Func<string?> number)
+    private void Execute(Action action, Func<string?> number)
     {
         try
         {
             action();
         }
-        catch (SqliteException ex) when (SqliteErrors.IsLocked(ex))
+        catch (DbException ex) when (Sql.IsLocked(ex))
         {
             throw new InvoiceLockedException("Die Rechnung ist finalisiert und kann nicht mehr geändert werden.", ex);
         }
-        catch (SqliteException ex) when (SqliteErrors.IsDuplicateNumber(ex))
+        catch (DbException ex) when (Sql.IsDuplicateNumber(ex))
         {
             throw new DuplicateInvoiceNumberException(number() ?? "", ex);
         }

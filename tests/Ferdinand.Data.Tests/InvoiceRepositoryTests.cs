@@ -8,7 +8,7 @@ namespace Ferdinand.Data.Tests;
 public sealed class InvoiceRepositoryTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-tests", Guid.NewGuid().ToString("N"));
-    private readonly Database _db;
+    private readonly SqliteDatabase _db;
     private readonly InvoiceRepository _invoices;
     private readonly SenderRepository _senders;
     private readonly RecipientRepository _recipients;
@@ -16,7 +16,7 @@ public sealed class InvoiceRepositoryTests : IDisposable
 
     public InvoiceRepositoryTests()
     {
-        _db = new Database(Path.Combine(_dir, "test.db"));
+        _db = new SqliteDatabase(Path.Combine(_dir, "test.db"));
         _db.EnsureCreated();
         _invoices = new InvoiceRepository(_db);
         _senders = new SenderRepository(_db);
@@ -503,7 +503,7 @@ public sealed class InvoiceRepositoryTests : IDisposable
     [Fact]
     public void LockTrigger_CoversEveryInvoiceColumn()
     {
-        // Schutz für spätere Migrationen: jede neue Spalte muss in die Sperrliste (Schema.LockedInvoiceColumns)
+        // Schutz für spätere Migrationen: jede neue Spalte muss in die Sperrliste (SqliteSchema.LockedInvoiceColumns)
         using var c = _db.Open();
         var columns = c.Query<string>("SELECT name FROM pragma_table_info('invoices')").ToHashSet();
         var trigger = c.ExecuteScalar<string>("SELECT sql FROM sqlite_master WHERE name = 'trg_invoices_locked'")!;

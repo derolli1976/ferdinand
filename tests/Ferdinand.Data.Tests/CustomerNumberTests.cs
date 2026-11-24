@@ -8,13 +8,13 @@ namespace Ferdinand.Data.Tests;
 public sealed class CustomerNumberTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-tests", Guid.NewGuid().ToString("N"));
-    private readonly Database _db;
+    private readonly SqliteDatabase _db;
     private readonly RecipientRepository _recipients;
 
     public CustomerNumberTests()
     {
         Directory.CreateDirectory(_dir);
-        _db = new Database(Path.Combine(_dir, "test.db"));
+        _db = new SqliteDatabase(Path.Combine(_dir, "test.db"));
         _db.EnsureCreated();
         _recipients = new RecipientRepository(_db);
     }

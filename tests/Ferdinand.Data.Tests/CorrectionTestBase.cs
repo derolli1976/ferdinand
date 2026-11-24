@@ -7,14 +7,14 @@ namespace Ferdinand.Data.Tests;
 public abstract class CorrectionTestBase : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-tests", Guid.NewGuid().ToString("N"));
-    protected readonly Database _db;
+    protected readonly SqliteDatabase _db;
     protected readonly InvoiceRepository _invoices;
     protected readonly long _senderId;
     protected static readonly DateOnly Today = new(2026, 11, 23);
 
     protected CorrectionTestBase()
     {
-        _db = new Database(Path.Combine(_dir, "test.db"));
+        _db = new SqliteDatabase(Path.Combine(_dir, "test.db"));
         _db.EnsureCreated();
         _invoices = new InvoiceRepository(_db);
         _senderId = new SenderRepository(_db).Insert(new SenderCompany

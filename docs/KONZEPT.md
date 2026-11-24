@@ -41,10 +41,14 @@ Ferdinand.App (WPF, MVVM) → Ferdinand.Application (Abläufe) → Ferdinand.Out
 | Projekt | Inhalt |
 |---|---|
 | `Ferdinand.Core` | Modell (`Invoice`, `SenderCompany`, `Recipient`), `InvoiceCalculator`, `TotalsBlock`, `InvoiceValidator`, `CorrectionRules`, Texte (`TaxTexts`, `PriceTexts`, `CorrectionTexts`), `ArchiveNames`, `CustomerNumbers`, `TextCleaner`, `VatIdFormat`, `Units` |
-| `Ferdinand.Data` | `Database`, `Schema`, Repositories für Rechnungen, Absendefirmen, Empfänger, Einstellungen |
+| `Ferdinand.Data` | `Database` (abstrakt) mit `SqliteDatabase`, `SqliteSchema`; SQL-Dialekt `SqlDialect`/`SqliteDialect`; Repositories für Rechnungen, Absendefirmen, Empfänger, Einstellungen |
 | `Ferdinand.Output` | `InvoicePdfRenderer`, `PdfASanitizer`, `TemplateInspector`, `IEInvoiceWriter`/`ZugferdCsharpWriter`, `InvoiceDocumentGenerator`, `LayoutConfig`, `LayoutSample`, Rechnungsliste (Excel, PDF) |
 | `Ferdinand.Application` | `InvoiceWorkflow` (Prüfen, Vorschau, Finalisieren, Integrität, Briefbogen, Layout), `AppSettings`/`SettingsStore`, `SessionLock`, `AdminLock`, `DemoSeeder`/`DemoSession` |
 | `Ferdinand.App` | Fenster, ViewModels, `PdfWebView` (WebView2), `PdfRasterizer` (`Windows.Data.Pdf`) |
+
+Die Repositories kennen keine bestimmte Datenbank: Tabellennamen, abweichende SQL-Bausteine (Zeitsortierung, Begrenzung,
+JSON, Einfügen mit neuer Id, Fehlerauswertung) liefert `SqlDialect`, Schreibtransaktionen `Database.BeginWrite`
+(SQLite: `BEGIN IMMEDIATE`).
 
 Rechnen und Prüfen sind UI-unabhängig und per Unit-Test abgedeckt. Native Desktop-App statt lokaler Web-App, weil
 sich auf einem Terminal Server sonst mehrere Sitzungen einen Port teilen müssten.
@@ -110,7 +114,7 @@ Daten dauerhaft an (Bildschirmfotos).
 
 ## 3. Datenmodell und Datenbank
 
-### 3.1 Tabellen (`Schema.cs`)
+### 3.1 Tabellen (`SqliteSchema.cs`)
 
 | Tabelle | Inhalt |
 |---|---|
@@ -139,7 +143,7 @@ CHECK-Regeln verlangen für Nicht-Entwürfe Nummer, Snapshot, `finalized_at` und
 
 - **Kein WAL** (Standard-Journal) – WAL ist auf Netzlaufwerken und umgeleiteten Profilen unzuverlässig. Jede
   Verbindung: `synchronous=FULL`, `busy_timeout=5000`, Fremdschlüssel an, kein Pooling.
-- **Schemaversion 5** (`PRAGMA user_version`). `Database.EnsureCreated` legt eine neue Datei in einem Schritt an,
+- **Schemaversion 5** (`PRAGMA user_version`). `SqliteDatabase.EnsureCreated` legt eine neue Datei in einem Schritt an,
   öffnet Version 5 und stellt eine Datenbank mit Version 4 (Ferdinand 0.3.0) nach einer Sicherungskopie
   `ferdinand.db.v4.bak` auf Version 5 um (Spalte `price_mode`, alle Rechnungen brutto). Jede andere Version sowie
   den WAL-Modus lehnt sie mit `IncompatibleDatabaseException` ab (Meldung, Programmende).
@@ -490,8 +494,24 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-24 | Neue Kundennummer = höchste je vergebene + 1 (Merker in `settings`) | keine Wiedervergabe nach Löschen |
 | 2026-11-24 | Keine Authenticode-Signatur | Entscheidung des Nutzers; SmartScreen-Warnung wird in Kauf genommen |
 | 2026-11-24 | Tags v0.1.0–v0.4.0 bleiben; nächste Version 0.5.0, 1.0.0 bei Auslieferung | Historie bleibt nachvollziehbar |
+| 2026-11-24 | Mehrbenutzerbetrieb (bis 5 Benutzer) über SQL Server; SQLite bleibt, Auswahl per Einstellung | SQLite mit mehreren Schreibern über SMB unzuverlässig; Demo, Tests und Einzelplatz brauchen SQLite weiter |
+| 2026-11-24 | SQL Server: Windows-Anmeldung (AD-Gruppe), eigenes Datenbankschema `ferdinand`, Einrichtung per Skript durch die IT | kein gespeichertes Passwort; Datenbank mit anderen Anwendungen teilbar; Programm erhält keine DDL-Rechte |
+| 2026-11-24 | Gleichzeitiges Bearbeiten: Konfliktprüfung beim Speichern und „Aktualisieren“, keine Live-Aktualisierung | bei höchstens 5 Benutzern ausreichend |
+| 2026-11-24 | Umstellung vor Auslieferung von 1.0.0 | noch keine Kundendaten zu übernehmen |
+| 2026-11-24 | SQL Server: Schema fest `ferdinand`; Verbindung in den Einstellungen (Vorgabedatei möglich); Beträge als Text; Programmrolle ohne DDL-Rechte, Schema-Updates per Skript der IT; kein Datenordner, PIN-Notfall per SQL | einheitliche Abfragen; zentral einrichtbar; Trigger nicht vom Programm abschaltbar |
+| 2026-11-24 | Ablage der Rechnungs-PDFs bei SQL Server wählbar: nur in der Datenbank oder zusätzlich im Dateisystem | manueller Versand per Outlook braucht Dateien |
 
 ## 13. Offene Punkte und nächste Schritte
+
+**Geplant: Mehrbenutzerbetrieb mit SQL Server** (Entscheidungen in Kapitel 12; Schätzung 15–25 Personentage):
+
+| Phase | Inhalt |
+|---|---|
+| M1 | Datenschicht für zwei Datenbanken vorbereiten (Verbindung, SQL-Dialekt, Fehlerübersetzung); reines Umbauen, SQLite-Verhalten und Schema 5 unverändert |
+| M2 | SQL-Server-Schema im Schema `ferdinand` (Tabellen, gefilterte Indizes, GoBD-Trigger als `AFTER` mit `THROW`, Versionstabelle), Repositories für SQL Server, Einrichtungsskript mit Rolle ohne DDL-Rechte, Data-Tests gegen beide Datenbanken (LocalDB) |
+| M3 | Mehrbenutzer-Logik: Sitzungssperre nur bei SQLite; Konfliktprüfung beim Speichern (Rechnungen über `Fingerprint`, Stammdaten über `updated_at`); Kundennummer atomar; verständliche Meldung bei doppelter Rechnungsnummer; „Aktualisieren“; Ablehnung älterer Programmversionen; Konkurrenztests |
+| M4 | Einstellungen und Oberfläche (Datenbankart, Server, Datenbank, Verbindungstest, Meldungen bei Ausfall, PDF-Ablage nur Datenbank oder zusätzlich Dateisystem); PDF aus der Datenbank öffnen, drucken und für den Versand bereitstellen; Datenübernahme SQLite → SQL Server mit Abgleich von Prüfsummen und Ablagepfaden |
+| M5 | Anleitungen, Konzept, Installer, Bildschirmfotos; Test auf dem Terminal Server |
 
 **Fachlich mit der Steuerberatung zu bestätigen:**
 
