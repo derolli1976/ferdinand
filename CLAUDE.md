@@ -15,7 +15,7 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 ## Projektstand (Stand 2026-11-24)
 
 - Funktional vollständig für den ersten Einsatz; auf dem Terminal Server getestet. Noch **nicht an Kunden
-  ausgeliefert**. Releases v0.1.0–v0.4.0 gibt es auf GitHub; nächste Version 0.5.0, 1.0.0 bei Auslieferung.
+  ausgeliefert**. Releases v0.1.0–v0.5.0 gibt es auf GitHub; 1.0.0 bei Auslieferung.
 - Review und Refactoring (Altlasten, Fehler, Struktur, Doku) sind abgeschlossen.
 - **`docs/KONZEPT.md`** beschreibt Architektur, Regeln, gültige Entscheidungen und offene Punkte – vor Änderungen
   lesen und neue Entscheidungen/Stände dort fortschreiben (kein Phasenprotokoll; die Geschichte steht in git).
