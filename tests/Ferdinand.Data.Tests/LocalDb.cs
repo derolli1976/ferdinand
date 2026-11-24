@@ -13,7 +13,19 @@ internal static class LocalDb
     /// <summary>Instanz: Standard <c>MSSQLLocalDB</c>, in CI eine eigene 2019-Instanz (Umgebungsvariable <c>FERDINAND_LOCALDB</c>).</summary>
     public static readonly string Server = @"(localdb)\" + (Environment.GetEnvironmentVariable("FERDINAND_LOCALDB") is { Length: > 0 } instance ? instance : "MSSQLLocalDB");
     private const string Prefix = "ferdinand_test_";
-    private static readonly Lazy<bool> Cleanup = new(RemoveStaleDatabases);
+
+    /// <summary>
+    /// Zeitlimit für Anlegen, Einrichten und Löschen. Auf dem GitHub-Runner (2 Kerne, parallel Mustang und App-Tests)
+    /// dauert <c>CREATE DATABASE</c> unter Last deutlich länger als die Vorgabe von 30 s.
+    /// </summary>
+    private const int AdminCommandTimeoutSeconds = 300;
+
+    /// <summary>
+    /// Anlegen und Löschen nacheinander: SQL Server serialisiert <c>CREATE</c>/<c>DROP DATABASE</c> ohnehin (Sperre auf
+    /// <c>model</c>); parallel gestartet warten sie nur gegenseitig bis zum Zeitlimit.
+    /// </summary>
+    private static readonly Lock AdminLock = new();
+    private static bool _cleanedUp;
 
     public static string ConnectionString(string database, bool pooling = true) => new SqlConnectionStringBuilder
     {
@@ -21,19 +33,24 @@ internal static class LocalDb
         InitialCatalog = database,
         IntegratedSecurity = true,
         Encrypt = SqlConnectionEncryptOption.Optional,
-        ConnectTimeout = 60, // LocalDB startet beim ersten Zugriff
+        ConnectTimeout = 120, // LocalDB startet beim ersten Zugriff; auf dem Runner unter Last langsam
         Pooling = pooling,
     }.ConnectionString;
 
     /// <summary>Neue, eingerichtete Datenbank (Einrichtungsskript, Kompatibilitätsgrad 150 wie der Produktivserver).</summary>
     public static TestDatabase CreateDatabase(bool runSetupScript = true)
     {
-        _ = Cleanup.Value;
         var name = Prefix + Guid.NewGuid().ToString("N");
-        using (var master = OpenMaster())
+        lock (AdminLock)
         {
-            master.Execute($"CREATE DATABASE [{name}] COLLATE Latin1_General_100_BIN2;");
-            master.Execute($"ALTER DATABASE [{name}] SET COMPATIBILITY_LEVEL = 150;");
+            using var master = OpenMaster();
+            if (!_cleanedUp)
+            {
+                RemoveStaleDatabases(master);
+                _cleanedUp = true;
+            }
+            master.Execute($"CREATE DATABASE [{name}] COLLATE Latin1_General_100_BIN2;", commandTimeout: AdminCommandTimeoutSeconds);
+            master.Execute($"ALTER DATABASE [{name}] SET COMPATIBILITY_LEVEL = 150;", commandTimeout: AdminCommandTimeoutSeconds);
         }
         var database = new TestDatabase(name);
         if (runSetupScript) database.RunScript(SqlServerSchema.SetupScript());
@@ -57,21 +74,20 @@ internal static class LocalDb
     }
 
     /// <summary>Reste abgebrochener Testläufe (älter als eine Stunde) entfernen.</summary>
-    private static bool RemoveStaleDatabases()
+    private static void RemoveStaleDatabases(SqlConnection master)
     {
-        using var master = OpenMaster();
         var stale = master.Query<string>(
             "SELECT name FROM sys.databases WHERE name LIKE @prefix AND create_date < DATEADD(HOUR, -1, GETDATE());",
             new { prefix = Prefix + "%" }).ToList();
         foreach (var name in stale) Drop(master, name);
-        return true;
     }
 
     private static void Drop(SqlConnection master, string name)
     {
         try
         {
-            master.Execute($"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];");
+            master.Execute($"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];",
+                           commandTimeout: AdminCommandTimeoutSeconds);
         }
         catch (SqlException)
         {
@@ -96,14 +112,17 @@ internal static class LocalDb
         {
             using var c = new SqlConnection(ConnectionString);
             c.Open();
-            foreach (var batch in Batches(script)) c.Execute(batch);
+            foreach (var batch in Batches(script)) c.Execute(batch, commandTimeout: AdminCommandTimeoutSeconds);
         }
 
         public void Dispose()
         {
             using (var connection = new SqlConnection(ConnectionString)) SqlConnection.ClearPool(connection);
-            using var master = OpenMaster();
-            Drop(master, Name);
+            lock (AdminLock)
+            {
+                using var master = OpenMaster();
+                Drop(master, Name);
+            }
         }
     }
 }
