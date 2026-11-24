@@ -10,6 +10,14 @@ public static class AppInfo
 
     public const string Subtitle = "E-Rechnungen für kleine Firmengruppen";
 
+    /// <summary>Name als Akronym: Großbuchstaben = Anfangsbuchstaben von <see cref="AcronymMeaning"/>, das kleine „n“ zählt nicht mit.</summary>
+    public const string Acronym = "FERDInAND";
+
+    public const string AcronymMeaning = "Fakturierung Elektronischer Rechnungen Durch Integrierte Ausgabe Nach DIN EN 16931";
+
+    /// <summary>Zeile für „Über Ferdinand“, z. B. „FERDInAND – Fakturierung …“.</summary>
+    public const string AcronymLine = Acronym + " – " + AcronymMeaning;
+
     public const string FormatLine = "ZUGFeRD / EN 16931 · PDF/A-3";
 
     /// <summary>Version ohne Build-Metadaten, z. B. „0.1.0“ oder „0.2.0-rc1“ (nicht „0.1.0+abc123“).</summary>

@@ -4,7 +4,8 @@ Mit **Ferdinand** schreiben Sie Rechnungen Ihrer Firmen als **E-Rechnung im ZUGF
 Jede Rechnung ist eine normale PDF-Datei, die Ihre Kunden wie gewohnt lesen und drucken können. In die PDF sind
 zusätzlich die Rechnungsdaten in maschinenlesbarer Form (XML) eingebettet. Damit erfüllt die Rechnung die Pflicht
 zur E-Rechnung im Geschäftsverkehr. Das Programm rechnet, prüft die Pflichtangaben und legt jede fertige Rechnung
-unveränderlich ab.
+unveränderlich ab. Der Name ist Programm: **FERDInAND** steht für „**F**akturierung **E**lektronischer
+**R**echnungen **D**urch **I**ntegrierte **A**usgabe **N**ach **D**IN EN 16931“.
 
 Diese Anleitung richtet sich an alle, die Rechnungen schreiben. Wie das Programm eingerichtet wird (Speicherorte,
 Absendefirmen, Briefbogen, Layout), steht in der Anleitung **„Ferdinand – Einrichtung“**. Beide Anleitungen öffnen

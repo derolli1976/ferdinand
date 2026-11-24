@@ -1,4 +1,4 @@
-using System.Resources;
+﻿using System.Resources;
 using System.Windows.Media.Imaging;
 using Ferdinand.App.Services;
 using Ferdinand.App.ViewModels;
@@ -51,6 +51,17 @@ public sealed class FerdinandUiTests : IDisposable
         Assert.Equal("E-Rechnungen für kleine Firmengruppen", AppInfo.Subtitle);
         Assert.Equal("Ferdinand", typeof(AppInfo).Assembly.GetName().Name);   // Ferdinand.exe (Vertrag mit dem Installer)
         Assert.EndsWith(Path.Combine("Hilfe"), AppInfo.HelpDirectory);
+    }
+
+    [Fact]
+    public void AppInfo_AcronymMatchesNameAndInitials()
+    {
+        Assert.Equal(AppInfo.Name, AppInfo.Acronym, ignoreCase: true);
+        var words = AppInfo.AcronymMeaning[..AppInfo.AcronymMeaning.IndexOf(" EN 16931", StringComparison.Ordinal)].Split(' ');
+        var initials = string.Concat(words.Select(w => w[0]));
+        Assert.Equal(string.Concat(AppInfo.Acronym.Where(char.IsUpper)), initials);   // FERDIAND – das kleine n zählt nicht
+        Assert.Equal("FERDInAND – Fakturierung Elektronischer Rechnungen Durch Integrierte Ausgabe Nach DIN EN 16931", AppInfo.AcronymLine);
+        Assert.EndsWith("Nach DIN EN 16931", new AboutViewModel(new AppSettings()).AcronymLine);   // Norm bricht nicht um
     }
 
     [Fact]

@@ -12,7 +12,7 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Netzlaufwerk, Brutto- oder Nettopreise je Absendefirma (Standard brutto), Einheit „1000 Stück“, max. 3 Positionen,
   einseitige Rechnungen.
 
-## Projektstand (Stand 2026-11-23)
+## Projektstand (Stand 2026-11-24)
 
 - Phasen 0–5 und Phase 5b (Review Fachlogik/Sicherheit, `docs/PLAN.md` Abschnitt 17) sind umgesetzt und committet.
 - Release **v0.2.0 „Ferdinand“** veröffentlicht (Umbenennung, Menü, neue UI, Installer, Hilfe-PDFs; PLAN 19).
@@ -31,6 +31,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - **Phase 12** (Demo-Modus `Ferdinand.exe --demo`: temporäre Demodaten aus `DemoSeeder`, Wasserzeichen „DEMO“;
   PLAN 25) ist umgesetzt.
 - Release **v0.4.0** veröffentlicht (Phasen 11–12; PLAN 25.2).
+- **Phase 13** (Name als Akronym „FERDInAND – Fakturierung Elektronischer Rechnungen Durch Integrierte Ausgabe Nach
+  DIN EN 16931“ in „Über“, README, Bedienungsanleitung; PLAN 26) ist umgesetzt, noch nicht veröffentlicht.
 - **Phase 6** (Test auf Terminal Server inkl. `Windows.Data.Pdf`, AppLocker, Signatur, Betriebsdoku/NTFS/Snapshots,
   PLAN 17.4) ist vom Nutzer **aufgeschoben** – nicht von sich aus starten, nur wenn er sie wieder aufgreift.
 - Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen

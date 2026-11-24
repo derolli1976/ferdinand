@@ -1085,3 +1085,25 @@ Entscheidungen (2026-11-23, Rückfragen 1–8; Nr. 1 abweichend von der Empfehlu
   https://github.com/derolli1976/ferdinand/releases/tag/v0.4.0 mit `Ferdinand-Setup-0.4.0.exe` und `.sha256`.
 - **Rollout:** alle Benutzer gleichzeitig aktualisieren – Schema 5; 0.3.0 öffnet die Datenbank danach nicht mehr.
 
+
+---
+
+## 26. Phase 13 – Name als Akronym (2026-11-24)
+
+Entscheidungen (2026-11-24, Rückfragen 1–4):
+
+1. Schreibweise **FERDInAND** – „**F**akturierung **E**lektronischer **R**echnungen **D**urch **I**ntegrierte
+   **A**usgabe **N**ach **D**IN EN 16931“; das kleine „n“ ist kein Anfangsbuchstabe (statt eines zusätzlichen Worts).
+2. Langform im Fenster „Über Ferdinand“ (kleine graue Zeile unter dem Untertitel), in der README unter der Überschrift
+   und in der Einleitung der Bedienungsanleitung. Startbild und Installer bleiben unverändert.
+3. Untertitel bleibt „E-Rechnungen für kleine Firmengruppen“; neu `AppInfo.Acronym`, `AcronymMeaning`, `AcronymLine`.
+4. Keine Schemaänderung, kein eigenes Release – kommt mit der nächsten Version.
+
+### 26.1 Stand Phase 13 (2026-11-24)
+
+- `AppInfo` um die Akronym-Konstanten ergänzt; `AboutViewModel.AcronymLine` hält „DIN EN 16931“ mit geschützten
+  Leerzeichen zusammen (sonst stand „16931“ allein in der zweiten Zeile).
+- Test `AppInfo_AcronymMatchesNameAndInitials`: Akronym = Name (ohne Groß-/Kleinschreibung), Großbuchstaben =
+  Anfangsbuchstaben der Langform bis „DIN“.
+- Bildschirmfotos erneuert (`e04-ueber.png` zeigt die neue Zeile), Hilfe-PDFs neu gebaut.
+- Gesamt **581 Tests**, alle grün.

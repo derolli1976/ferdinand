@@ -2,6 +2,8 @@
 
 **E-Rechnungen (ZUGFeRD) für kleine Firmengruppen**
 
+*FERDInAND – Fakturierung Elektronischer Rechnungen Durch Integrierte Ausgabe Nach DIN EN 16931*
+
 Ferdinand ist ein Windows-Desktop-Programm zum Schreiben einfacher Rechnungen als **E-Rechnung im ZUGFeRD-Format**
 (Profil EN 16931 / Comfort): eine PDF/A-3-Datei mit eingebetteten XML-Rechnungsdaten. Gedacht für kleine
 Firmengruppen mit mehreren Absendefirmen, einseitige Rechnungen mit höchstens drei Positionen und – je Absendefirma

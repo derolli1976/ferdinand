@@ -12,6 +12,8 @@ public sealed class AboutViewModel(AppSettings settings)
     public string Name => AppInfo.Name;
     public string Version => $"Version {AppInfo.Version}";
     public string Subtitle => AppInfo.Subtitle;
+    /// <summary>„DIN EN 16931“ mit geschützten Leerzeichen, damit die Norm beim Umbruch zusammenbleibt.</summary>
+    public string AcronymLine => AppInfo.AcronymLine.Replace("DIN EN 16931", "DIN EN 16931", StringComparison.Ordinal);
     public string FormatLine => AppInfo.FormatLine;
     public string DataDirectory => settings.DataDirectory;
     public string ArchiveDirectory => settings.EffectiveArchiveDirectory;
