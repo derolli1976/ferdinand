@@ -50,20 +50,29 @@ function Menu($main, $top, $item) {
     Invoke (Find $A::RootElement $item $CT::MenuItem)
     Start-Sleep -Milliseconds 700
 }
+# Arbeitsbereich des Bildschirms mit dem Fenster (ohne Taskleiste)
+function WorkArea($el) { [System.Windows.Forms.Screen]::FromHandle([IntPtr]$el.Current.NativeWindowHandle).WorkingArea }
 function Shot($el, $file) {
     Start-Sleep -Milliseconds 400
     $rc = New-Object Native+RECT
     [Native]::DwmGetWindowAttribute([IntPtr]$el.Current.NativeWindowHandle, 9, [ref]$rc, 16) | Out-Null
-    $w = $rc.Right - $rc.Left; $h = $rc.Bottom - $rc.Top
+    # Nie über den Arbeitsbereich hinaus aufnehmen – die Taskleiste (und alles darunter) darf nie ins Bild
+    $wa = WorkArea $el
+    $left = [Math]::Max($rc.Left, $wa.Left); $top = [Math]::Max($rc.Top, $wa.Top)
+    $w = [Math]::Min($rc.Right, $wa.Right) - $left; $h = [Math]::Min($rc.Bottom, $wa.Bottom) - $top
+    if ($w -le 0 -or $h -le 0) { throw "Fenster für $file liegt außerhalb des Arbeitsbereichs." }
     $bmp = New-Object System.Drawing.Bitmap($w, $h)
-    [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($rc.Left, $rc.Top, 0, 0, $bmp.Size)
+    [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($left, $top, 0, 0, $bmp.Size)
     $bmp.Save((Join-Path $out $file), [System.Drawing.Imaging.ImageFormat]::Png)
     $bmp.Dispose()
     Write-Host "  $file"
 }
+# Größe setzen, aber höchstens so groß, dass das Fenster in den Arbeitsbereich passt (nicht hinter die Taskleiste)
 function Resize($el, $w, $h) {
+    $wa = WorkArea $el
     $tp = $el.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
-    $tp.Resize($w, $h); $tp.Move(40, 40); Start-Sleep -Milliseconds 500
+    $tp.Move($wa.Left + 20, $wa.Top + 20)
+    $tp.Resize([Math]::Min($w, $wa.Width - 40), [Math]::Min($h, $wa.Height - 40)); Start-Sleep -Milliseconds 500
 }
 function CloseWin($el) { $el.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Start-Sleep -Milliseconds 800 }
 function SelectRow($main, $cellText) {
