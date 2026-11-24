@@ -1,0 +1,132 @@
+version=1
+TABLE invoice_documents
+  col invoice_id|bigint(8)|not null|||
+  col pdf|varbinary(-1)|not null|||
+  index pk_invoice_documents|unique|invoice_id|
+  fk fk_invoice_documents_invoice|invoices|NO_ACTION
+  trigger trg_invoice_documents_locked
+    
+    CREATE TRIGGER ferdinand.trg_invoice_documents_locked ON ferdinand.invoice_documents AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        THROW 50001, N'invoice_locked', 1;
+    END
+TABLE invoice_lines
+  col invoice_id|bigint(8)|not null|||
+  col position|int(4)|not null|||
+  col name|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col description|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col quantity|nvarchar(100)|not null|Latin1_General_100_CS_AS||
+  col unit_key|nvarchar(40)|not null|Latin1_General_100_CS_AS||
+  col gross_unit_price|nvarchar(100)|not null|Latin1_General_100_CS_AS||
+  col tax_category|nvarchar(20)|not null|Latin1_General_100_CS_AS||
+  col tax_rate|nvarchar(40)|not null|Latin1_General_100_CS_AS||
+  col exemption_reason|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  index pk_invoice_lines|unique|invoice_id,position|
+  fk fk_invoice_lines_invoice|invoices|CASCADE
+  check ck_invoice_lines_position|([position]>=(1) AND [position]<=(3))
+  trigger trg_lines_locked
+    
+    CREATE TRIGGER ferdinand.trg_lines_locked ON ferdinand.invoice_lines AFTER INSERT, UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (SELECT 1 FROM inserted l JOIN ferdinand.invoices i ON i.id = l.invoice_id WHERE i.status <> 'Draft')
+        OR EXISTS (SELECT 1 FROM deleted l JOIN ferdinand.invoices i ON i.id = l.invoice_id WHERE i.status <> 'Draft')
+            THROW 50001, N'invoice_locked', 1;
+    END
+TABLE invoices
+  col id|bigint(8)|not null||identity|
+  col status|nvarchar(40)|not null|Latin1_General_100_CS_AS||
+  col kind|nvarchar(40)|not null|Latin1_General_100_CS_AS||
+  col sender_id|bigint(8)|not null|||
+  col sender_snapshot|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col recipient_id|bigint(8)|null|||
+  col recipient|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col delivery_address|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col number|nvarchar(800)|null|Latin1_General_100_CS_AS||
+  col invoice_date|nvarchar(20)|not null|Latin1_General_100_CS_AS||
+  col service_date|nvarchar(20)|null|Latin1_General_100_CS_AS||
+  col service_period_start|nvarchar(20)|null|Latin1_General_100_CS_AS||
+  col service_period_end|nvarchar(20)|null|Latin1_General_100_CS_AS||
+  col order_number|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col buyer_reference|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col contact_person|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col corrected_invoice_number|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col corrected_invoice_date|nvarchar(20)|null|Latin1_General_100_CS_AS||
+  col payment_terms|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col due_date|nvarchar(20)|null|Latin1_General_100_CS_AS||
+  col free_text|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col gross_total|nvarchar(100)|not null|Latin1_General_100_CS_AS||
+  col created_at|nvarchar(80)|not null|Latin1_General_100_CS_AS||
+  col finalized_at|nvarchar(80)|null|Latin1_General_100_CS_AS||
+  col sent_at|nvarchar(80)|null|Latin1_General_100_CS_AS||
+  col pdf_path|nvarchar(800)|null|Latin1_General_100_CI_AS||
+  col pdf_sha256|nvarchar(128)|null|Latin1_General_100_CS_AS||
+  col corrected_invoice_id|bigint(8)|null|||
+  col is_cancellation|int(4)|not null|||((0))
+  col price_mode|nvarchar(20)|not null|Latin1_General_100_CS_AS||('Gross')
+  index ix_invoices_corrected||corrected_invoice_id|([corrected_invoice_id] IS NOT NULL)
+  index ix_invoices_status||status|
+  index pk_invoices|unique|id|
+  index ux_invoices_pdf_path|unique|pdf_path|([status]<>'Draft' AND [pdf_path] IS NOT NULL)
+  index ux_invoices_sender_number|unique|sender_id,number|([status]<>'Draft')
+  fk fk_invoices_corrected|invoices|NO_ACTION
+  fk fk_invoices_sender|senders|NO_ACTION
+  check ck_invoices_final|([status]='Draft' OR [number] IS NOT NULL AND [sender_snapshot] IS NOT NULL AND [finalized_at] IS NOT NULL AND [pdf_sha256] IS NOT NULL)
+  check ck_invoices_is_cancellation|([is_cancellation]=(1) OR [is_cancellation]=(0))
+  check ck_invoices_kind|([kind]='Correction' OR [kind]='Invoice')
+  check ck_invoices_price_mode|([price_mode]='Net' OR [price_mode]='Gross')
+  check ck_invoices_sent|([status]<>'Sent' OR [sent_at] IS NOT NULL)
+  check ck_invoices_status|([status]='Sent' OR [status]='Finalized' OR [status]='Draft')
+  trigger trg_invoices_locked
+    
+    CREATE TRIGGER ferdinand.trg_invoices_locked ON ferdinand.invoices AFTER UPDATE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (
+            SELECT 1 FROM deleted d JOIN inserted i ON i.id = d.id
+            WHERE d.status <> 'Draft'
+              AND NOT (d.status = 'Finalized' AND i.status = 'Sent' AND i.sent_at IS NOT NULL
+                       AND EXISTS (SELECT CAST(i.id AS varbinary(max)), CAST(i.kind AS varbinary(max)), CAST(i.sender_id AS varbinary(max)), CAST(i.sender_snapshot AS varbinary(max)), CAST(i.recipient_id AS varbinary(max)), CAST(i.recipient AS varbinary(max)), CAST(i.delivery_address AS varbinary(max)), CAST(i.number AS varbinary(max)), CAST(i.invoice_date AS varbinary(max)), CAST(i.service_date AS varbinary(max)), CAST(i.service_period_start AS varbinary(max)), CAST(i.service_period_end AS varbinary(max)), CAST(i.order_number AS varbinary(max)), CAST(i.buyer_reference AS varbinary(max)), CAST(i.contact_person AS varbinary(max)), CAST(i.corrected_invoice_number AS varbinary(max)), CAST(i.corrected_invoice_date AS varbinary(max)), CAST(i.payment_terms AS varbinary(max)), CAST(i.due_date AS varbinary(max)), CAST(i.free_text AS varbinary(max)), CAST(i.gross_total AS varbinary(max)), CAST(i.created_at AS varbinary(max)), CAST(i.finalized_at AS varbinary(max)), CAST(i.pdf_path AS varbinary(max)), CAST(i.pdf_sha256 AS varbinary(max)), CAST(i.corrected_invoice_id AS varbinary(max)), CAST(i.is_cancellation AS varbinary(max)), CAST(i.price_mode AS varbinary(max))
+                                   INTERSECT
+                                   SELECT CAST(d.id AS varbinary(max)), CAST(d.kind AS varbinary(max)), CAST(d.sender_id AS varbinary(max)), CAST(d.sender_snapshot AS varbinary(max)), CAST(d.recipient_id AS varbinary(max)), CAST(d.recipient AS varbinary(max)), CAST(d.delivery_address AS varbinary(max)), CAST(d.number AS varbinary(max)), CAST(d.invoice_date AS varbinary(max)), CAST(d.service_date AS varbinary(max)), CAST(d.service_period_start AS varbinary(max)), CAST(d.service_period_end AS varbinary(max)), CAST(d.order_number AS varbinary(max)), CAST(d.buyer_reference AS varbinary(max)), CAST(d.contact_person AS varbinary(max)), CAST(d.corrected_invoice_number AS varbinary(max)), CAST(d.corrected_invoice_date AS varbinary(max)), CAST(d.payment_terms AS varbinary(max)), CAST(d.due_date AS varbinary(max)), CAST(d.free_text AS varbinary(max)), CAST(d.gross_total AS varbinary(max)), CAST(d.created_at AS varbinary(max)), CAST(d.finalized_at AS varbinary(max)), CAST(d.pdf_path AS varbinary(max)), CAST(d.pdf_sha256 AS varbinary(max)), CAST(d.corrected_invoice_id AS varbinary(max)), CAST(d.is_cancellation AS varbinary(max)), CAST(d.price_mode AS varbinary(max)))))
+            THROW 50001, N'invoice_locked', 1;
+    END
+  trigger trg_invoices_no_delete
+    
+    CREATE TRIGGER ferdinand.trg_invoices_no_delete ON ferdinand.invoices AFTER DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (SELECT 1 FROM deleted WHERE status <> 'Draft')
+            THROW 50001, N'invoice_locked', 1;
+    END
+TABLE recipients
+  col id|bigint(8)|not null||identity|
+  col name|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col data|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col updated_at|nvarchar(80)|not null|Latin1_General_100_CS_AS||
+  col customer_number|nvarchar(800)|null|Latin1_General_100_CI_AS||
+  index pk_recipients|unique|id|
+  index ux_recipients_customer_number|unique|customer_number|([customer_number] IS NOT NULL)
+TABLE schema_info
+  col version|int(4)|not null|||
+TABLE senders
+  col id|bigint(8)|not null||identity|
+  col short_name|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col data|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col template_pdf|varbinary(-1)|null|||
+  col template_file_name|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col layout_json|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col updated_at|nvarchar(80)|not null|Latin1_General_100_CS_AS||
+  index pk_senders|unique|id|
+TABLE settings
+  col key|nvarchar(400)|not null|Latin1_General_100_CS_AS||
+  col value|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  index pk_settings|unique|key|
+deny DELETE ON OBJECT::ferdinand.schema_info TO ferdinand_benutzer
+deny INSERT ON OBJECT::ferdinand.schema_info TO ferdinand_benutzer
+deny UPDATE ON OBJECT::ferdinand.schema_info TO ferdinand_benutzer
+grant DELETE ON SCHEMA::ferdinand TO ferdinand_benutzer
+grant INSERT ON SCHEMA::ferdinand TO ferdinand_benutzer
+grant SELECT ON SCHEMA::ferdinand TO ferdinand_benutzer
+grant UPDATE ON SCHEMA::ferdinand TO ferdinand_benutzer

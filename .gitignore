@@ -491,3 +491,6 @@ artifacts/
 # persönliche Einstellungen und Agent-Worktrees bleiben lokal
 .claude/settings.local.json
 .claude/worktrees/
+
+# Editor: persönliche VS-Code-Einstellungen
+.vscode/

@@ -174,7 +174,10 @@ Oberfläche wählbar (Phase M4).
   Groß-/Kleinschreibung, Leerzeichen am Ende und NULL ↔ Wert als Änderung gelten (`IS DISTINCT FROM` gibt es erst ab 2022).
 - **PDFs** in `invoice_documents` (nur Einfügen, Ändern/Löschen sperrt ein Trigger), gespeichert in derselben
   Transaktion wie das Finalisieren (`MarkFinalized(…, pdf)`). Ohne Datei bleibt `pdf_path` leer; der eindeutige Index
-  zählt NULL nicht mit. SQLite speichert keine PDFs.
+  zählt NULL nicht mit. SQLite speichert keine PDFs. Der Fremdschlüssel auf `invoices` kaskadiert bewusst nicht: Eine
+  Rechnung mit PDF lehnt SQL Server schon über den Fremdschlüssel ab (Fehler 547, geprüft vor den `AFTER`-Triggern),
+  ohne PDF greift `trg_invoices_no_delete`. Ein `INSTEAD OF DELETE`-Trigger ist wegen der Kaskade von
+  `invoice_lines` nicht möglich.
 - **Schreiben:** `BeginWrite` nimmt eine exklusive Anwendungssperre (`sp_getapplock`, Ende der Transaktion, 5 s
   Wartezeit, danach `DatabaseBusyException`) – wie bei SQLite schreibt immer nur eine Sitzung, Deadlocks entfallen.
 - Fehler: eindeutige Indizes über Fehler 2601/2627 und den Indexnamen (Meldungstext hängt von der Serversprache ab).
@@ -520,7 +523,7 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-23 | Preisart je Absendefirma, gespeichert je Rechnung | Netto-Firmen unterstützen, ohne bestehende Rechnungen zu verändern |
 | 2026-11-23 | Excel-Export mit Open XML SDK statt ClosedXML | Lizenz der Abhängigkeit SixLabors.Fonts unklar |
 | 2026-11-23 | Demo-Modus nur per `--demo`, Wasserzeichen auf allen PDFs | Vorführen ohne Risiko für echte Daten |
-| 2026-11-24 | Schemaversion 5 strukturgleich zur laufenden Datenbank; keine Migrationen; andere Versionen und WAL werden abgelehnt | die Datenbank auf dem Terminal Server läuft weiter; saubere Namen nur im C#-Code |
+| 2026-11-24 | Schemaversion 5 strukturgleich zur laufenden Datenbank; einzige Migration 4 → 5 (0.3.0, seit 0.5.1); andere Versionen und WAL werden abgelehnt | die Datenbank auf dem Terminal Server läuft weiter; saubere Namen nur im C#-Code |
 | 2026-11-24 | Neue Kundennummer = höchste je vergebene + 1 (Merker in `settings`) | keine Wiedervergabe nach Löschen |
 | 2026-11-24 | Keine Authenticode-Signatur | Entscheidung des Nutzers; SmartScreen-Warnung wird in Kauf genommen |
 | 2026-11-24 | Tags v0.1.0–v0.4.0 bleiben; nächste Version 0.5.0, 1.0.0 bei Auslieferung | Historie bleibt nachvollziehbar |
@@ -545,11 +548,10 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | M4 | Einstellungen und Oberfläche (Datenbankart, Server, Datenbank, Verbindungstest, Meldungen bei Ausfall, Wahl der PDF-Ablage); PDF aus der Datenbank öffnen, drucken und für den Versand bereitstellen; Datenübernahme SQLite → SQL Server mit Abgleich von Prüfsummen und Ablagepfaden |
 | M5 | Anleitungen, Konzept, Installer, Bildschirmfotos; Test auf dem Terminal Server |
 
-**Stand 2026-11-24:** M1 erledigt. M2 ist geschrieben (Schema, Dialekt, Einrichtungsskript, Tests gegen beide
-Datenbanken), die **SQL-Server-Tests sind aber noch nie gelaufen** (LocalDB fehlte bzw. startete wegen der
-NVMe-Sektorgröße nicht). Nächste Schritte: LocalDB einrichten (`docs/ENTWICKLUNGSUMGEBUNG.md`), dann
-`dotnet test tests/Ferdinand.Data.Tests -e FERDINAND_UPDATE_SNAPSHOTS=1` (erzeugt `sqlserver-schema-v1.txt`), Fehler
-beheben, alle Tests grün, M2-Bericht mit Rückfragen (u. a. Zertifikat des Produktivservers / `TrustServerCertificate`).
+**Stand 2026-11-24:** M1 und M2 erledigt; alle Data-Tests laufen lokal gegen SQLite und LocalDB 2019 (15.0.2000.5),
+Momentaufnahme `sqlserver-schema-v1.txt` erzeugt. Der LocalDB-Schritt der Release-Action ist noch nicht gelaufen
+(erst beim nächsten Tag bzw. manuellen Start). Offen für M3/M4: Zertifikat des Produktivservers
+(`Encrypt`/`TrustServerCertificate`).
 
 **Fachlich mit der Steuerberatung zu bestätigen:**
 

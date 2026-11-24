@@ -89,26 +89,29 @@ public sealed class SqlServerTests
             lines.Add("TABLE " + table);
             var id = new { table = "ferdinand." + table };
             lines.AddRange(c.Query<string>("""
-                SELECT CONCAT('  col ', c.name, '|', t.name, '(', c.max_length, ')|', IIF(c.is_nullable = 1, 'null', 'not null'), '|',
-                              c.collation_name, '|', IIF(c.is_identity = 1, 'identity', ''), '|', d.definition)
+                SELECT CONCAT('  col ', c.name COLLATE DATABASE_DEFAULT, '|', t.name COLLATE DATABASE_DEFAULT, '(', c.max_length, ')|',
+                              IIF(c.is_nullable = 1, 'null', 'not null'), '|', c.collation_name COLLATE DATABASE_DEFAULT, '|',
+                              IIF(c.is_identity = 1, 'identity', ''), '|', d.definition COLLATE DATABASE_DEFAULT)
                 FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
                 LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id
                 WHERE c.object_id = OBJECT_ID(@table) ORDER BY c.column_id;
                 """, id));
             lines.AddRange(c.Query<string>("""
-                SELECT CONCAT('  index ', i.name, '|', IIF(i.is_unique = 1, 'unique', ''), '|',
-                              STRING_AGG(col.name, ',') WITHIN GROUP (ORDER BY ic.key_ordinal), '|', i.filter_definition)
+                SELECT CONCAT('  index ', i.name COLLATE DATABASE_DEFAULT, '|', IIF(i.is_unique = 1, 'unique', ''), '|',
+                              STRING_AGG(col.name COLLATE DATABASE_DEFAULT, ',') WITHIN GROUP (ORDER BY ic.key_ordinal), '|',
+                              i.filter_definition COLLATE DATABASE_DEFAULT)
                 FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
                 JOIN sys.columns col ON col.object_id = ic.object_id AND col.column_id = ic.column_id
                 WHERE i.object_id = OBJECT_ID(@table)
                 GROUP BY i.name, i.is_unique, i.filter_definition ORDER BY i.name;
                 """, id));
             lines.AddRange(c.Query<string>("""
-                SELECT CONCAT('  fk ', f.name, '|', OBJECT_NAME(f.referenced_object_id), '|', f.delete_referential_action_desc)
+                SELECT CONCAT('  fk ', f.name COLLATE DATABASE_DEFAULT, '|', OBJECT_NAME(f.referenced_object_id), '|',
+                              f.delete_referential_action_desc COLLATE DATABASE_DEFAULT)
                 FROM sys.foreign_keys f WHERE f.parent_object_id = OBJECT_ID(@table) ORDER BY f.name;
                 """, id));
             lines.AddRange(c.Query<string>("""
-                SELECT CONCAT('  check ', name, '|', definition) FROM sys.check_constraints
+                SELECT CONCAT('  check ', name COLLATE DATABASE_DEFAULT, '|', definition COLLATE DATABASE_DEFAULT) FROM sys.check_constraints
                 WHERE parent_object_id = OBJECT_ID(@table) ORDER BY name;
                 """, id));
             foreach (var trigger in c.Query<(string Name, string Definition)>("""
@@ -120,9 +123,14 @@ public sealed class SqlServerTests
             }
         }
         lines.AddRange(c.Query<string>("""
-            SELECT CONCAT('grant ', p.permission_name, ' ON ', p.class_desc, '::', SCHEMA_NAME(p.major_id), ' TO ', r.name)
-            FROM sys.database_permissions p JOIN sys.database_principals r ON r.principal_id = p.grantee_principal_id
-            WHERE r.name = 'ferdinand_benutzer' ORDER BY p.permission_name;
+            SELECT x.line FROM (
+                SELECT CONCAT(LOWER(p.state_desc COLLATE DATABASE_DEFAULT), ' ', p.permission_name COLLATE DATABASE_DEFAULT, ' ON ',
+                              IIF(p.class = 3, CONCAT('SCHEMA::', SCHEMA_NAME(p.major_id)),
+                                  CONCAT('OBJECT::', OBJECT_SCHEMA_NAME(p.major_id), '.', OBJECT_NAME(p.major_id))),
+                              ' TO ', r.name COLLATE DATABASE_DEFAULT) AS line
+                FROM sys.database_permissions p JOIN sys.database_principals r ON r.principal_id = p.grantee_principal_id
+                WHERE r.name = 'ferdinand_benutzer') x
+            ORDER BY x.line;
             """));
         return string.Join("\n", lines) + "\n";
     }
@@ -243,6 +251,8 @@ public sealed class SqlServerTests
         Assert.Single(invoices.GetMany([id]));
         Assert.Single(invoices.List(search: "re-1"));
         Assert.NotEmpty(invoices.RecentLines());
+        var withoutPdf = invoices.CreateDraft(Draft(senderId, "RE-2"));
+        invoices.MarkFinalized(withoutPdf, Sender(), "RE-2.pdf", "hash", DateTimeOffset.Now);
 
         // keine Strukturänderungen, Trigger bleiben an
         using var c = user.Open();
@@ -255,8 +265,26 @@ public sealed class SqlServerTests
                      "UPDATE ferdinand.schema_info SET version = 99;",
                  })
             Assert.Throws<SqlException>(() => c.Execute(ddl));
+        // ohne PDF in der Datenbank greift der Sperr-Trigger selbst (mit PDF schon der Fremdschlüssel, s. u.)
         Assert.Contains("invoice_locked", Assert.Throws<SqlException>(() =>
-            c.Execute("DELETE FROM ferdinand.invoices WHERE id = @id;", new { id })).Message);
+            c.Execute("DELETE FROM ferdinand.invoices WHERE id = @id;", new { id = withoutPdf })).Message);
+    }
+
+    [Fact]
+    public void Pdf_InvoiceWithDocument_CannotBeDeleted()
+    {
+        // SQL Server prüft Fremdschlüssel vor den AFTER-Triggern: Der Fremdschlüssel ohne Kaskade lehnt das Löschen ab,
+        // bevor trg_invoices_no_delete läuft. Rechnung und PDF bleiben so auch bei abgeschalteten Triggern erhalten.
+        using var db = LocalDb.CreateDatabase();
+        var invoices = new InvoiceRepository(db.Db);
+        var id = invoices.CreateDraft(Draft(new SenderRepository(db.Db).Insert(Sender()), "RE-1"));
+        invoices.MarkFinalized(id, Sender(), null, "hash", DateTimeOffset.Now, pdf: [1, 2, 3]);
+
+        using var c = db.Db.Open();
+        var ex = Assert.Throws<SqlException>(() => c.Execute("DELETE FROM ferdinand.invoices WHERE id = @id;", new { id }));
+        Assert.Equal(547, ex.Number); // Verletzung des Fremdschlüssels
+        Assert.Equal(InvoiceStatus.Finalized, invoices.Get(id)!.Status);
+        Assert.Equal([1, 2, 3], invoices.GetPdf(id));
     }
 
     // ------------------------------------------------------------------ Schreibsperre
