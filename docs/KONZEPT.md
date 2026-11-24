@@ -1,0 +1,517 @@
+# Ferdinand – Konzept
+
+FERDInAND („Fakturierung Elektronischer Rechnungen Durch Integrierte Ausgabe Nach DIN EN 16931“) erfasst einfache
+Rechnungen kleiner Firmengruppen und gibt sie als ZUGFeRD-Rechnung aus: PDF/A-3 mit eingebettetem XML im Profil
+EN 16931 (Comfort).
+
+Dieses Dokument beschreibt den aktuellen Stand und die gültigen Entscheidungen mit Begründung. Es richtet sich an
+Entwickler bzw. Claude-Sitzungen, die das Programm weiterentwickeln, und an fachliche Prüfer (Steuerberatung).
+Bedienung und Einrichtung stehen in `docs/anleitung/bedienung.md` und `docs/anleitung/einrichtung.md`.
+
+## 1. Zweck und Rahmen
+
+| Thema | Festlegung |
+|---|---|
+| Einsatz | Einzelplatz auf einem Windows Terminal Server (Windows Server 2022), Daten auf einem Netzlaufwerk |
+| Format | ZUGFeRD 2.3, Profil EN 16931 (Comfort), Syntax CII, PDF/A-3 |
+| Belege | Rechnung (Typ 380); Rechnungskorrektur und Storno eigener Rechnungen (Typ 381) |
+| Umfang | höchstens 3 Positionen (Bezeichnung + mehrzeilige Beschreibung), einseitige Rechnungen |
+| Preise | je Absendefirma Brutto- (Standard) oder Nettoeinzelpreise |
+| Einheiten | feste Auswahlliste, u. a. „1000 Stück“ (Kapitel 4.4) |
+| Rechnungsnummer | manuell, eindeutig je Absendefirma |
+| Versand | manuell; das Programm vermerkt nur „versendet“ mit Datum |
+
+**Bewusst nicht enthalten:** Artikelstamm (stattdessen Vorschläge aus früheren Rechnungen und „Duplizieren“),
+Rabatte/Zuschläge, mehrseitige Rechnungen, E-Mail-Versand, XRechnung (UBL/CIUS), Self-Billing, Mehrbenutzerbetrieb
+(es arbeitet immer nur eine Person mit einem Datenbestand).
+
+**Haftung:** Das Programm bildet die Pflichtangaben nach § 14 UStG und die Regeln der EN 16931 nach bestem Wissen
+ab. Es ersetzt keine steuerliche Beratung; die fachliche Verantwortung für jede Rechnung bleibt beim Rechnungssteller.
+
+## 2. Architektur
+
+### 2.1 Projekte und Schichten
+
+```
+Ferdinand.App (WPF, MVVM) → Ferdinand.Application (Abläufe) → Ferdinand.Output (PDF, XML, Listen)
+                                      ↓                                  ↓
+                            Ferdinand.Data (SQLite)  →  Ferdinand.Core (Modell, Rechnen, Prüfen)
+```
+
+| Projekt | Inhalt |
+|---|---|
+| `Ferdinand.Core` | Modell (`Invoice`, `SenderCompany`, `Recipient`), `InvoiceCalculator`, `TotalsBlock`, `InvoiceValidator`, `CorrectionRules`, Texte (`TaxTexts`, `PriceTexts`, `CorrectionTexts`), `ArchiveNames`, `CustomerNumbers`, `TextCleaner`, `VatIdFormat`, `Units` |
+| `Ferdinand.Data` | `Database`, `Schema`, Repositories für Rechnungen, Absendefirmen, Empfänger, Einstellungen |
+| `Ferdinand.Output` | `InvoicePdfRenderer`, `PdfASanitizer`, `TemplateInspector`, `IEInvoiceWriter`/`ZugferdCsharpWriter`, `InvoiceDocumentGenerator`, `LayoutConfig`, `LayoutSample`, Rechnungsliste (Excel, PDF) |
+| `Ferdinand.Application` | `InvoiceWorkflow` (Prüfen, Vorschau, Finalisieren, Integrität, Briefbogen, Layout), `AppSettings`/`SettingsStore`, `SessionLock`, `AdminLock`, `DemoSeeder`/`DemoSession` |
+| `Ferdinand.App` | Fenster, ViewModels, `PdfWebView` (WebView2), `PdfRasterizer` (`Windows.Data.Pdf`) |
+
+Rechnen und Prüfen sind UI-unabhängig und per Unit-Test abgedeckt. Native Desktop-App statt lokaler Web-App, weil
+sich auf einem Terminal Server sonst mehrere Sitzungen einen Port teilen müssten.
+
+### 2.2 Technik
+
+| Baustein | Version | Lizenz |
+|---|---|---|
+| .NET / WPF | 10 (LTS); App `net10.0-windows10.0.19041.0`, sonst `net10.0` | MIT |
+| ZUGFeRD-csharp, ZUGFeRD.PDF-csharp | 18.0.1 (eingefroren, Kapitel 12) | Apache-2.0 |
+| PDFsharp (Paket `PDFsharp-extended`, über ZUGFeRD.PDF-csharp) | 1.3.0 | MIT |
+| Microsoft.Data.Sqlite / Dapper | 10.0.15 / 2.1.100 | MIT / Apache-2.0 |
+| DocumentFormat.OpenXml (Excel-Export) | 3.5.1 | MIT |
+| CommunityToolkit.Mvvm / Microsoft.Web.WebView2 | 8.4.2 / 1.0.4370.26 | MIT / Lizenzbedingungen von Microsoft |
+| System.Security.Cryptography.Pkcs | 10.0.15, gepinnt (die Bibliothek zieht sonst eine Version mit Sicherheitslücke nach) | MIT |
+
+Das Windows-Ziel ist für `Windows.Data.Pdf` im Layout-Editor nötig (mindestens Windows 10 1809 / Server 2019).
+`TreatWarningsAsErrors` ist an. Die Version steht in `Directory.Build.props`; die Release-Action setzt sie aus dem
+Git-Tag. Lizenz des Programms: MIT (`LICENSE`).
+
+### 2.3 Auslieferung
+
+- `dotnet publish … --self-contained -r win-x64`: Laufzeit wird mitgeliefert, keine .NET-Installation auf dem Server.
+- Installer (Inno Setup 6, `installer/Ferdinand.iss`): „Nur für mich“ (Standard, ohne Adminrechte,
+  `%LOCALAPPDATA%\Programs\Ferdinand`) oder „Für alle Benutzer“ (Admin, `C:\Program Files\Ferdinand`). Bei vorhandener
+  Installation zeigt er eine Seite „Update“ und behält Modus und Ordner. Hilfe-PDFs nach `{app}\Hilfe`, Lizenz als
+  `LICENSE.txt`; eine `ferdinand.settings.json` aus dem Build wird nie mit ausgeliefert. Nicht signiert (SmartScreen).
+- Release: `.github/workflows/release.yml` bei Tag `v*` – Build, alle Tests inkl. Mustang, Anleitungen per
+  `tools/DocBuild`, Installer mit `.sha256`.
+
+### 2.4 Speicherorte und Einstellungen
+
+`AppSettings`: Datenordner (`ferdinand.db`, Sitzungssperre) und Ablageordner (leer = `<Datenordner>\Ablage`).
+Empfohlen ist ein Netzlaufwerk (zentrale Datensicherung). Beim Laden gilt die erste Datei mit gültigen Speicherorten:
+
+1. `ferdinand.settings.json` neben der EXE,
+2. `%ProgramData%\Ferdinand\ferdinand.settings.json` (Vorgabe für alle Benutzer bei Installation pro Benutzer),
+3. `%APPDATA%\Ferdinand\settings.json` (pro Benutzer).
+
+„Datei → Speicherorte…“ speichert immer pro Benutzer (atomar: Temp-Datei + Move). **Enthält eine Vorgabedatei (1./2.)
+gültige Speicherorte, hat die Benutzereinstellung keine Wirkung.** Eine defekte oder unlesbare Datei wird mit Meldung
+übersprungen. Weitere Arbeitsordner: `%TEMP%\Ferdinand` (Vorschau-PDFs, beim Start werden Dateien älter als 12 h
+gelöscht) und `%LOCALAPPDATA%\Ferdinand\WebView2` (WebView2-Profil; der Programmordner ist meist schreibgeschützt).
+
+### 2.5 Sitzungssperre und Start
+
+`SessionLock` hält `ferdinand.lock` im Datenordner exklusiv offen; `ferdinand.lock.info` zeigt, wer sie seit wann
+hält. Bei Absturz gibt das Betriebssystem die Sperre frei. Nur eine Freigabeverletzung (Fehler 32/33) gilt als
+„belegt“; andere Fehler (Netzlaufwerk weg) erscheinen als „Datenordner nicht erreichbar“.
+
+Startreihenfolge: Startbild → Einstellungen (ggf. Dialog „Speicherorte“) → Sperre → Datenbank öffnen → Notfall-Datei
+`pin-reset` auswerten (9.4) → Hauptfenster. Jede unerwartete Ausnahme beim Start schließt das Startbild, gibt Sperre
+bzw. Demodaten frei, meldet den Fehler und beendet das Programm.
+
+### 2.6 Demo-Modus
+
+`Ferdinand.exe --demo` startet mit den Demodaten aus `DemoSeeder` in `%TEMP%\Ferdinand\Demo-<zufällig>`; echte
+Einstellungen, Daten und Sperre bleiben unberührt. Datumswerte relativ zu heute, Nummern mit dem aktuellen Jahr,
+Muster-Briefbögen als eingebettete Ressource. Gelbes Band, „(Demo)“ in allen Fenstertiteln, Wasserzeichen „DEMO“ auf
+allen PDFs (8.5), Excel-Liste mit „DEMO“ im Titel; „Speicherorte…“ gesperrt. Beim Beenden wird der Ordner gelöscht;
+Reste abgestürzter Sitzungen (ohne gehaltene Sperre) räumt der nächste Demo-Start weg. `tools/DemoData` legt dieselben
+Daten dauerhaft an (Bildschirmfotos).
+
+## 3. Datenmodell und Datenbank
+
+### 3.1 Tabellen (`Schema.cs`)
+
+| Tabelle | Inhalt |
+|---|---|
+| `senders` | Kürzel, Stammdaten als JSON (`SenderCompany` inkl. Preisart), Briefbogen (BLOB), Layout (JSON) |
+| `recipients` | Name (Suche), Stammdaten als JSON, `customer_number` (eindeutig ohne Groß-/Kleinschreibung; maßgeblich, nicht das JSON) |
+| `settings` | Schlüssel/Wert für alle Benutzer: `admin_pin` (PBKDF2-Hash), `recipients.highest_customer_number` |
+| `invoices` | Kopf, Status, Art, Preisart, Empfänger-Stand (JSON), Lieferanschrift, Bezug einer Korrektur, Zahlbetrag, Zeitstempel, `pdf_path` (relativ), `pdf_sha256`, `sender_snapshot` |
+| `invoice_lines` | Position 1–3: Bezeichnung, Beschreibung, Menge, Einheit, Einzelpreis, Steuerkategorie, Satz, Befreiungsgrund |
+
+- Beträge, Preise, Mengen als **TEXT in invarianter Kultur** (SQLite würde DECIMAL in `double` wandeln); Datumswerte
+  als ISO-Text, Zeitpunkte ISO 8601 mit Offset, sortiert über `julianday`.
+- `gross_unit_price` enthält den Einzelpreis in der Preisart der Rechnung (im Code `UnitPrice`, per Alias gelesen);
+  `gross_total` ist der Zahlbetrag.
+- Die Rechnung speichert eine Kopie des Empfängers; `recipient_id` dient nur der Wiederverwendung (kein FK).
+- Beim Finalisieren wird der Stand der Absendefirma als `sender_snapshot` gespeichert – spätere Stammdatenänderungen
+  wirken nicht auf alte Rechnungen.
+- Eindeutig für Nicht-Entwürfe: `(sender_id, number)` und `pdf_path COLLATE NOCASE`.
+
+### 3.2 Unveränderlichkeit (GoBD)
+
+Trigger sperren Ändern und Löschen von Rechnungen und Positionen, sobald der Status nicht mehr `Draft` ist. Einzig
+erlaubter Übergang: `Finalized → Sent` mit gesetztem `sent_at`; ein Versanddatum lässt sich danach nicht mehr ändern.
+CHECK-Regeln verlangen für Nicht-Entwürfe Nummer, Snapshot, `finalized_at` und Hash. Löschen geht nur bei Entwürfen.
+
+### 3.3 Betrieb und Schemaversion
+
+- **Kein WAL** (Standard-Journal) – WAL ist auf Netzlaufwerken und umgeleiteten Profilen unzuverlässig. Jede
+  Verbindung: `synchronous=FULL`, `busy_timeout=5000`, Fremdschlüssel an, kein Pooling.
+- **Schemaversion 5** (`PRAGMA user_version`). `Database.EnsureCreated` legt eine neue Datei in einem Schritt an,
+  öffnet Version 5 und lehnt jede andere Version sowie den WAL-Modus mit `IncompatibleDatabaseException` ab (Meldung,
+  Programmende). Es gibt keine Migrationen.
+- `SchemaCompatibilityTests` vergleicht eine neu angelegte Datenbank mit der Momentaufnahme
+  `tests/Ferdinand.Data.Tests/schema-v5.txt`. Sie stammt aus einer mit 0.4.0 angelegten Datenbank; 0.4.0 legte auch
+  neue Dateien über dieselbe Kette Version 1 → Migrationen 2–5 an, die bestehende Datenbanken durchlaufen haben. So
+  bleibt die Datenbank auf dem Terminal Server ohne Umstellung nutzbar.
+- **Regel für künftige Änderungen:** Strukturänderung nur mit neuer Schemaversion, Migration von der Vorversion und
+  neuer Momentaufnahme. Ältere Programme lehnen die Datenbank danach ab – alle Benutzer gleichzeitig aktualisieren.
+
+## 4. Rechenlogik (`InvoiceCalculator`)
+
+Kaufmännische Rundung (`MidpointRounding.AwayFromZero`) auf 2 Stellen; Preise im XML mit höchstens 4 Stellen.
+
+### 4.1 Positionswert
+
+```
+Positionswert = round2(Menge × Einzelpreis)     (in der Preisart der Rechnung; Spalte „Gesamt“)
+```
+
+Menge und Preis beziehen sich auf die erfasste Einheit: Bei „1000 Stück“ zählt die Menge Tausender, der Preis gilt je
+1000 Stück (25 Tsd. Stk à 12,50 € = 312,50 €).
+
+### 4.2 Bruttopreise (Standard)
+
+Je Steuergruppe (Kategorie + Satz) wird das Brutto summiert und zerlegt (`SplitGross`):
+
+1. `Steuer₀ = round2(Brutto × Satz / (100 + Satz))`, `Netto₀ = Brutto − Steuer₀`.
+2. Unter `Netto₀`, `Netto₀ − 0,01`, `Netto₀ + 0,01` wird eines gesucht mit `Netto + round2(Netto × Satz) = Brutto`.
+3. Gibt es keins: `Netto₀` mit `Steuer = round2(Netto₀ × Satz)` (BR-CO-17); die Differenz gleicht der
+   **Rundungsbetrag BT-114** aus. Der Zahlbetrag (BT-115) ist damit immer exakt das erfasste Brutto.
+
+Beispiel 19 %, 1,22 € brutto: 1,03 + 0,20 = 1,23 und 1,02 + 0,19 = 1,21 – kein Kandidat geht auf. Ergebnis: Netto
+1,03 €, USt 0,20 €, Summe 1,23 €, Rundungsbetrag −0,01 €, Zahlbetrag 1,22 €. Das betrifft etwa jeden sechsten
+Bruttobetrag; die ausgewiesene USt liegt dann 1 Cent über der im Brutto enthaltenen (steuerliche Bewertung: Kapitel 13).
+
+**Verteilung:** Das Gruppennetto wird anteilig zum Brutto auf die Positionen verteilt (BT-131), der Cent-Rest kommt
+auf die größte Position. So gilt Σ Positionsnetto = BT-106 (BR-CO-10).
+
+### 4.3 Nettopreise
+
+```
+Positionsnetto = round2(Menge × Nettopreis)                    (BT-131)
+Gruppensteuer  = round2(Σ Positionsnetto der Gruppe × Satz)    (BT-117)
+Zahlbetrag     = Σ Netto + Σ Steuer = BT-112 = BT-115           (kein Rundungsbetrag)
+```
+
+### 4.4 Einheiten und Preisbasis (BT-149)
+
+| Schlüssel | `STK` | `TSD` | `STD` | `TAG` | `KG` | `M` | `M2` | `L` | `PAU` |
+|---|---|---|---|---|---|---|---|---|---|
+| Anzeige | Stk | Tsd. Stk | Std | Tag | kg | m | m² | l | pauschal |
+| UN/ECE | H87 | H87 | HUR | DAY | KGM | MTR | MTK | LTR | LS |
+| Faktor | 1 | 1000 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+
+Im XML steht die Menge in UN/ECE-Einheiten (25 Tsd. Stk → 25 000 H87). `PriceFor` bestimmt Nettopreis (BT-146) und
+Basismenge (BT-149) so, dass die Nachrechnung `round2(Preis × Menge / Basis)` beim Empfänger exakt das Positionsnetto
+ergibt: ab der natürlichen Basis (1 bzw. 1000) bis zu sechsmal verzehnfacht, Rückfallebene Basis = Menge und Preis =
+Positionsnetto. Beispiel: 12 500 Stk à 0,0279 € brutto – ein 4-stelliger Stückpreis wiche um 0,57 € ab, daher höhere
+Basis. Das PDF zeigt den erfassten Einzelpreis.
+
+### 4.5 Grenzen
+
+Menge > 0 und ≤ 999 999 999 (max. 4 Nachkommastellen); Einzelpreis ≥ 0 (max. 4 Stellen); Positionswert
+≤ 999.999.999,99 €; Steuersatz bei S > 0 und < 100 % (max. 2 Stellen, über 30 % Hinweis); Zahlbetrag > 0. Negative
+Mengen und Preise sind ausgeschlossen; ein Überlauf wird als Prüffehler gemeldet statt abzustürzen.
+
+## 5. Steuerfälle
+
+Die Kategorie wird je Position gewählt. Für alle Kategorien außer S ist ein Hinweistext vorbelegt (änderbar); er geht
+als BT-120 ins XML und wird unter dem Summenblock gedruckt. Verschiedene Texte einer Gruppe werden mit „; “ verbunden.
+
+| Fall | Kat. | Satz | VATEX (BT-121) | Zusätzliche Pflichten |
+|---|---|---|---|---|
+| Regel-/ermäßigter Satz | `S` | z. B. 19 / 7 | – | – |
+| Steuerfrei (§ 4 UStG) | `E` | 0 | – | Hinweistext |
+| Reverse Charge (§ 13b UStG) | `AE` | 0 | VATEX-EU-AE | USt-IdNr. des Empfängers |
+| Innergemeinschaftliche Lieferung | `K` | 0 | VATEX-EU-IC | USt-IdNr. von Empfänger und Absendefirma; Lieferland anderer EU-Staat |
+| Ausfuhr Drittland | `G` | 0 | VATEX-EU-G | Lieferland außerhalb der EU |
+| Nicht steuerbar | `O` | 0 | VATEX-EU-O | nicht mit anderen Kategorien mischbar; Handelsregisternummer Pflicht; keine USt-IdNr. im XML (BR-O-02) |
+
+**Allgemeine Pflichtangaben** (`InvoiceValidator`): Absendefirma mit USt-IdNr. oder Steuernummer (§ 14 Abs. 4 Nr. 2
+UStG), mit USt-IdNr. oder Handelsregister (BR-CO-26) und gültiger IBAN (mod 97, auch bei Korrekturen); Leistungsdatum
+oder vollständiger Leistungszeitraum (§ 14 Abs. 4 Nr. 6 UStG); vollständige Anschriften mit Ländercode nach ISO 3166
+(„UK“ → Hinweis auf „GB“); USt-IdNr. im Format `^[A-Z]{2}[A-Z0-9]{2,12}$` (normalisiert, nur die Form, BR-CO-09).
+Ein hinterlegtes Handelsregister wird immer als BT-30 geschrieben.
+
+**Lieferanschrift:** Das XML enthält immer eine (BG-15, abweichende oder ersatzweise Rechnungsanschrift) – Pflicht bei
+K (BR-IC-12) und Umgehung eines Fehlers in ZUGFeRD-csharp 18.0.1 bei reinem Leistungszeitraum. Im PDF steht sie nur,
+wenn sie abweicht, als Zeile unter den Positionen.
+
+**Zahlungsbedingung (BR-CO-25):** Fehlen Fälligkeit und Zahlungsbedingung, gilt in PDF und XML „Zahlbar sofort ohne
+Abzug.“ bzw. bei Korrekturen der Erstattungshinweis; die gespeicherte Rechnung bleibt unverändert.
+
+## 6. Storno und Rechnungskorrektur
+
+Beide sind im XML **Typ 381** mit positiven Beträgen und Bezug auf die Ursprungsrechnung (BT-25/26). Auf dem PDF
+steht „Stornorechnung“ bzw. „Rechnungskorrektur“ (Nummer: „Storno-Nr.“/„Korrektur-Nr.“). **„Gutschrift“ steht
+nirgends** – das bedeutet im deutschen Umsatzsteuerrecht Self-Billing (`CorrectionTexts`).
+
+| Art | Entstehung | Regeln |
+|---|---|---|
+| Storno | „Stornieren“ | nur ohne bisherige finalisierte Korrektur; alle Positionen und die Preisart unverändert; derselbe Empfänger (Name, Anschrift, USt-IdNr.) |
+| Teilkorrektur | „Rechnungskorrektur“ | je Steuergruppe: Σ finalisierte Korrekturen (brutto) ≤ Brutto der Ursprungsrechnung; nur deren Steuergruppen; abweichender Empfängername → Hinweis |
+| Korrektur Altrechnung | „Korrektur Altrechnung…“ | Nummer und Datum der Ursprungsrechnung frei und Pflicht; keine Betragsprüfung; Preisart der Absendefirma |
+
+Für Korrekturen mit Bezug (`CorrectionRules`) gilt außerdem: Ursprung ist eine finalisierte Rechnung (keine Korrektur)
+derselben Absendefirma mit derselben Preisart; das Korrekturdatum liegt nicht davor; BT-25/26 werden beim Finalisieren
+aus der Ursprungsrechnung übernommen. Art, Bezug und Storno-Kennzeichen setzt nur das Anlegen (`UpdateDraft` ändert
+sie nicht). Entwürfe zählen nirgends mit; nach einem Storno ist keine weitere Korrektur möglich; Korrekturen sind
+weder duplizier- noch korrigierbar. Die Betragsgrenze wird live in der Maske und beim Sperren in derselben Transaktion
+erneut geprüft.
+
+- Korrekturen übernehmen weder Zahlungsziel noch Freitext; vorbelegt ist der Erstattungshinweis „Den Betrag
+  erstatten wir Ihnen auf Ihr Konto bzw. verrechnen ihn mit offenen Rechnungen.“ Das XML enthält keine
+  Zahlungsanweisung auf das eigene Konto.
+- Korrekturen aktualisieren den Empfänger-Stamm nicht (sonst überschriebe ein Storno die aktuelle Anschrift).
+- Ein Storno erhält eine eigene Nummer aus dem normalen Nummernkreis der Absendefirma.
+- Nachberechnungen (höherer Betrag) sind keine Korrektur, sondern eine neue Rechnung mit Bezug im Freitext.
+- **Korrekturstand** (`CorrectionRules.StateOf`): „storniert“, sobald ein Storno finalisiert ist; „vollständig
+  korrigiert“, wenn die Korrekturen das Brutto erreichen; sonst „teilweise korrigiert“.
+
+## 7. Workflow und Status
+
+```
+Entwurf ──Finalisieren──▶ Finalisiert ──als versendet markieren──▶ Versendet
+   ▲ Vorschau jederzeit          │
+   └── Duplizieren / Storno / Rechnungskorrektur erzeugen neue Entwürfe
+```
+
+### 7.1 Prüfen
+
+`InvoiceValidator`, `CorrectionRules` und Nummernprüfung liefern **Fehler** (blockieren das Finalisieren) und
+**Hinweise** (`IssueSeverity.Warning`, blockieren nicht; gelb in der Maske und in der Bestätigung vor dem
+Finalisieren). Hinweise: Steuersatz über 30 %, Fälligkeit vor dem Rechnungsdatum, Rechnungsdatum mehr als ein Jahr
+zurück oder mehr als 30 Tage voraus, Teilkorrektur an anderen Empfängernamen, Preisart nach Firmenwechsel.
+
+- **Rechnungsnummer:** Pflicht beim Finalisieren, höchstens 40 Zeichen aus `A–Z a–z 0–9 - _ . /` und Leerzeichen,
+  eindeutig je Absendefirma. Nummern, die denselben Dateinamen ergäben („A/1“ und „A_1“, „re-7“ und „RE-7“), meldet
+  die Maske live.
+- **Texte:** Steuerzeichen bereinigt die Maske still (`TextCleaner`: Tab → Leerzeichen, U+000B/U+000C →
+  Zeilenumbruch, übrige entfallen); der Validator prüft zusätzlich jedes Feld auf gültige XML-Zeichen.
+- **Vorschau als Prüfung:** Überlauf, Überlappung oder „Vorschau nicht möglich“ (z. B. defekter Briefbogen)
+  blockieren das Finalisieren, nicht das Speichern.
+
+### 7.2 Finalisieren (`InvoiceWorkflow.Finalize`)
+
+1. **Prüfen** des gespeicherten Entwurfs (Absendefirma und Ursprungsrechnung werden einmal geladen).
+2. **Erzeugen:** gespeicherten Briefbogen erneut prüfen (`TemplateInspector`), rendern (Überlauf/Überlappung →
+   Abbruch), bereinigen, PDF/A-3 mit XML, SHA-256. Jede Ausnahme wird zur Meldung, bevor eine Datei geschrieben ist.
+3. **Ablegen** nach `<Ablage>\<Firma>\<Jahr>\<Nummer>.pdf`. `<Firma>` = Kürzel (max. 20 Zeichen, in
+   Ablage-Schreibweise eindeutig), ersatzweise Firmenname; Namensteile über `ArchiveNames.SafeName` (ungültige
+   Zeichen → `_`, max. 60 Zeichen, reservierte Namen wie `NUL`/`COM1` mit `_` davor). Temp-Datei mit `CreateNew` und
+   `Flush(true)`, `Move` ohne Überschreiben, schreibgeschützt, zurücklesen und Hash vergleichen. **Die Ablage
+   überschreibt nie:** Eine vorhandene Datei wird nur bei identischem Hash übernommen, sonst Abbruch mit Hinweis für
+   den Administrator.
+4. **Sperren** (`MarkFinalized`, `BEGIN IMMEDIATE`): Prüfsumme des Entwurfsstands (`Fingerprint`) vergleichen – nur
+   der Stand, aus dem das PDF erzeugt wurde, wird gesperrt; bei Korrekturen die Betragsgrenze erneut prüfen;
+   relativen Pfad, Hash, Snapshot und Zeitpunkt speichern. Schlägt das fehl, wird die eben geschriebene Datei
+   entfernt – bei unklarem Commit nur, wenn die Rechnung sicher noch Entwurf ist.
+
+Der Pfad wird **relativ** gespeichert, damit die Ablage umziehen kann. `ResolveArchivePath` liefert nur Pfade
+unterhalb der Ablage mit Endung `.pdf`; nur solche werden geöffnet oder gedruckt.
+
+**Abbruch zwischen Ablegen und Sperren:** Die ZUGFeRD-Erzeugung ist nicht deterministisch (Zeitstempel), die
+Übernahme bei gleichem Hash greift daher praktisch nie. Die Restdatei muss ein Administrator entfernen; danach erneut
+finalisieren.
+
+### 7.3 Nach dem Finalisieren
+
+- **Unverändert prüfen:** SHA-256 der Ablagedatei gegen den gespeicherten Hash.
+- **Drucken:** gedruckt wird eine Kopie (Vorschauordner), nur bei unverändertem Hash. „PDF öffnen“ prüft nur den
+  Pfad (7.2), nicht den Hash.
+- **Als versendet markieren:** Datum vom Tag der Finalisierung bis heute; heute = aktueller Zeitpunkt, früherer Tag =
+  12 Uhr, nie vor der Finalisierung.
+
+## 8. Layout und PDF
+
+### 8.1 Briefbogen (`TemplateInspector`)
+
+Je Absendefirma ein einseitiges PDF als Hintergrund (verwendet wird Seite 1). Beim Hochladen prüft eine eigene
+.NET-Prüfung (kein veraPDF/Ghostscript im Programm):
+
+- **Abgelehnt:** nicht eingebettete Schriften; CMYK-Gerätefarben (Inhalt, Bilder, Verläufe, Sonderfarben mit
+  CMYK-Ersatz, Transparenzgruppen von Grafiken); LZW in Grafiken/Bildern; Kennwortschutz.
+- **Hinweis:** mehrere Seiten, nicht A4, gedreht, Links, `/Interpolate`.
+- **Bewusst nicht geprüft** (laut veraPDF unkritisch): Transparenzgruppe der Seite, weiche Masken, Ebenen,
+  Kompression des Seiteninhalts.
+
+Die Regeln sind mit Mustang/veraPDF in beide Richtungen gegengeprüft (`TemplateCheckTests`); die Meldung lautet daher
+„keine Hindernisse gefunden“, nicht „PDF/A-geprüft“. `CheckTemplate` erzeugt zusätzlich probeweise die
+Beispielrechnung als PDF/A-3; scheitert die Probe auch ohne Briefbogen, verweist die Meldung auf die Stammdaten.
+Gespeichert wird nur bei Erfolg. Die Grenze von 5 MB prüft die Oberfläche (`SendersViewModel`) vor dem Lesen.
+Abhilfe für Druckerei-Briefbögen: als PDF/A bzw. mit RGB-Farben und eingebetteten Schriften exportieren lassen.
+
+### 8.2 PDF/A-3-Bereinigung (`PdfASanitizer`)
+
+Von jeder Seite bleiben nur die Schlüssel, die das Aussehen bestimmen (Whitelist) – Links, Annotationen,
+Seitenaktionen (z. B. JavaScript) und Metadaten entfallen; bei Bildern wird `/Interpolate` entfernt. Gilt für Vorschau
+und Endfassung; die PDF/A-3-Umwandlung übernimmt ZUGFeRD.PDF-csharp.
+
+### 8.3 Layout (`LayoutConfig`, Layout-Editor)
+
+Blöcke in mm (Standard DIN 5008 Form B): Absenderzeile, Anschriftfeld, Informationsblock (Nummer, Datum,
+Kundennummer, Leistungsdatum, Bestellnr., Referenz, Ansprechpartner, eigene USt-IdNr./Steuernummer), Inhalt mit
+unterer Grenze; Schrift (Arial, Calibri, Segoe UI, Georgia, Verdana, Tahoma – eingebettet), 7–12 pt.
+
+Der Layout-Editor bietet Zahlenfelder und Ziehen am Seitenbild (Raster 0,5 mm, gerendert mit `Windows.Data.Pdf`;
+fällt das aus, bleiben die Zahlenfelder). Vorschau wahlweise mit der Beispielrechnung „ungünstigster Fall“
+(`LayoutSample`: 7-zeilige Anschrift, 3 lange Positionen, große Beträge, 19/7 % mit Rundungszeile, Lieferanschrift,
+lange Texte) oder der letzten Rechnung der Firma. **Überlappung mit der Beispielrechnung verhindert das Speichern;
+Überlauf ist nur ein Hinweis.**
+
+### 8.4 Inhalt und Summenblock
+
+Die Positionstabelle bricht Text um; die Zeilenhöhe ist das Maximum über alle Zellen. Über der Tabelle steht bei Positionen
+der Kategorie S „Alle Beträge in Euro inkl. Umsatzsteuer.“ bzw. „Einzelpreise und Positionswerte in Euro zzgl.
+Umsatzsteuer.“, die Spalte
+heißt „Einzelpreis brutto/netto“. Der Renderer misst die tatsächlichen Unterkanten aller Blöcke; Überlauf über die
+untere Grenze und Überlappungen blockieren das Finalisieren.
+
+Die Zeilen des Summenblocks liefert `TotalsBlock` (Core) – die einzige Quelle für PDF und Maske:
+
+| Fall | Zeilen |
+|---|---|
+| Brutto ohne Rundung | **Gesamtbetrag** – darin enthalten x % USt (je Satz) – Nettobetrag |
+| Brutto mit Rundung (BT-114 ≠ 0) | Nettobetrag – zzgl. x % USt – Summe – Rundungsdifferenz – **Zahlbetrag** |
+| Netto | Nettobetrag – zzgl. x % USt (je Satz) – **Gesamtbetrag** |
+
+Steuerzeilen und „Nettobetrag“ gibt es nur bei Positionen der Kategorie S; ohne sie bleibt nur der Endbetrag. Bei
+Korrekturen heißt der Endbetrag „Korrekturbetrag“, bei Stornos „Stornobetrag“. Hinweise zu Steuerbefreiungen
+(BT-120) stehen darunter.
+
+### 8.5 Wasserzeichen
+
+„ENTWURF“ halbtransparent über dem Inhalt – nur in der Vorschau (kein PDF/A). „DEMO“ im Demo-Modus auf allen PDFs,
+deckend und **unter** dem Inhalt, ohne Transparenz – damit PDF/A-tauglich (Mustang prüft Demo-PDFs als gültig).
+
+## 9. Oberfläche
+
+### 9.1 Hauptfenster
+
+Menü Datei / Rechnung / Stammdaten / Hilfe mit Werkzeugleiste und Kontextmenü (Einzelheiten:
+Bedienungsanleitung). Die Rechnungsliste filtert nach Status, Firma und Suche (Nummer,
+Empfänger, Kundennummer; `%`, `_`, `\` gelten wörtlich), zeigt höchstens 500 Zeilen, Statusetiketten, die Spalte
+„Art“ mit Bezug und in der Statusleiste die offene Summe (Korrekturen negativ).
+
+**Export** (Datei → Rechnungsliste): aktueller Filter ohne die 500er-Grenze, in der Sortierung der Ansicht. Excel
+`.xlsx` (Open XML SDK) mit echten Datums- und Zahlenwerten, Autofilter und Summenformeln; PDF A4 quer mit
+Seitenzahlen; Druck über das Druckfenster. Netto/USt aus den Positionen, Korrekturen negativ.
+
+### 9.2 Rechnungsmaske
+
+- Neue Rechnungen zeigen Position 1; „+ Weitere Position“ bis drei. „Leeren“/„Entfernen“ lässt nachfolgende
+  Positionen nachrücken. Beim Storno sind die Positionen gesperrt.
+- **Deutsche Zahleneingabe; ein Punkt gilt nur als Tausendertrenner** („1.234,56“). „9.99“ oder „7.0“ werden mit
+  Hinweis auf das Komma abgelehnt – ebenso in den mm-Feldern des Layout-Editors.
+- Live: Summen (`TotalsBlock`), Fehler und Hinweise, Vorschau; Vorschau und Nummernprüfung um 700 ms entprellt.
+  Vorschläge: frühere Positionen derselben Preisart, Zahlungsbedingungen, Freitexte.
+- Eingebettete PDF-Vorschau (WebView2); ohne WebView2 bleibt „Vorschau extern öffnen“. „Drucken…“ druckt die
+  Vorschau mit „ENTWURF“. Ungespeicherte Änderungen werden abgefragt (auch in den Stammdaten-Fenstern).
+- **Preisart:** neue Rechnung und Wechsel der Absendefirma → Preisart der Firma (Hinweis, wenn schon Preise
+  eingetragen sind); Entwürfe behalten ihre; Duplikate übernehmen die der Quelle, Korrekturen die der Ursprungsrechnung.
+
+### 9.3 Empfänger und Kundennummer
+
+Die Rechnung ist über den Stammsatz verknüpft, nicht über den Namen. Bei **deutlich** geändertem Namen
+(Levenshtein-Abstand > max(2, Länge/4) nach Vereinheitlichung) fragt die Maske: umbenennen / neuer Kunde / abbrechen;
+ein Tippfehler fragt nicht. „Neuer Kunde“ löst die Verknüpfung.
+
+- **Kundennummer:** ein Nummernkreis für die Gruppe, automatisch ab 10001; eigene Nummern als Text bis 20 Zeichen,
+  eindeutig ohne Groß-/Kleinschreibung. Neue Nummer = höchste **je vergebene** numerische Nummer (bis 9 Stellen) + 1;
+  der Höchstwert steht in `settings` und bleibt nach Löschen oder Umnummerieren erhalten, damit keine Nummer zweimal
+  vergeben wird (sonst geriete ein alter Entwurf an einen neuen Kunden).
+- Umnummeriert wird nur im Empfänger-Stamm; eine unbekannte Nummer in der Maske wird bei verknüpftem Kunden
+  abgelehnt. Die Nummer steht im Infoblock und als Käuferkennung BT-46 im XML.
+- Beim Kundenwechsel werden Ansprechpartner (wenn leer oder Standard des alten Kunden) und Lieferanschrift
+  zurückgesetzt. Dubletten werden nicht zusammengeführt, sondern im Stamm gelöscht.
+
+### 9.4 Admin-PIN
+
+Ohne PIN ist nichts gesperrt. Mit PIN gesperrt: Absendefirmen anlegen/ändern (inkl. Preisart), Briefbogen
+hochladen/entfernen, Layout-Editor. Frei bleiben Empfänger-Stamm und Speicherorte. Entsperrung gilt bis Programmende.
+PIN 4–64 Zeichen, gespeichert als PBKDF2-SHA256 (310 000 Iterationen, 16 Byte Salz) in `settings` – gilt für alle
+Benutzer. Notfall: Datei `pin-reset` bzw. `pin-reset.txt` im Datenordner entfernt die PIN beim Start und wird
+gelöscht. Die PIN schützt nur innerhalb von Ferdinand (kein Schutz gegen Durchprobieren oder gegen Schreibrechte auf
+den Datenordner).
+
+## 10. Sicherheit und Betrieb
+
+- SQL nur über Dapper-Parameter, LIKE-Muster maskiert; kein XML-Parsing (keine XXE-Gefahr).
+- Eingaben bereinigt und Überläufe abgefangen (7.1); Pfade aus der Datenbank nur innerhalb der Ablage und als `.pdf`
+  (7.2); der Explorer-Aufruf baut keine eigene Befehlszeile.
+- **WebView2 eingeschränkt** (`PdfWebView`): keine DevTools, kein Kontextmenü, keine Skripte, keine Downloads, keine
+  neuen Fenster, Navigation nur zur Vorschaudatei.
+- Vorschaudateien (Kundendaten) werden beim Schließen der Maske und beim Start (älter als 12 h) gelöscht.
+- `tools/validator/get-mustang.ps1` prüft den festen SHA-256 des Validators.
+
+**Grenzen:** Prüfsumme, Schreibschutz und Trigger schützen vor Fehlbedienung, nicht vor jemandem mit Schreibrecht auf
+das Netzlaufwerk. Eine Hash-Kette mit externem Kettenkopf wird bewusst nicht gebaut (Kapitel 12).
+
+**Empfehlungen für den Betrieb** (nicht Teil des Programms):
+
+- NTFS-Rechte: Ablage für Benutzer nur Erstellen/Lesen; Datenordner nur für die Gruppe der Programmbenutzer;
+  Programmordner und Vorgabedateien nur lesend.
+- Versionierte Sicherung (Schattenkopien/Snapshots) von Datenbank und Ablage.
+- Server und WebView2-Runtime aktuell halten; nach WebView2-Updates die PDF-Anzeige ohne Skripte prüfen.
+- Vor jeder Auslieferung `dotnet list package --vulnerable --include-transitive`.
+- Bei AppLocker prüfen, ob die Ausführung aus `%LOCALAPPDATA%` erlaubt ist.
+
+## 11. Qualitätssicherung
+
+| Projekt | Schwerpunkt |
+|---|---|
+| `Ferdinand.Core.Tests` | Rechenkern (u. a. alle Cent-Beträge bei 19/7 % gegen Vergleichsrechnung, EN-Regeln, Mischfälle, Kleinstpreise, Bruchmengen, netto), Validator, Korrekturregeln, Summenblock, Namen |
+| `Ferdinand.Data.Tests` | verlustfreie Beträge unter de-DE, Sperr-Trigger gegen direktes SQL, Eindeutigkeit, Kundennummern, Finalisieren unter Konkurrenz, `SchemaCompatibilityTests` |
+| `Ferdinand.Output.Tests` | XML je Steuerfall, Nachrechnung der Positionen aus dem XML, Überlauf/Überlappung, Bereinigung, Briefbogen-Prüfung, Listen (Excel gegen das Open-XML-Schema) |
+| `Ferdinand.Integration.Tests` | alle Beispielrechnungen (`Samples`) und Demo-PDFs gegen **Mustang** (EN 16931 + veraPDF), Gegenproben ohne Bereinigung, Briefbogen-Regeln, Ablauf mit Datenbank und Ablage, Sperre, Einstellungen |
+| `Ferdinand.App.Tests` | ViewModels: Maske, Liste, Stammdaten, Layout-Editor, PIN, Demo-Modus |
+| `Ferdinand.TestSupport` | gemeinsame Beispielrechnungen, Test-Briefbögen, Pfade, Temp-Ordner |
+
+Testframework xUnit 2.9. Die Integrationstests brauchen Java 17+ und die Mustang-CLI 2.26.0
+(`tools/validator/get-mustang.ps1`; Jar nicht eingecheckt). **Fallstrick:** Mustang meldet auch bei verletztem PDF/A
+den Gesamtstatus „valid“ – die Tests verlangen `isCompliant=true` aus dem veraPDF-Teil **und** null Fehler/Warnungen
+im gesamten Bericht. Validierungswerkzeuge laufen nur in Entwicklung und Test, nie im Programm. Nach UI-Änderungen
+Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitungen per `tools/DocBuild` bauen.
+
+## 12. Entscheidungen
+
+| Datum | Entscheidung | Begründung |
+|---|---|---|
+| 2026-11-21 | Desktop-App (WPF), self-contained | kein Portkonflikt auf dem Terminal Server, keine Laufzeit-Installation |
+| 2026-11-21 | Bruttorundung Variante (b): Ausgleich über BT-114 | Zahlbetrag = erfasstes Brutto, BR-CO-17 erfüllt, Mustang ohne Warnung; Variante (a) (1 Cent Abweichung) erzeugt Rechenwarnungen |
+| 2026-11-21 | Korrektur/Storno als Typ 381 mit positiven Beträgen, nie „Gutschrift“ | mit Mustang gültig; „Gutschrift“ meint im UStG Self-Billing |
+| 2026-11-21 | ZUGFeRD-csharp 18.0.1 einfrieren hinter `IEInvoiceWriter` | Support-Ende 30.11.2026; Validator-Tests sichern das Verhalten; Austausch bei Normänderungen |
+| 2026-11-21 | Beträge als TEXT, kein WAL | keine Rundung über `double`; WAL auf Netzlaufwerken unzuverlässig |
+| 2026-11-22 | Eigene Briefbogen-Prüfung in .NET, kein veraPDF/Ghostscript im Programm; untaugliche Briefbögen werden abgelehnt | kein Java beim Kunden, keine AGPL; Regeln mit veraPDF gegengeprüft |
+| 2026-11-22 | Überlappung blockiert das Finalisieren wie ein Überlauf | überdeckter Inhalt darf nicht in eine unveränderliche Rechnung |
+| 2026-11-22 | Keine Hash-Kette; Schutz über Betrieb (NTFS, Snapshots) | Aufwand ohne echten Schutz gegen Admins; Fehlbedienung decken Trigger und Hash ab |
+| 2026-11-22 | Hinweise als eigene, nicht blockierende Stufe | Plausibilitätsprüfung ohne Zwang zur Umgehung |
+| 2026-11-23 | Kundennummer als Verknüpfung, ein Nummernkreis ab 10001 | keine Dubletten durch Namensänderungen |
+| 2026-11-23 | Admin-PIN für Firmenstammdaten, Briefbogen, Layout | Schutz vor versehentlicher Änderung, kein Sicherheitsversprechen |
+| 2026-11-23 | Preisart je Absendefirma, gespeichert je Rechnung | Netto-Firmen unterstützen, ohne bestehende Rechnungen zu verändern |
+| 2026-11-23 | Excel-Export mit Open XML SDK statt ClosedXML | Lizenz der Abhängigkeit SixLabors.Fonts unklar |
+| 2026-11-23 | Demo-Modus nur per `--demo`, Wasserzeichen auf allen PDFs | Vorführen ohne Risiko für echte Daten |
+| 2026-11-24 | Schemaversion 5 strukturgleich zur laufenden Datenbank; keine Migrationen; andere Versionen und WAL werden abgelehnt | die Datenbank auf dem Terminal Server läuft weiter; saubere Namen nur im C#-Code |
+| 2026-11-24 | Neue Kundennummer = höchste je vergebene + 1 (Merker in `settings`) | keine Wiedervergabe nach Löschen |
+| 2026-11-24 | Keine Authenticode-Signatur | Entscheidung des Nutzers; SmartScreen-Warnung wird in Kauf genommen |
+| 2026-11-24 | Tags v0.1.0–v0.4.0 bleiben; nächste Version 0.5.0, 1.0.0 bei Auslieferung | Historie bleibt nachvollziehbar |
+
+## 13. Offene Punkte und nächste Schritte
+
+**Fachlich mit der Steuerberatung zu bestätigen:**
+
+- Variante (b) weist in etwa jedem sechsten Fall eine USt aus, die 1 Cent über der im Brutto enthaltenen liegt
+  (1,22 € enthalten 0,1948 €, ausgewiesen 0,20 €). Formal ein möglicher überhöhter Steuerausweis (§ 14c UStG),
+  betragsmäßig unbedeutend. Der Validator akzeptiert es; eine steuerliche Freigabe ist nicht dokumentiert.
+- Kumulierte Teilkorrekturen können in der USt um 1 Cent über der Ursprungsrechnung liegen (Grenze auf Brutto je
+  Steuergruppe, Steuer je Beleg herausgerechnet). Bleibt vorerst so.
+- Der Pflichthinweis bei AE/K (§ 14a UStG) ist änderbar; der VATEX-Code wird immer geschrieben.
+
+**Bekannte Einschränkungen (Stand Code):**
+
+- Hinweise erscheinen beim Finalisieren zweimal (Bestätigung und Erfolgsmeldung).
+- Eine *getrennte*, nicht abgemeldete RDP-Sitzung hält die Sitzungssperre weiter („wird verwendet von …“).
+- „Stornieren“, „Rechnungskorrektur“ und „Korrektur Altrechnung…“ legen den Entwurf sofort an; bei Abbruch bleibt er
+  in der Liste (zählt nirgends mit, lässt sich löschen).
+- Ein eigener Nummernkreis für Stornos/Korrekturen (z. B. „ST-…“) wird nicht erzwungen.
+- Firmen mit reserviertem oder sehr langem Ordnernamen legen neue Rechnungen ggf. in einem anderen Ordner ab als
+  ältere; alte bleiben über den relativen Pfad erreichbar.
+- Jeder Benutzer installiert selbst; die Programmversionen können auseinanderlaufen. Eine neue Schemaversion
+  erzwingt dann das gleichzeitige Update aller.
+
+**Fortschreibung:** Neue Entwicklungsschritte werden hier eingearbeitet, nicht als Protokoll angehängt: neue Regeln
+ins passende Kapitel, neue Entscheidungen mit Datum und Begründung in Kapitel 12, Erledigtes verschwindet aus
+Kapitel 13. Vor einem Schritt werden offene Fragen als nummerierte Rückfragen mit Empfehlung geklärt (`CLAUDE.md`).

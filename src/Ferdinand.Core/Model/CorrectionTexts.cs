@@ -2,7 +2,7 @@ namespace Ferdinand.Core.Model;
 
 /// <summary>
 /// Bezeichnungen der Belegarten an einer Stelle (PDF, Maske, Liste). Bewusst nie „Gutschrift“ – das bedeutet im
-/// deutschen Umsatzsteuerrecht Self-Billing (Plan Abschnitt 9.2).
+/// deutschen Umsatzsteuerrecht Self-Billing (Abrechnung durch den Leistungsempfänger).
 /// </summary>
 public static class CorrectionTexts
 {

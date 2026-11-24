@@ -7,7 +7,7 @@ namespace Ferdinand.Output.Xml;
 
 /// <summary>
 /// Erzeugt die strukturierten Rechnungsdaten (ZUGFeRD/Factur-X, CII, Profil EN 16931) und bettet sie in PDF/A-3 ein.
-/// Kapselt die verwendete Bibliothek (Entscheidung 9.3: ZUGFeRD-csharp 18.0.1 eingefroren, austauschbar).
+/// Kapselt die verwendete Bibliothek: ZUGFeRD-csharp 18.0.1 ist eingefroren (Support-Ende 30.11.2026) und über die Schnittstelle austauschbar.
 /// </summary>
 public interface IEInvoiceWriter
 {

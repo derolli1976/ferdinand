@@ -29,7 +29,7 @@ Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
 ### Programmstart
 
 Starten Sie **Ferdinand** über das Startmenü. Während das Programm die Daten öffnet, zeigt es kurz ein Startbild
-mit der **Versionsnummer**; sie steht auch in der Titelleiste (z. B. „Ferdinand 0.1.0“) und unter
+mit der **Versionsnummer**; sie steht auch in der Titelleiste (z. B. „Ferdinand 0.4.0“) und unter
 **Hilfe → Über Ferdinand…**. Geben Sie sie bei Rückfragen bitte mit an. Beim ersten Start fragt das Programm
 einmalig nach den Speicherorten; das erledigt in der Regel die Einrichtung.
 
@@ -519,5 +519,5 @@ Was im Demo-Modus gilt:
 | Der Briefbogen der Absendefirma ist für PDF/A-3 nicht geeignet. | Die Einrichtung muss den Briefbogen austauschen (siehe Anleitung „Einrichtung“). |
 | Der Datenbestand wird gerade von … verwendet. | Jemand anderes arbeitet mit dem Programm. Warten bzw. bitten, das Programm zu schließen, dann „Ja“. |
 | Der Datenordner ist nicht erreichbar. | Netzlaufwerk prüfen (VPN, Anmeldung). Mit „Ja“ lassen sich die Speicherorte neu wählen – im Zweifel die Einrichtung fragen. |
-| Die Datenbank stammt von einer neueren Programmversion. | Ihr Programm ist veraltet – die neue Version installieren (die Einrichtung hat den Installer). |
+| Die Datenbank … kann mit dieser Programmversion nicht geöffnet werden. | Meist ist Ihr Programm veraltet – die aktuelle Version installieren (die Einrichtung hat den Installer). Hilft das nicht, den Support verständigen. |
 | Die eingebettete Vorschau ist auf diesem Rechner nicht verfügbar. | **Vorschau extern öffnen** verwenden; alles andere funktioniert normal. |

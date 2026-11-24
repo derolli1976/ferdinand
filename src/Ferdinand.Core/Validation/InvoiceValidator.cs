@@ -27,7 +27,7 @@ public sealed record ValidationIssue(string Field, string Message, IssueSeverity
 
 /// <summary>
 /// Prüft eine Rechnung vor dem Finalisieren. Die Regeln bilden Pflichtangaben nach § 14 UStG
-/// und die im Phase-0-Spike vom Validator geforderten EN-16931-Regeln ab.
+/// und die EN-16931-Regeln ab, die der Validator (Mustang/Schematron) bei den Beispielrechnungen verlangt.
 /// </summary>
 public static partial class InvoiceValidator
 {
@@ -38,14 +38,14 @@ public static partial class InvoiceValidator
     public const decimal MaxQuantity = 999_999_999m;
     /// <summary>Obergrenze für den Bruttowert einer Position (verhindert Überlauf in der Berechnung).</summary>
     public const decimal MaxLineGross = 999_999_999.99m;
-    /// <summary>Höchstlänge der Rechnungsnummer (Entscheidung C1).</summary>
+    /// <summary>Höchstlänge der Rechnungsnummer (gilt für Dateinamen in der Ablage).</summary>
     public const int MaxNumberLength = 40;
     /// <summary>Steuersätze darüber sind zulässig, aber ungewöhnlich (Hinweis, z. B. Tippfehler 70 statt 7).</summary>
     public const decimal UsualMaxTaxRate = 30m;
     /// <summary>Rechnungsdatum mehr als so viele Tage in der Zukunft → Hinweis.</summary>
     public const int MaxDaysInFuture = 30;
 
-    /// <summary>Erlaubte Zeichen der Rechnungsnummer (Entscheidung C1): A–Z, a–z, 0–9, <c>- _ . /</c> und Leerzeichen.</summary>
+    /// <summary>Erlaubte Zeichen der Rechnungsnummer (sicher als Dateiname): A–Z, a–z, 0–9, <c>- _ . /</c> und Leerzeichen.</summary>
     [GeneratedRegex(@"^[A-Za-z0-9\-_./ ]+\z")]
     private static partial Regex NumberPattern();
 

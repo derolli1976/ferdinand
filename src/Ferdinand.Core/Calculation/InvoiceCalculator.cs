@@ -36,13 +36,13 @@ public sealed record InvoiceCalculation(
 /// <summary>
 /// Rechnet die erfassten Positionen in die netto-basierte Darstellung von EN 16931 um.
 /// <para>
-/// <b>Bruttopreise</b> (Entscheidung 9.1 b): Je Steuergruppe wird ein Netto gesucht, für das
+/// <b>Bruttopreise</b>: Je Steuergruppe wird ein Netto gesucht, für das
 /// <c>Netto + round(Netto × Satz) = Brutto</c> gilt. Existiert keins, wird die Steuer
 /// BR-CO-17-konform aus dem Netto berechnet und die Differenz über BT-114 ausgeglichen,
 /// sodass der Zahlbetrag exakt dem erfassten Brutto entspricht.
 /// </para>
 /// <para>
-/// <b>Nettopreise</b> (Plan Abschnitt 24): Positionsnetto = round(Menge × Preis), Steuer je Gruppe =
+/// <b>Nettopreise</b>: Positionsnetto = round(Menge × Preis), Steuer je Gruppe =
 /// round(Gruppennetto × Satz), Zahlbetrag = Netto + Steuer – ohne Rundungsbetrag.
 /// </para>
 /// </summary>

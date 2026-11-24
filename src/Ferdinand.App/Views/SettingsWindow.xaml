@@ -7,7 +7,7 @@
     <StackPanel Margin="24,20">
         <TextBlock TextWrapping="Wrap" Margin="0,0,0,12">
             Bitte die Speicherorte festlegen. Empfohlen ist ein Netzlaufwerk mit Datensicherung,
-            z. B. <Run FontFamily="Consolas">\\server\buchhaltung\e-rechnung</Run>.
+            z. B. <Run FontFamily="Consolas">\\server\buchhaltung\ferdinand</Run>.
             Es kann immer nur eine Person gleichzeitig mit einem Datenordner arbeiten.
         </TextBlock>
 

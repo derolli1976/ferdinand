@@ -57,7 +57,8 @@ Nicht enthalten: E-Mail-Versand, XRechnung (reines XML), Artikelstamm, mehrseiti
 |---|---|
 | [Bedienungsanleitung](docs/anleitung/bedienung.md) | Rechnungen schreiben, finalisieren, stornieren und korrigieren |
 | [Einrichtung](docs/anleitung/einrichtung.md) | Installation, Speicherorte, Absendefirmen, Briefbogen, Layout |
-| [Umsetzungsplan](docs/PLAN.md) | Anforderungen, Entscheidungen, Rechenlogik, Stand der Phasen und Prüfergebnisse |
+| [Konzept](docs/KONZEPT.md) | Architektur, Datenmodell, Rechenlogik, Steuerfälle, Entscheidungen und offene Punkte |
+| [Entwicklungsumgebung](docs/ENTWICKLUNGSUMGEBUNG.md) | Einrichtung eines Entwicklungsrechners (SDK, Java, Claude Code) |
 
 Die Anleitungen lassen sich als PDF erzeugen (siehe [docs/anleitung/README.md](docs/anleitung/README.md)).
 
@@ -118,10 +119,6 @@ Der Installer ([installer/Ferdinand.iss](installer/Ferdinand.iss)) fragt beim St
   Installation werden übernommen (ohne erneute Abfrage des Modus). Datenbank, Ablage und Einstellungen liegen
   außerhalb des Programmordners und bleiben bei Update und Deinstallation erhalten; `ferdinand.settings.json` im
   Programmordner bleibt ebenfalls erhalten.
-- **Update von E-Rechnung 0.1.0:** gleiche Installations-ID, daher ein normales Update. Das Programm bleibt im
-  bisherigen Ordner `%LOCALAPPDATA%\Programs\E-Rechnung`; die alte `ERechnung.exe` und die Verknüpfungen „E-Rechnung“
-  werden entfernt und durch „Ferdinand“ ersetzt. Wer stattdessen „Für alle Benutzer“ installiert, sollte die
-  Installation 0.1.0 vorher unter „Apps“ deinstallieren.
 - Der Installer ist nicht signiert; Windows SmartScreen kann beim ersten Start warnen („Weitere Informationen →
   Trotzdem ausführen“).
 
@@ -145,9 +142,11 @@ beiden PDFs fehlt.
 | `src/Ferdinand.Output` | PDF-Rendering auf dem Briefbogen (PDFsharp), ZUGFeRD-XML und PDF/A-3, Briefbogen-Prüfung, Rechnungsliste als Excel/PDF |
 | `src/Ferdinand.Application` | Abläufe: Prüfen, Vorschau, Finalisieren, Ablage, Einstellungen, Sitzungssperre |
 | `src/Ferdinand.App` | WPF-Oberfläche (MVVM) |
-| `tests/…` | Unit- und Integrationstests (xUnit, Mustang) |
+| `tests/…` | Unit- und Integrationstests (xUnit, Mustang); `tests/Ferdinand.TestSupport` enthält gemeinsame Beispielrechnungen und Test-Briefbögen |
 | `tools/DemoData` | legt einen Datenordner mit den fiktiven Demodaten an (dieselben wie im Demo-Modus, `DemoSeeder`) |
 | `tools/DocBuild` | erzeugt die Anleitungen als PDF (für Installer und Hilfe-Menü) und die Bildschirmfotos |
+| `tools/validator` | lädt die Mustang-CLI für die Integrationstests (`get-mustang.ps1`) |
+| `assets/vorlagen` | fiktive Muster-Briefbögen (Demo-Modus und Tests) |
 
 ## Verwendete Bibliotheken
 
@@ -162,7 +161,7 @@ beiden PDFs fehlt.
 | Mustang-CLI (nur Tests, nicht eingecheckt) | Validierung PDF/A und EN 16931 | Apache-2.0 |
 
 Hinweis: ZUGFeRD-csharp wird vom Maintainer ab 30.11.2026 nur noch als Legacy geführt; die Version ist hinter einer
-eigenen Schnittstelle (`IEInvoiceWriter`) gekapselt (siehe Plan, Abschnitt 9.3).
+eigenen Schnittstelle (`IEInvoiceWriter`) gekapselt (siehe [Konzept](docs/KONZEPT.md)).
 
 ## Lizenz
 

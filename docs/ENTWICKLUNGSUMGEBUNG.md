@@ -43,14 +43,6 @@ git fetch github
 git branch -u github/master master
 ```
 
-Die Repositories hießen bis 2026-11-23 `e-rechnung` (GitHub leitet die alte Adresse weiter). Bestehende Klone auf
-die neuen Adressen umstellen:
-
-```powershell
-git remote set-url github https://github.com/derolli1976/ferdinand.git
-git remote set-url origin https://git.wohldamm.app/oliver/ferdinand.git   # nur wenn origin eingerichtet ist (VPN nötig)
-```
-
 ## 3. Claude Code einrichten
 
 1. In VS Code die Erweiterung **Claude Code** (Anthropic) installieren.
@@ -111,12 +103,12 @@ die Zeile `**/.claude/settings.local.json` eintragen (für dieses Repo regelt da
 ## 5. Prüfen
 
 In Claude Code fragen: „Wie ist der Projektstand?“ – die Antwort sollte auf Deutsch kommen und sich auf `CLAUDE.md`
-und `docs/PLAN.md` beziehen. Mit `/memory` sieht man, welche Anweisungsdateien geladen sind.
+und `docs/KONZEPT.md` beziehen. Mit `/memory` sieht man, welche Anweisungsdateien geladen sind.
 
 ## Was nicht mitwandert
 
 - Das automatische Gedächtnis von Claude (`%USERPROFILE%\.claude\projects\…\memory`) ist pro Rechner.
-  Alles Wichtige steht deshalb in `CLAUDE.md` und `docs/PLAN.md` – neue Erkenntnisse dort festhalten, nicht nur im
+  Alles Wichtige steht deshalb in `CLAUDE.md` und `docs/KONZEPT.md` – neue Erkenntnisse dort festhalten, nicht nur im
   Gedächtnis.
 - Anmeldedaten (`.credentials.json`) nie kopieren, sondern auf jedem Rechner neu anmelden.
 - Testläufe für Bildschirmfotos (`tools/DocBuild/screenshots.ps1`) setzen das Netzlaufwerk bzw. die echten

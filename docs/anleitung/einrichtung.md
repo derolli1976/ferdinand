@@ -48,23 +48,11 @@ unter **Hilfe → Über Ferdinand…**. Benutzerbezogene Hilfsdaten (Vorschau-Zw
 **Update:** Programm beenden und den Installer der neuen Version ausführen – er installiert über die alte Version,
 im selben Modus und Ordner. Findet er eine vorhandene Installation, zeigt er zuerst die Seite **„Update“** mit
 Modus („Nur für mich“ / „Für alle Benutzer“), Ordner und Version jeder gefundenen Installation und welche davon
-aktualisiert wird; Moduswahl und Zielordner werden dann nicht abgefragt. Ein Update von **E-Rechnung 0.1.0** (dem früheren Namen) bleibt im bisherigen Ordner
-`%LOCALAPPDATA%\Programs\E-Rechnung`; die alte `ERechnung.exe` und die Verknüpfungen „E-Rechnung“ werden dabei durch
-„Ferdinand“ ersetzt.
-Datenbank, Ablage und Einstellungen bleiben unverändert. Die Datenbank wird beim ersten Start einer neuen Version bei
-Bedarf automatisch angepasst; vorher legt das Programm eine Kopie `ferdinand.db.v<alte Version>.bak` im Datenordner
-an. Danach meldet eine **ältere** Programmversion „Die Datenbank stammt von einer neueren Programmversion“ – deshalb
-bei einem Update **alle Benutzer** aktualisieren.
-
-Bis Version 0.2.0 hießen Datenbank und Einstellungsordner noch `erechnung.db` bzw. `…\ERechnung`. Ab Version 0.3.0
-benennt Ferdinand die Datenbank im Datenordner beim ersten Start in `ferdinand.db` um (mit Sicherungen und Journal)
-und liest Einstellungen auch an den alten Orten (`%APPDATA%\ERechnung`, `C:\ProgramData\ERechnung`,
-`erechnung.settings.json`). Ältere Versionen finden die umbenannte Datenbank nicht mehr – auch deshalb alle Benutzer
+aktualisiert wird; Moduswahl und Zielordner werden dann nicht abgefragt.
+Datenbank, Ablage und Einstellungen bleiben unverändert. Ein Programm öffnet nur eine Datenbank mit dem Aufbau, den
+es kennt; passt er nicht (z. B. weil eine neuere Version sie bereits umgestellt hat), meldet es „Die Datenbank … kann
+mit dieser Programmversion nicht geöffnet werden“ und beendet sich. Bei einem Update deshalb **alle Benutzer**
 gleichzeitig aktualisieren.
-
-Version 0.4.0 ergänzt die Preisart (brutto/netto) und stellt die Datenbank dabei um (Sicherung
-`ferdinand.db.v4.bak`). Alle vorhandenen Rechnungen und Firmen bleiben bei Bruttopreisen. Version 0.3.0 kann die
-Datenbank danach nicht mehr öffnen.
 
 **Deinstallation:** entfernt nur das Programm. Datenordner, Ablage und Einstellungen bleiben erhalten.
 
@@ -76,7 +64,7 @@ Ferdinand arbeitet mit zwei Speicherorten:
 - **Ablage**: hier liegen alle finalisierten Rechnungen als PDF, geordnet nach `Ablage\<Firma>\<Jahr>\<Nummer>.pdf`.
   Bleibt das Feld leer, ist es der Unterordner „Ablage“ im Datenordner.
 
-Empfohlen ist ein **Netzlaufwerk mit Datensicherung**, z. B. `\\server\buchhaltung\e-rechnung`.
+Empfohlen ist ein **Netzlaufwerk mit Datensicherung**, z. B. `\\server\buchhaltung\ferdinand`.
 
 ### Beim ersten Start
 
@@ -98,8 +86,8 @@ auswählen:
 
 ```
 {
-  "DataDirectory": "\\\\server\\buchhaltung\\e-rechnung",
-  "ArchiveDirectory": "\\\\server\\buchhaltung\\e-rechnung\\Ablage"
+  "DataDirectory": "\\\\server\\buchhaltung\\ferdinand",
+  "ArchiveDirectory": "\\\\server\\buchhaltung\\ferdinand\\Ablage"
 }
 ```
 
@@ -139,7 +127,7 @@ anpassen; die Prüfung **Rechnung → Unverändert prüfen** funktioniert weiter
 > gesperrte Restdatei in der Ablage. Prüfen Sie die Datei und entfernen Sie sie, bevor Sie erneut finalisieren.
 
 Die Datenbank arbeitet bewusst im Journal-Modus „DELETE“, der auf Netzlaufwerken sicher ist. Hat ein anderes
-Programm sie auf „WAL“ umgestellt, stellt Ferdinand sie beim Start zurück und meldet das einmalig.
+Programm sie auf „WAL“ umgestellt, öffnet Ferdinand sie nicht und meldet das – dann bitte den Support verständigen.
 
 **Empfohlene Rechte auf dem Netzlaufwerk:** Benutzer dürfen im Datenordner lesen und schreiben, in der Ablage nur
 Dateien anlegen und lesen (nicht ändern oder löschen). Das Programm selbst schützt fertige Rechnungen nur gegen
@@ -299,7 +287,6 @@ im Demo-Modus“). Für die Einrichtung wichtig:
 | `<Datenordner>\ferdinand.db` | Datenbank (SQLite) |
 | `<Datenordner>\ferdinand.lock` | Sperrdatei (nur eine Person gleichzeitig) |
 | `<Ablage>\<Firma>\<Jahr>\<Nummer>.pdf` | finalisierte Rechnungen, schreibgeschützt |
-| `<Datenordner>\ferdinand.db.v<N>.bak` | Kopie der Datenbank vor einer Umstellung durch ein Update |
 | `<Datenordner>\pin-reset` | Notfall-Freigabe: entfernt beim nächsten Start die Admin-PIN (wird danach gelöscht) |
 | `%LOCALAPPDATA%\Programs\Ferdinand` bzw. `C:\Program Files\Ferdinand` | Programmordner (nur für mich bzw. für alle Benutzer); darin `Hilfe\` mit den Anleitungen |
 | `C:\ProgramData\Ferdinand\ferdinand.settings.json` | Speicherorte für alle Benutzer des Rechners (optional) |

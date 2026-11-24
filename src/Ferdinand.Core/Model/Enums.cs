@@ -50,7 +50,7 @@ public enum InvoiceStatus
 
 /// <summary>
 /// Preisart der Einzelpreise einer Rechnung. Eingestellt je Absendefirma; jede Rechnung speichert die Preisart, mit der
-/// sie erfasst wurde (Plan Abschnitt 24). Im JSON (Stammdaten der Absendefirma) als Text gespeichert.
+/// sie erfasst wurde – ein späterer Wechsel ändert bestehende Rechnungen nicht. Im JSON (Stammdaten der Absendefirma) als Text gespeichert.
 /// </summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PriceMode>))]
 public enum PriceMode
