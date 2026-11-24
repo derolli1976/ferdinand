@@ -12,7 +12,7 @@ public sealed record InvoiceLine
     public string UnitKey { get; init; } = Units.Piece.Key;
     /// <summary>
     /// Einzelpreis je erfasster Einheit (bei „1000 Stück“: je 1000 Stück), brutto oder netto nach
-    /// <see cref="Invoice.PriceMode"/>. In der Datenbank Spalte <c>gross_unit_price</c> (Name aus Schema 1).
+    /// <see cref="Invoice.PriceMode"/>.
     /// </summary>
     public decimal UnitPrice { get; init; }
     public TaxCategory TaxCategory { get; init; } = TaxCategory.S;

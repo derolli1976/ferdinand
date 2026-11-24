@@ -231,7 +231,6 @@ public sealed class FerdinandUiTests : IDisposable
     {
         var store = new SettingsStore(Path.Combine(_dir, "app"), Path.Combine(_dir, "user"), Path.Combine(_dir, "common"));
         var main = Main(store);
-        main.FindSettingsOverride = () => null;
         _ui.SettingsResult = new AppSettings { DataDirectory = Path.Combine(_dir, "neu") };
         main.EditSettingsCommand.Execute(null);
 
@@ -244,11 +243,13 @@ public sealed class FerdinandUiTests : IDisposable
     [Fact]
     public void EditSettings_WithMachineDefault_WarnsAboutPriority()
     {
-        var main = Main(new SettingsStore(Path.Combine(_dir, "app"), Path.Combine(_dir, "user"), Path.Combine(_dir, "common")));
-        main.FindSettingsOverride = () => @"C:\ProgramData\Ferdinand\ferdinand.settings.json";
+        var common = Directory.CreateDirectory(Path.Combine(_dir, "common")).FullName;
+        var machineDefault = Path.Combine(common, SettingsStore.OverrideFileName);
+        File.WriteAllText(machineDefault, "{}");
+        var main = Main(new SettingsStore(Path.Combine(_dir, "app"), Path.Combine(_dir, "user"), common));
         _ui.SettingsResult = new AppSettings { DataDirectory = Path.Combine(_dir, "neu") };
         main.EditSettingsCommand.Execute(null);
-        Assert.Contains(_ui.Messages, m => m.Contains("Vorrang") && m.Contains(@"C:\ProgramData\Ferdinand\ferdinand.settings.json"));
+        Assert.Contains(_ui.Messages, m => m.Contains("Vorrang") && m.Contains(machineDefault));
     }
 
     [Fact]
@@ -263,33 +264,18 @@ public sealed class FerdinandUiTests : IDisposable
     }
 
     [Fact]
-    public void SettingsLocations_ProgramFolderBeforeProgramData()
+    public void SettingsOverride_ProgramFolderBeforeProgramData()
     {
         var app = Directory.CreateDirectory(Path.Combine(_dir, "app")).FullName;
         var common = Directory.CreateDirectory(Path.Combine(_dir, "common")).FullName;
-        Assert.Null(SettingsLocations.FindOverride(app, common));
+        var store = new SettingsStore(app, Path.Combine(_dir, "user"), common);
+        Assert.Null(store.FindOverride());
 
         File.WriteAllText(Path.Combine(common, "ferdinand.settings.json"), "{}");
-        Assert.Equal(Path.Combine(common, "ferdinand.settings.json"), SettingsLocations.FindOverride(app, common));
+        Assert.Equal(Path.Combine(common, "ferdinand.settings.json"), store.FindOverride());
 
         File.WriteAllText(Path.Combine(app, "ferdinand.settings.json"), "{}");
-        Assert.Equal(Path.Combine(app, "ferdinand.settings.json"), SettingsLocations.FindOverride(app, common));
-    }
-
-    [Fact]
-    public void SettingsLocations_AlsoFindsOldNames()
-    {
-        var app = Directory.CreateDirectory(Path.Combine(_dir, "app")).FullName;
-        var common = Directory.CreateDirectory(Path.Combine(_dir, "common")).FullName;
-        var oldCommon = Directory.CreateDirectory(Path.Combine(_dir, "old-common")).FullName;
-
-        File.WriteAllText(Path.Combine(oldCommon, "erechnung.settings.json"), "{}");
-        Assert.Equal(Path.Combine(oldCommon, "erechnung.settings.json"), SettingsLocations.FindOverride(app, common, oldCommon));
-
-        File.WriteAllText(Path.Combine(app, "erechnung.settings.json"), "{}");
-        Assert.Equal(Path.Combine(app, "erechnung.settings.json"), SettingsLocations.FindOverride(app, common, oldCommon));
-        File.WriteAllText(Path.Combine(app, "ferdinand.settings.json"), "{}");
-        Assert.Equal(Path.Combine(app, "ferdinand.settings.json"), SettingsLocations.FindOverride(app, common, oldCommon));
+        Assert.Equal(Path.Combine(app, "ferdinand.settings.json"), store.FindOverride());
     }
 
     // ------------------------------------------------------------------ Hilfe, Über

@@ -153,65 +153,6 @@ public sealed class CorrectionTests : IDisposable
         _invoices.MarkSent(storno, DateTimeOffset.Now);
     }
 
-    [Fact]
-    public void Migration_FromV1_KeepsData_OldCorrectionsBecomeExternal()
-    {
-        var path = Path.Combine(_dir, "alt.db");
-        using (var c = new SqliteConnection($"Data Source={path};Pooling=False"))
-        {
-            c.Open();
-            c.Execute(Schema.CreateV1());
-            c.Execute("PRAGMA user_version = 1;");
-            c.Execute("""
-                INSERT INTO senders (id, short_name, data, updated_at) VALUES (1, 'F', '{}', '2026-11-01');
-                INSERT INTO invoices (id, status, kind, sender_id, sender_snapshot, recipient, number, invoice_date, gross_total, created_at, finalized_at, pdf_sha256)
-                VALUES (1, 'Finalized', 'Invoice', 1, '{}', '{"Address":{"Name":"Kunde"}}', 'RE-1', '2026-11-01', '11.90', '2026-11-01T00:00:00.0000000+01:00', '2026-11-01T00:00:00.0000000+01:00', 'h');
-                INSERT INTO invoices (id, status, kind, sender_id, recipient, number, invoice_date, corrected_invoice_number, gross_total, created_at)
-                VALUES (2, 'Draft', 'Correction', 1, '{"Address":{"Name":"Kunde"}}', NULL, '2026-11-02', 'ALT-7', '0', '2026-11-02T00:00:00.0000000+01:00');
-                """);
-        }
-
-        var db = new Database(path);
-        db.EnsureCreated();
-        db.EnsureCreated(); // idempotent
-        var repo = new InvoiceRepository(db);
-
-        using (var c = db.Open())
-        {
-            Assert.Equal(Schema.Version, c.ExecuteScalar<long>("PRAGMA user_version;"));
-            Assert.Contains("invoice_locked", Assert.Throws<SqliteException>(() =>
-                c.Execute("UPDATE invoices SET corrected_invoice_id = 2 WHERE id = 1;")).Message);
-        }
-        var old = repo.Get(2)!;
-        Assert.Equal(InvoiceKind.Correction, old.Kind);
-        Assert.Null(old.CorrectedInvoiceId);        // alte Korrektur → wie Altrechnungs-Korrektur
-        Assert.False(old.IsCancellation);
-        Assert.Equal("ALT-7", old.CorrectedInvoiceNumber);
-        Assert.Equal(CorrectionState.None, repo.List().Single(s => s.Id == 1).CorrectionState);
-    }
-
-    [Fact]
-    public void FreshAndMigratedSchema_AreIdentical()
-    {
-        static string Dump(Database db)
-        {
-            using var c = db.Open();
-            return string.Join("\n", c.Query<string>("SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name;"))
-                   + "\n" + string.Join(",", c.Query<string>("SELECT name FROM pragma_table_info('invoices') ORDER BY name;"));
-        }
-
-        var path = Path.Combine(_dir, "v1.db");
-        using (var c = new SqliteConnection($"Data Source={path};Pooling=False"))
-        {
-            c.Open();
-            c.Execute(Schema.CreateV1());
-            c.Execute("PRAGMA user_version = 1;");
-        }
-        var migrated = new Database(path);
-        migrated.EnsureCreated();
-        Assert.Equal(Dump(_db), Dump(migrated));
-    }
-
     // ------------------------------------------------------------------ Phase 5b (B1, B2)
 
     [Fact]

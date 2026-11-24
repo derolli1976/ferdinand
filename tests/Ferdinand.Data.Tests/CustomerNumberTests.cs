@@ -29,35 +29,6 @@ public sealed class CustomerNumberTests : IDisposable
         new() { CustomerNumber = number, Address = new Address { Name = name, Street = "Weg 1", Postcode = "11111", City = "Ort" } };
 
     [Fact]
-    public void MigrationV3ToV4_NumbersExistingRecipientsInOrder_AndCreatesBackup()
-    {
-        var path = Path.Combine(_dir, "v3.db");
-        using (var c = new SqliteConnection($"Data Source={path};Pooling=False"))
-        {
-            c.Open();
-            c.Execute(Schema.CreateV1());
-            c.Execute(Schema.MigrateV2());
-            c.Execute(Schema.MigrateV3);
-            c.Execute("PRAGMA user_version = 3;");
-            // absichtlich nicht in Namensreihenfolge, mit Lücke in den Ids
-            c.Execute("INSERT INTO recipients (id, name, data, updated_at) VALUES (5, 'Zeta', '{\"Address\":{\"Name\":\"Zeta\"}}', '2026-01-01');");
-            c.Execute("INSERT INTO recipients (id, name, data, updated_at) VALUES (2, 'Alpha', '{\"Address\":{\"Name\":\"Alpha\"}}', '2026-01-02');");
-            c.Execute("INSERT INTO recipients (id, name, data, updated_at) VALUES (9, 'Mitte', '{\"Address\":{\"Name\":\"Mitte\"}}', '2026-01-03');");
-        }
-
-        var db = new Database(path);
-        db.EnsureCreated();
-        var repo = new RecipientRepository(db);
-
-        Assert.Equal(path + ".v3.bak", db.MigrationBackupPath);
-        Assert.Equal("10001", repo.Get(2)!.CustomerNumber);
-        Assert.Equal("10002", repo.Get(5)!.CustomerNumber);
-        Assert.Equal("10003", repo.Get(9)!.CustomerNumber);
-        Assert.Equal("10004", repo.NextCustomerNumber());
-        Assert.Null(new SettingsRepository(db).Get("x")); // Tabelle settings vorhanden
-    }
-
-    [Fact]
     public void Insert_AssignsNumbers_From10001_IgnoringNonNumericAndOverlongOnes()
     {
         var a = _recipients.Insert(Make("A"));

@@ -222,7 +222,7 @@ public sealed class InvoiceRepository(Database db)
     {
         var row = c.QuerySingleOrDefault<InvoiceRow>("SELECT * FROM invoices WHERE id = @id;", new { id }, tx);
         if (row is null) return null;
-        var lines = c.Query<LineRow>("SELECT * FROM invoice_lines WHERE invoice_id = @id ORDER BY position;", new { id }, tx);
+        var lines = c.Query<LineRow>($"SELECT {LineColumns} FROM invoice_lines WHERE invoice_id = @id ORDER BY position;", new { id }, tx);
         return FromRow(row, lines.Select(FromRow).ToList());
     }
 
@@ -288,8 +288,8 @@ public sealed class InvoiceRepository(Database db)
     public IReadOnlyList<LineSuggestion> RecentLines(int limit = 30)
     {
         using var c = db.Open();
-        return c.Query<SuggestionRow>("""
-                SELECT l.*, i.price_mode FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
+        return c.Query<SuggestionRow>($"""
+                SELECT {LineColumns}, i.price_mode FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
                 ORDER BY i.created_at DESC, l.position
                 """)
             .Select(r => (Line: FromRow(r), Mode: Enum.Parse<PriceMode>(r.PriceMode)))
@@ -345,12 +345,12 @@ public sealed class InvoiceRepository(Database db)
             c.Execute("""
                 INSERT INTO invoice_lines (invoice_id, position, name, description, quantity, unit_key, gross_unit_price,
                                            tax_category, tax_rate, exemption_reason)
-                VALUES (@invoiceId, @position, @Name, @Description, @Quantity, @UnitKey, @GrossUnitPrice,
+                VALUES (@invoiceId, @position, @Name, @Description, @Quantity, @UnitKey, @UnitPrice,
                         @TaxCategory, @TaxRate, @ExemptionReason);
                 """, new
             {
                 invoiceId, position = i + 1, l.Name, Description = DbText.NullIfBlank(l.Description),
-                Quantity = DbText.Dec(l.Quantity), l.UnitKey, GrossUnitPrice = DbText.Dec(l.UnitPrice),
+                Quantity = DbText.Dec(l.Quantity), l.UnitKey, UnitPrice = DbText.Dec(l.UnitPrice),
                 TaxCategory = l.TaxCategory.ToString(), TaxRate = DbText.Dec(l.TaxRate), ExemptionReason = DbText.NullIfBlank(l.ExemptionReason),
             }, tx);
         }
@@ -442,7 +442,7 @@ public sealed class InvoiceRepository(Database db)
         Description = r.Description,
         Quantity = DbText.Dec(r.Quantity),
         UnitKey = r.UnitKey,
-        UnitPrice = DbText.Dec(r.GrossUnitPrice),
+        UnitPrice = DbText.Dec(r.UnitPrice),
         TaxCategory = Enum.Parse<TaxCategory>(r.TaxCategory),
         TaxRate = DbText.Dec(r.TaxRate),
         ExemptionReason = r.ExemptionReason,
@@ -497,6 +497,13 @@ public sealed class InvoiceRepository(Database db)
         public string? CorrectedTotals { get; set; }
     }
 
+    /// <summary>
+    /// Spalten einer Position. Die Spalte <c>gross_unit_price</c> enthält den Einzelpreis in der Preisart der Rechnung
+    /// (brutto oder netto); der Name bleibt aus Kompatibilität mit vorhandenen Datenbanken.
+    /// </summary>
+    private const string LineColumns =
+        "invoice_id, position, name, description, quantity, unit_key, gross_unit_price AS unit_price, tax_category, tax_rate, exemption_reason";
+
     private class LineRow
     {
         public long InvoiceId { get; set; }
@@ -505,8 +512,8 @@ public sealed class InvoiceRepository(Database db)
         public string? Description { get; set; }
         public string Quantity { get; set; } = "0";
         public string UnitKey { get; set; } = "";
-        /// <summary>Spalte <c>gross_unit_price</c>: Einzelpreis in der Preisart der Rechnung (Name aus Schema 1).</summary>
-        public string GrossUnitPrice { get; set; } = "0";
+        /// <summary>Einzelpreis in der Preisart der Rechnung (Spalte <c>gross_unit_price</c>, siehe <see cref="LineColumns"/>).</summary>
+        public string UnitPrice { get; set; } = "0";
         public string TaxCategory { get; set; } = "";
         public string TaxRate { get; set; } = "0";
         public string? ExemptionReason { get; set; }

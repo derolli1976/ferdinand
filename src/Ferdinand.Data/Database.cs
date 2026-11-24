@@ -29,16 +29,6 @@ public sealed class Database
     public string FilePath { get; }
 
     /// <summary>
-    /// <c>true</c>, wenn <see cref="EnsureCreated"/> die Datenbank aus dem WAL-Modus auf das Standard-Journal (DELETE)
-    /// zurückgestellt hat. WAL funktioniert auf Netzlaufwerken nicht zuverlässig; die Oberfläche zeigt dazu einmalig
-    /// einen Hinweis.
-    /// </summary>
-    public bool JournalModeWasReset { get; private set; }
-
-    /// <summary>Pfad der Sicherung, die <see cref="EnsureCreated"/> vor der letzten Migration angelegt hat (sonst <c>null</c>).</summary>
-    public string? MigrationBackupPath { get; private set; }
-
-    /// <summary>
     /// Öffnet eine Verbindung; Fremdschlüssel, Busy-Timeout und <c>synchronous=FULL</c> (jede Transaktion vor dem
     /// Bestätigen auf den Datenträger) werden bei jeder Verbindung gesetzt.
     /// </summary>
@@ -50,88 +40,47 @@ public sealed class Database
         return connection;
     }
 
-    /// <summary>Pfad der Sicherung vor einer Migration von Version <paramref name="version"/>: &lt;Datei&gt;.v&lt;N&gt;.bak</summary>
-    public string BackupPath(long version) => $"{FilePath}.v{version}.bak";
-
     /// <summary>
-    /// Legt das Schema an bzw. migriert es auf die aktuelle Version. Vorher: WAL → DELETE zurückstellen
-    /// (<see cref="JournalModeWasReset"/>); eine Datenbank einer neueren Programmversion wird abgelehnt
-    /// (<see cref="NewerDatabaseVersionException"/>); vor einer Migration wird die Datei kopiert (<see cref="BackupPath"/>).
+    /// Legt das Schema in einer neuen, leeren Datei an. Eine vorhandene Datenbank muss genau die Schemaversion
+    /// <see cref="Schema.Version"/> haben und im Standard-Journal (nicht WAL) laufen, sonst wird sie nicht geöffnet.
     /// </summary>
-    /// <exception cref="NewerDatabaseVersionException">Schemaversion der Datei ist neuer als <see cref="Schema.Version"/>.</exception>
-    /// <exception cref="DatabaseMigrationException">Die Migration ist mit dem vorhandenen Datenbestand nicht möglich.</exception>
+    /// <exception cref="IncompatibleDatabaseException">Andere Schemaversion oder WAL-Modus.</exception>
     public void EnsureCreated()
     {
         var dir = Path.GetDirectoryName(FilePath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
-        long version;
-        using (var connection = Open())
-        {
-            version = connection.ExecuteScalar<long>("PRAGMA user_version;");
-            if (version > Schema.Version) throw new NewerDatabaseVersionException(FilePath, version, Schema.Version);
+        using var connection = Open();
+        var version = connection.ExecuteScalar<long>("PRAGMA user_version;");
+        if (version > Schema.Version)
+            throw new IncompatibleDatabaseException(FilePath,
+                $"Sie stammt von einer neueren Programmversion (Schemaversion {version}, dieses Programm kennt {Schema.Version}). " +
+                "Bitte die aktuelle Programmversion verwenden.");
+        if (version != 0 && version != Schema.Version)
+            throw new IncompatibleDatabaseException(FilePath,
+                $"Sie hat die unbekannte Schemaversion {version} (erwartet: {Schema.Version}).");
 
-            // Außerhalb einer Transaktion; der Wechsel aus WAL schreibt die WAL-Datei vorher in die Datenbank zurück
-            var mode = connection.ExecuteScalar<string>("PRAGMA journal_mode;");
-            if (string.Equals(mode, "wal", StringComparison.OrdinalIgnoreCase))
-            {
-                var newMode = connection.ExecuteScalar<string>("PRAGMA journal_mode = DELETE;");
-                if (!string.Equals(newMode, "delete", StringComparison.OrdinalIgnoreCase))
-                    throw new IOException($"Die Datenbank {FilePath} konnte nicht vom WAL-Modus auf das Standard-Journal umgestellt werden (Modus: {newMode}). Ist sie noch in einem anderen Programm geöffnet?");
-                JournalModeWasReset = true;
-            }
-        }
+        // WAL funktioniert auf Netzlaufwerken nicht zuverlässig; dieses Programm legt nie eine WAL-Datenbank an
+        var mode = connection.ExecuteScalar<string>("PRAGMA journal_mode;");
+        if (string.Equals(mode, "wal", StringComparison.OrdinalIgnoreCase))
+            throw new IncompatibleDatabaseException(FilePath,
+                "Sie läuft im WAL-Modus, der auf Netzlaufwerken Daten beschädigen kann. Bitte den Support verständigen.");
+
         if (version == Schema.Version) return;
 
-        // Sicherung vor der Migration (nicht bei einer neuen, leeren Datei); eine vorhandene Sicherung bleibt unverändert
-        if (version >= 1)
-        {
-            var backup = BackupPath(version);
-            if (!File.Exists(backup)) File.Copy(FilePath, backup, overwrite: false);
-            MigrationBackupPath = backup;
-        }
-
-        using var c = Open();
-        using var tx = c.BeginTransaction(deferred: false);
-        if (version < 1)
-            c.Execute(Schema.CreateV1(), transaction: tx);
-        if (version < 2)
-            c.Execute(Schema.MigrateV2(), transaction: tx);
-        if (version < 3)
-        {
-            var duplicates = c.Query<string>(Schema.DuplicatePdfPaths, transaction: tx).ToList();
-            if (duplicates.Count > 0)
-                throw new DatabaseMigrationException(FilePath,
-                    $"Mehrere finalisierte Rechnungen verweisen auf dieselbe Ablagedatei ({string.Join(", ", duplicates)}). " +
-                    "Die Datenbank wurde nicht verändert. Bitte den Support verständigen.");
-            c.Execute(Schema.MigrateV3, transaction: tx);
-        }
-        if (version < 4)
-            c.Execute(Schema.MigrateV4, transaction: tx);
-        if (version < 5)
-            c.Execute(Schema.MigrateV5(), transaction: tx);
-        c.Execute($"PRAGMA user_version = {Schema.Version};", transaction: tx);
+        using var tx = connection.BeginTransaction(deferred: false);
+        connection.Execute(Schema.Create(), transaction: tx);
+        connection.Execute($"PRAGMA user_version = {Schema.Version};", transaction: tx);
         tx.Commit();
     }
 }
 
 /// <summary>
-/// Die Datenbank stammt von einer neueren Programmversion (Schemaversion höher als bekannt) und wird nicht geöffnet,
-/// damit diese Version keine Daten beschädigt. Abgeleitet von <see cref="IOException"/>: Die Oberfläche behandelt sie
-/// wie einen nicht nutzbaren Datenordner.
+/// Die Datenbank passt nicht zu diesem Programm (andere Schemaversion, WAL-Modus) und wird nicht geöffnet, damit keine
+/// Daten beschädigt werden. Die Oberfläche meldet das und beendet sich (kein Problem der Speicherorte).
 /// </summary>
-public sealed class NewerDatabaseVersionException(string filePath, long fileVersion, long supportedVersion)
-    : IOException($"Die Datenbank stammt von einer neueren Programmversion (Schemaversion {fileVersion}, dieses Programm kennt bis {supportedVersion}): " +
-                  $"{filePath}. Bitte die aktuelle Programmversion verwenden.")
-{
-    public string FilePath { get; } = filePath;
-    public long FileVersion { get; } = fileVersion;
-    public long SupportedVersion { get; } = supportedVersion;
-}
-
-/// <summary>Die Migration auf die aktuelle Schemaversion ist nicht möglich; die Datenbank bleibt unverändert.</summary>
-public sealed class DatabaseMigrationException(string filePath, string reason)
-    : IOException($"Die Datenbank {filePath} kann nicht auf die aktuelle Version umgestellt werden: {reason}")
+public sealed class IncompatibleDatabaseException(string filePath, string reason)
+    : IOException($"Die Datenbank {filePath} kann mit dieser Programmversion nicht geöffnet werden. {reason}")
 {
     public string FilePath { get; } = filePath;
 }

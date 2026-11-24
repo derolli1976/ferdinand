@@ -11,8 +11,6 @@ public sealed class AppServices
     public AppServices(AppSettings settings)
     {
         Settings = settings;
-        // erechnung.db (bis 0.2.0) → ferdinand.db; die Sitzungssperre ist zu diesem Zeitpunkt schon gesetzt
-        LegacyNames.MigrateDataDirectory(settings.DataDirectory, Path.GetFileName(settings.DatabasePath));
         Database = new Database(settings.DatabasePath);
         Database.EnsureCreated();
         Senders = new SenderRepository(Database);

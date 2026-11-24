@@ -122,10 +122,8 @@ if (Test-Path $settingsFile) { Remove-Item $settingsFile }
 $userSettings = Join-Path $env:APPDATA 'Ferdinand\settings.json'
 # Vorhandene Benutzereinstellungen (echte Speicherorte!) beiseitelegen, damit der Startdialog erscheint;
 # sie werden am Ende – auch bei einem Fehler – wiederhergestellt.
-# Ferdinand liest auch den alten Ort bis 0.2.0 (%APPDATA%\ERechnung) – beide beiseitelegen.
-$legacySettings = Join-Path $env:APPDATA 'ERechnung\settings.json'
 $parked = @()
-foreach ($file in @($userSettings, $legacySettings)) {
+foreach ($file in @($userSettings)) {
     $backup = "$file.screenshots-backup"
     if (Test-Path $backup) { throw "Sicherung $backup existiert schon – bitte zuerst prüfen und ggf. als settings.json zurückbenennen." }
     if (Test-Path $file) { Move-Item $file $backup; $parked += $file; Write-Host "Benutzereinstellungen vorübergehend verschoben: $backup" }

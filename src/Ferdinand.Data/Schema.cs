@@ -6,10 +6,14 @@ namespace Ferdinand.Data;
 /// <item>Beträge, Preise, Mengen als TEXT in invarianter Kultur – SQLite würde DECIMAL/NUMERIC in double wandeln.</item>
 /// <item>Datumswerte als ISO-TEXT (yyyy-MM-dd bzw. ISO 8601 mit Offset).</item>
 /// <item>Finalisierte Rechnungen sind per Trigger gesperrt; einzig erlaubt: Finalized → Sent (mit sent_at).</item>
+/// <item>Ein Absender-Snapshot und die Kopie des Empfängers sichern den Stand der Rechnung beim Finalisieren.</item>
+/// <item>Die Struktur entspricht ausgelieferten Datenbanken mit Schemaversion <see cref="Version"/> und darf sich nur
+/// zusammen mit einer neuen Version und einer Migration ändern (Test <c>SchemaCompatibilityTests</c>).</item>
 /// </list>
 /// </summary>
 internal static class Schema
 {
+    /// <summary>Schemaversion (<c>PRAGMA user_version</c>).</summary>
     public const int Version = 5;
 
     /// <summary>Spalten, die sich nach dem Finalisieren nicht mehr ändern dürfen (alle außer status und sent_at).</summary>
@@ -19,17 +23,12 @@ internal static class Schema
         "number", "invoice_date", "service_date", "service_period_start", "service_period_end",
         "order_number", "buyer_reference", "contact_person", "corrected_invoice_number", "corrected_invoice_date",
         "payment_terms", "due_date", "free_text", "gross_total", "created_at", "finalized_at", "pdf_path", "pdf_sha256",
+        "corrected_invoice_id", "is_cancellation", "price_mode",
     ];
 
-    /// <summary>In Version 2 hinzugekommene, ebenfalls gesperrte Spalten.</summary>
-    private static readonly string[] LockedInvoiceColumnsV2 = ["corrected_invoice_id", "is_cancellation"];
-
-    /// <summary>In Version 5 hinzugekommene, ebenfalls gesperrte Spalte.</summary>
-    private static readonly string[] LockedInvoiceColumnsV5 = ["price_mode"];
-
-    private static string LockTrigger(IEnumerable<string> columns)
+    private static string LockTrigger()
     {
-        var unchanged = string.Join(" AND ", columns.Select(c => $"NEW.{c} IS OLD.{c}"));
+        var unchanged = string.Join(" AND ", LockedInvoiceColumns.Select(c => $"NEW.{c} IS OLD.{c}"));
         return $"""
         CREATE TRIGGER trg_invoices_locked BEFORE UPDATE ON invoices
         WHEN OLD.status <> 'Draft'
@@ -38,62 +37,7 @@ internal static class Schema
         """;
     }
 
-    /// <summary>
-    /// Version 2 (Phase 5): fester Bezug einer Korrektur auf ihre Ursprungsrechnung und Kennzeichen „Storno“.
-    /// Nur Spalten ergänzen – kein Neuaufbau der Tabelle (Fremdschlüssel/Sperr-Trigger würden Daten gefährden).
-    /// Der Sperr-Trigger wird mit den neuen Spalten neu angelegt.
-    /// </summary>
-    public static string MigrateV2() => $"""
-        ALTER TABLE invoices ADD COLUMN corrected_invoice_id INTEGER REFERENCES invoices(id);
-        ALTER TABLE invoices ADD COLUMN is_cancellation INTEGER NOT NULL DEFAULT 0 CHECK (is_cancellation IN (0, 1));
-        CREATE INDEX ix_invoices_corrected ON invoices(corrected_invoice_id) WHERE corrected_invoice_id IS NOT NULL;
-        DROP TRIGGER trg_invoices_locked;
-        {LockTrigger([.. LockedInvoiceColumns, .. LockedInvoiceColumnsV2])}
-        """;
-
-    /// <summary>
-    /// Version 3 (Phase 5b, C2): Ablagepfad finalisierter Rechnungen eindeutig (ohne Groß-/Kleinschreibung, wie
-    /// das Dateisystem). Vorher prüft <see cref="Database.EnsureCreated"/> auf vorhandene Dubletten (<see cref="DuplicatePdfPaths"/>).
-    /// </summary>
-    public const string MigrateV3 = """
-        CREATE UNIQUE INDEX ux_invoices_pdf_path ON invoices(pdf_path COLLATE NOCASE) WHERE status <> 'Draft';
-        """;
-
-    /// <summary>
-    /// Version 4 (Phase 7): Kundennummer der Empfänger (eindeutig ohne Groß-/Kleinschreibung; vorhandene Empfänger
-    /// erhalten in der Reihenfolge ihrer Anlage die Nummern ab 10001) und Tabelle <c>settings</c> für zentrale
-    /// Einstellungen (Admin-PIN). Rechnungen bleiben unverändert (Sperr-Trigger, Empfänger-Stand der Rechnung).
-    /// </summary>
-    public const string MigrateV4 = """
-        ALTER TABLE recipients ADD COLUMN customer_number TEXT;
-        UPDATE recipients SET customer_number = CAST(10000 + (SELECT COUNT(*) FROM recipients r2 WHERE r2.id <= recipients.id) AS TEXT);
-        CREATE UNIQUE INDEX ux_recipients_customer_number ON recipients(customer_number COLLATE NOCASE) WHERE customer_number IS NOT NULL;
-        CREATE TABLE settings (
-            key    TEXT PRIMARY KEY,
-            value  TEXT NOT NULL
-        );
-        """;
-
-    /// <summary>
-    /// Version 5 (Phase 11): Preisart je Rechnung (<c>Gross</c> = Bruttoeinzelpreise, <c>Net</c> = Nettoeinzelpreise).
-    /// Alle vorhandenen Rechnungen wurden brutto erfasst und erhalten <c>Gross</c>. Die Spalte <c>gross_unit_price</c>
-    /// behält ihren Namen und enthält den Einzelpreis in der Preisart der Rechnung. Der Sperr-Trigger wird mit der neuen
-    /// Spalte neu angelegt. Die Preisart der Absendefirmen steht in deren JSON (<c>senders.data</c>, fehlt = brutto).
-    /// </summary>
-    public static string MigrateV5() => $"""
-        ALTER TABLE invoices ADD COLUMN price_mode TEXT NOT NULL DEFAULT 'Gross' CHECK (price_mode IN ('Gross', 'Net'));
-        DROP TRIGGER trg_invoices_locked;
-        {LockTrigger([.. LockedInvoiceColumns, .. LockedInvoiceColumnsV2, .. LockedInvoiceColumnsV5])}
-        """;
-
-    /// <summary>Ablagepfade, die bei finalisierten Rechnungen mehrfach vorkommen (verhindern Version 3).</summary>
-    public const string DuplicatePdfPaths = """
-        SELECT pdf_path FROM invoices
-        WHERE status <> 'Draft' AND pdf_path IS NOT NULL
-        GROUP BY pdf_path COLLATE NOCASE HAVING COUNT(*) > 1;
-        """;
-
-    public static string CreateV1()
+    public static string Create()
     {
         return $"""
         CREATE TABLE senders (
@@ -110,9 +54,16 @@ internal static class Schema
             id          INTEGER PRIMARY KEY,
             name        TEXT NOT NULL,                  -- für Suche
             data        TEXT NOT NULL,                  -- JSON: Recipient
-            updated_at  TEXT NOT NULL
+            updated_at  TEXT NOT NULL,
+            customer_number TEXT                        -- eindeutig, siehe ux_recipients_customer_number
         );
         CREATE INDEX ix_recipients_name ON recipients(name COLLATE NOCASE);
+        CREATE UNIQUE INDEX ux_recipients_customer_number ON recipients(customer_number COLLATE NOCASE) WHERE customer_number IS NOT NULL;
+
+        CREATE TABLE settings (
+            key    TEXT PRIMARY KEY,
+            value  TEXT NOT NULL
+        );
 
         CREATE TABLE invoices (
             id                        INTEGER PRIMARY KEY,
@@ -142,12 +93,17 @@ internal static class Schema
             sent_at                   TEXT,
             pdf_path                  TEXT,
             pdf_sha256                TEXT,
+            corrected_invoice_id      INTEGER REFERENCES invoices(id),  -- Ursprungsrechnung einer Korrektur aus diesem Programm
+            is_cancellation           INTEGER NOT NULL DEFAULT 0 CHECK (is_cancellation IN (0, 1)),
+            price_mode                TEXT NOT NULL DEFAULT 'Gross' CHECK (price_mode IN ('Gross', 'Net')),
             CHECK (status = 'Draft' OR (number IS NOT NULL AND sender_snapshot IS NOT NULL
                                         AND finalized_at IS NOT NULL AND pdf_sha256 IS NOT NULL)),
             CHECK (status <> 'Sent' OR sent_at IS NOT NULL)
         );
         CREATE UNIQUE INDEX ux_invoices_sender_number ON invoices(sender_id, number) WHERE status <> 'Draft';
         CREATE INDEX ix_invoices_status ON invoices(status);
+        CREATE INDEX ix_invoices_corrected ON invoices(corrected_invoice_id) WHERE corrected_invoice_id IS NOT NULL;
+        CREATE UNIQUE INDEX ux_invoices_pdf_path ON invoices(pdf_path COLLATE NOCASE) WHERE status <> 'Draft';
 
         CREATE TABLE invoice_lines (
             invoice_id        INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
@@ -156,7 +112,7 @@ internal static class Schema
             description       TEXT,
             quantity          TEXT NOT NULL,
             unit_key          TEXT NOT NULL,
-            gross_unit_price  TEXT NOT NULL,
+            gross_unit_price  TEXT NOT NULL,            -- Einzelpreis in der Preisart der Rechnung (brutto oder netto)
             tax_category      TEXT NOT NULL,
             tax_rate          TEXT NOT NULL,
             exemption_reason  TEXT,
@@ -168,7 +124,7 @@ internal static class Schema
         WHEN OLD.status <> 'Draft'
         BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END;
 
-        {LockTrigger(LockedInvoiceColumns)}
+        {LockTrigger()}
 
         CREATE TRIGGER trg_lines_insert_locked BEFORE INSERT ON invoice_lines
         WHEN (SELECT status FROM invoices WHERE id = NEW.invoice_id) <> 'Draft'

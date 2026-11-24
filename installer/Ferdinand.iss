@@ -4,14 +4,12 @@
 ;   - Nur für mich:      ohne Administratorrechte nach %LOCALAPPDATA%\Programs\Ferdinand, Startmenü des Benutzers.
 ;   - Für alle Benutzer: mit Administratorrechten nach C:\Program Files\Ferdinand, Startmenü aller Benutzer.
 ;     Eine ferdinand.settings.json neben Ferdinand.exe gilt dann für alle Benutzer (AppSettings liest zuerst den
-;     Programmordner, dann %ProgramData%\Ferdinand, dann %APPDATA%\Ferdinand; jeweils auch die alten Orte bis 0.2.0).
+;     Programmordner, dann %ProgramData%\Ferdinand, dann %APPDATA%\Ferdinand).
 ; Der Zielordner ist in beiden Modi änderbar. Auf der Kommandozeile: /CURRENTUSER bzw. /ALLUSERS.
 ;
-; Update: gleiche AppId wie E-Rechnung 0.1.0. Ist bereits eine Version installiert, übernimmt Setup deren Modus und
-; Ordner (UsePreviousPrivileges, UsePreviousAppDir; Moduswahl und Zielordner entfallen) und zeigt vorab eine Seite
-; „Update“ mit Pfad und Version der gefundenen Installation(en) – siehe [Code]. Ein Update von 0.1.0 bleibt also in
-; %LOCALAPPDATA%\Programs\E-Rechnung. Die alte ERechnung.exe und die Verknüpfungen „E-Rechnung“ werden entfernt
-; (die Namen „ERechnung“ in [InstallDelete] sind bewusst die alten).
+; Update: Ist bereits eine Version installiert, übernimmt Setup deren Modus und Ordner (UsePreviousPrivileges,
+; UsePreviousAppDir; Moduswahl und Zielordner entfallen) und zeigt vorab eine Seite „Update“ mit Pfad und Version der
+; gefundenen Installation(en) – siehe [Code].
 ; Datenbank, Ablage und Einstellungen (%APPDATA%\Ferdinand usw.) liegen außerhalb des Programmordners und bleiben
 ; bei Update und Deinstallation unberührt.
 ;
@@ -38,7 +36,7 @@
   #define IconFile "..\src\Ferdinand.App\Assets\Ferdinand.ico"
 #endif
 
-; AppGuid nur für Testinstallationen überschreiben (nie für ein Release: sonst kein Update der Installation 0.1.0).
+; AppGuid nur für Testinstallationen überschreiben (nie für ein Release: sonst kein Update vorhandener Installationen).
 #ifndef AppGuid
   #define AppGuid "DB586F0B-18B9-46BD-A846-622444EF8982"
 #endif
@@ -102,23 +100,15 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [InstallDelete]
 ; Bibliotheken einer älteren Version entfernen (self-contained: neue Laufzeit, ggf. andere Dateinamen).
-; ferdinand.settings.json (bzw. erechnung.settings.json bis 0.2.0) bleibt erhalten.
+; ferdinand.settings.json bleibt erhalten.
 Type: files; Name: "{app}\*.dll"
-; Programm unter altem Namen (E-Rechnung 0.1.0: ERechnung.exe)
-Type: files; Name: "{app}\ERechnung.exe"
-Type: files; Name: "{app}\ERechnung.pdb"
-Type: files; Name: "{app}\ERechnung.deps.json"
-Type: files; Name: "{app}\ERechnung.runtimeconfig.json"
-; alte Verknüpfungen „E-Rechnung“
-Type: files; Name: "{autoprograms}\E-Rechnung.lnk"
-Type: files; Name: "{autodesktop}\E-Rechnung.lnk"
 ; Anleitungen werden jedes Mal neu installiert
 Type: files; Name: "{app}\Hilfe\*.pdf"
 
 [Files]
 ; Einstellungsdateien aus dem Build-Ordner (z. B. vom Bildschirmfoto-Skript) nie mitliefern – sie hätten Vorrang vor
 ; den Einstellungen der Benutzer und würden eine vorhandene Vorgabe im Programmordner überschreiben
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "ferdinand.settings.json,erechnung.settings.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "ferdinand.settings.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#HelpDir}\Ferdinand-Bedienung.pdf"; DestDir: "{app}\Hilfe"; Flags: ignoreversion
 Source: "{#HelpDir}\Ferdinand-Einrichtung.pdf"; DestDir: "{app}\Hilfe"; Flags: ignoreversion
 ; Lizenz (MIT) – muss jeder Weitergabe des Programms beiliegen
@@ -132,7 +122,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-// Update-Hinweis: Ist Ferdinand (bzw. E-Rechnung 0.1.0) schon installiert, zeigt eine eigene Seite Modus, Ordner und
+// Update-Hinweis: Ist Ferdinand schon installiert, zeigt eine eigene Seite Modus, Ordner und
 // Version jeder gefundenen Installation und welche davon aktualisiert wird. Gesucht wird im Uninstall-Schlüssel der
 // AppId – „Nur für mich“ unter HKCU, „Für alle Benutzer“ unter HKLM (64 Bit).
 const

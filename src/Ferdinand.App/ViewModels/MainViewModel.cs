@@ -63,9 +63,6 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Ordner der PDF-Anleitungen (für Tests änderbar).</summary>
     internal string HelpDirectory { get; set; } = AppInfo.HelpDirectory;
 
-    /// <summary>Einstellungsdatei, die Vorrang vor den Benutzereinstellungen hat (für Tests änderbar).</summary>
-    internal Func<string?> FindSettingsOverride { get; set; } = SettingsLocations.FindOverride;
-
     public string Location => $"Daten: {_services.Settings.DataDirectory}   ·   Ablage: {_services.Settings.EffectiveArchiveDirectory}";
 
     public string VersionText => AppInfo.Title;
@@ -498,7 +495,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
         var message = $"Die Speicherorte wurden gespeichert. Sie gelten nach einem Neustart von {AppInfo.Name}.";
-        if (FindSettingsOverride() is { } file)
+        if (_settingsStore.FindOverride() is { } file)
             message += $"\n\nAchtung: Die Vorgabe in\n{file}\nhat Vorrang vor den eigenen Einstellungen. Solange diese Datei " +
                        "vorhanden ist, bleiben die bisherigen Speicherorte wirksam – bitte die Datei ändern lassen (Administrator).";
         _ui.Info(message);

@@ -103,8 +103,7 @@ public sealed class DemoTests : IDisposable
     [Fact]
     public void Settings_DemoFlag_IsNeverSaved()
     {
-        var store = new SettingsStore(Path.Combine(_root, "app"), Path.Combine(_root, "user"), Path.Combine(_root, "common"),
-            Path.Combine(_root, "legacy-user"), Path.Combine(_root, "legacy-common"));
+        var store = new SettingsStore(Path.Combine(_root, "app"), Path.Combine(_root, "user"), Path.Combine(_root, "common"));
         store.Save(new AppSettings { DataDirectory = @"C:\Daten", IsDemo = true });
         Assert.DoesNotContain("IsDemo", File.ReadAllText(store.UserFile));
         Assert.False(store.Load().IsDemo);

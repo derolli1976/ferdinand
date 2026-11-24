@@ -16,7 +16,7 @@ public partial class App : System.Windows.Application
     private SessionLock? _sessionLock;
     private DemoSession? _demo;
 
-    /// <summary>Startparameter des Demo-Modus (Plan Abschnitt 25).</summary>
+    /// <summary>Startparameter des Demo-Modus.</summary>
     public const string DemoArgument = "--demo";
 
     public const string DemoStartMessage =
@@ -37,6 +37,12 @@ public partial class App : System.Windows.Application
         FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
             new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(de.IetfLanguageTag)));
 
+        DispatcherUnhandledException += (_, args) =>
+        {
+            MessageBox.Show($"Unerwarteter Fehler:\n\n{args.Exception.Message}", AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Error);
+            args.Handled = true;
+        };
+
         // Startbild mit Version sofort zeichnen – das Öffnen der Datenbank (Netzlaufwerk) kann dauern
         var splash = new SplashWindow();
         splash.Show();
@@ -44,15 +50,6 @@ public partial class App : System.Windows.Application
 
         // Vorschau-PDFs (Kundendaten) aus früheren Sitzungen entfernen – auch extern geöffnete; Fehler ignorieren
         PreviewFiles.DeleteOld(PreviewFiles.MaxAge);
-        // Arbeitsordner der Versionen bis 0.2.0 (Vorschau, WebView2-Profil) entfernen
-        LegacyNames.TryDeleteFolder(Path.Combine(Path.GetTempPath(), LegacyNames.Folder));
-        LegacyNames.TryDeleteFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), LegacyNames.Folder));
-
-        DispatcherUnhandledException += (_, args) =>
-        {
-            MessageBox.Show($"Unerwarteter Fehler:\n\n{args.Exception.Message}", AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Error);
-            args.Handled = true;
-        };
 
         if (e.Args.Any(a => string.Equals(a, DemoArgument, StringComparison.OrdinalIgnoreCase)))
         {
@@ -96,7 +93,7 @@ public partial class App : System.Windows.Application
                 services = new AppServices(settings);
                 break;
             }
-            catch (Exception ex) when (ex is Ferdinand.Data.NewerDatabaseVersionException or Ferdinand.Data.DatabaseMigrationException)
+            catch (Ferdinand.Data.IncompatibleDatabaseException ex)
             {
                 // kein Problem der Speicherorte – nicht auf „Speicherorte ändern“ umleiten
                 _sessionLock?.Dispose();
@@ -117,15 +114,6 @@ public partial class App : System.Windows.Application
                 if (answer != MessageBoxResult.Yes) { Shutdown(); return; }
                 settings = settings with { DataDirectory = "" };
             }
-        }
-
-        if (services.Database.JournalModeWasReset)
-        {
-            splash.CloseNow();
-            MessageBox.Show(
-                "Die Datenbank war im WAL-Modus. Auf einem Netzlaufwerk kann das die Datenbank beschädigen; " +
-                "sie wurde deshalb auf den Standardmodus (DELETE) zurückgestellt.",
-                AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         if (services.AdminLock.ApplyResetFile(settings.DataDirectory) is { } resetMessage)

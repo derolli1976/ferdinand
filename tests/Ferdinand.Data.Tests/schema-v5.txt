@@ -1,0 +1,81 @@
+user_version=5
+TABLE invoice_lines
+  col invoice_id|INTEGER|1||1
+  col position|INTEGER|1||2
+  col name|TEXT|1||0
+  col description|TEXT|0||0
+  col quantity|TEXT|1||0
+  col unit_key|TEXT|1||0
+  col gross_unit_price|TEXT|1||0
+  col tax_category|TEXT|1||0
+  col tax_rate|TEXT|1||0
+  col exemption_reason|TEXT|0||0
+  fk invoices|invoice_id|id|NO ACTION|CASCADE
+  CHECK (position BETWEEN 1 AND 3)
+TABLE invoices
+  col id|INTEGER|0||1
+  col status|TEXT|1||0
+  col kind|TEXT|1||0
+  col sender_id|INTEGER|1||0
+  col sender_snapshot|TEXT|0||0
+  col recipient_id|INTEGER|0||0
+  col recipient|TEXT|1||0
+  col delivery_address|TEXT|0||0
+  col number|TEXT|0||0
+  col invoice_date|TEXT|1||0
+  col service_date|TEXT|0||0
+  col service_period_start|TEXT|0||0
+  col service_period_end|TEXT|0||0
+  col order_number|TEXT|0||0
+  col buyer_reference|TEXT|0||0
+  col contact_person|TEXT|0||0
+  col corrected_invoice_number|TEXT|0||0
+  col corrected_invoice_date|TEXT|0||0
+  col payment_terms|TEXT|0||0
+  col due_date|TEXT|0||0
+  col free_text|TEXT|0||0
+  col gross_total|TEXT|1||0
+  col created_at|TEXT|1||0
+  col finalized_at|TEXT|0||0
+  col sent_at|TEXT|0||0
+  col pdf_path|TEXT|0||0
+  col pdf_sha256|TEXT|0||0
+  col corrected_invoice_id|INTEGER|0||0
+  col is_cancellation|INTEGER|1|0|0
+  col price_mode|TEXT|1|'Gross'|0
+  fk invoices|corrected_invoice_id|id|NO ACTION|NO ACTION
+  fk senders|sender_id|id|NO ACTION|NO ACTION
+  CHECK (is_cancellation IN (0, 1))
+  CHECK (kind IN ('Invoice','Correction'))
+  CHECK (price_mode IN ('Gross', 'Net'))
+  CHECK (status <> 'Sent' OR sent_at IS NOT NULL)
+  CHECK (status = 'Draft' OR (number IS NOT NULL AND sender_snapshot IS NOT NULL AND finalized_at IS NOT NULL AND pdf_sha256 IS NOT NULL))
+  CHECK (status IN ('Draft','Finalized','Sent'))
+TABLE recipients
+  col id|INTEGER|0||1
+  col name|TEXT|1||0
+  col data|TEXT|1||0
+  col updated_at|TEXT|1||0
+  col customer_number|TEXT|0||0
+TABLE senders
+  col id|INTEGER|0||1
+  col short_name|TEXT|1||0
+  col data|TEXT|1||0
+  col template_pdf|BLOB|0||0
+  col template_file_name|TEXT|0||0
+  col layout_json|TEXT|0||0
+  col updated_at|TEXT|1||0
+TABLE settings
+  col key|TEXT|0||1
+  col value|TEXT|1||0
+INDEX ix_invoices_corrected: CREATE INDEX ix_invoices_corrected ON invoices(corrected_invoice_id) WHERE corrected_invoice_id IS NOT NULL
+INDEX ix_invoices_status: CREATE INDEX ix_invoices_status ON invoices(status)
+INDEX ix_recipients_name: CREATE INDEX ix_recipients_name ON recipients(name COLLATE NOCASE)
+INDEX ux_invoices_pdf_path: CREATE UNIQUE INDEX ux_invoices_pdf_path ON invoices(pdf_path COLLATE NOCASE) WHERE status <> 'Draft'
+INDEX ux_invoices_sender_number: CREATE UNIQUE INDEX ux_invoices_sender_number ON invoices(sender_id, number) WHERE status <> 'Draft'
+INDEX ux_recipients_customer_number: CREATE UNIQUE INDEX ux_recipients_customer_number ON recipients(customer_number COLLATE NOCASE) WHERE customer_number IS NOT NULL
+TRIGGER trg_invoices_locked: CREATE TRIGGER trg_invoices_locked BEFORE UPDATE ON invoices WHEN OLD.status <> 'Draft' AND NOT (OLD.status = 'Finalized' AND NEW.status = 'Sent' AND NEW.sent_at IS NOT NULL AND NEW.id IS OLD.id AND NEW.kind IS OLD.kind AND NEW.sender_id IS OLD.sender_id AND NEW.sender_snapshot IS OLD.sender_snapshot AND NEW.recipient_id IS OLD.recipient_id AND NEW.recipient IS OLD.recipient AND NEW.delivery_address IS OLD.delivery_address AND NEW.number IS OLD.number AND NEW.invoice_date IS OLD.invoice_date AND NEW.service_date IS OLD.service_date AND NEW.service_period_start IS OLD.service_period_start AND NEW.service_period_end IS OLD.service_period_end AND NEW.order_number IS OLD.order_number AND NEW.buyer_reference IS OLD.buyer_reference AND NEW.contact_person IS OLD.contact_person AND NEW.corrected_invoice_number IS OLD.corrected_invoice_number AND NEW.corrected_invoice_date IS OLD.corrected_invoice_date AND NEW.payment_terms IS OLD.payment_terms AND NEW.due_date IS OLD.due_date AND NEW.free_text IS OLD.free_text AND NEW.gross_total IS OLD.gross_total AND NEW.created_at IS OLD.created_at AND NEW.finalized_at IS OLD.finalized_at AND NEW.pdf_path IS OLD.pdf_path AND NEW.pdf_sha256 IS OLD.pdf_sha256 AND NEW.corrected_invoice_id IS OLD.corrected_invoice_id AND NEW.is_cancellation IS OLD.is_cancellation AND NEW.price_mode IS OLD.price_mode) BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END
+TRIGGER trg_invoices_no_delete: CREATE TRIGGER trg_invoices_no_delete BEFORE DELETE ON invoices WHEN OLD.status <> 'Draft' BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END
+TRIGGER trg_lines_delete_locked: CREATE TRIGGER trg_lines_delete_locked BEFORE DELETE ON invoice_lines WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) <> 'Draft' BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END
+TRIGGER trg_lines_insert_locked: CREATE TRIGGER trg_lines_insert_locked BEFORE INSERT ON invoice_lines WHEN (SELECT status FROM invoices WHERE id = NEW.invoice_id) <> 'Draft' BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END
+TRIGGER trg_lines_update_locked: CREATE TRIGGER trg_lines_update_locked BEFORE UPDATE ON invoice_lines WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) <> 'Draft' OR (SELECT status FROM invoices WHERE id = NEW.invoice_id) <> 'Draft' BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END

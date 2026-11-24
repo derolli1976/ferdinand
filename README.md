@@ -148,8 +148,6 @@ beiden PDFs fehlt.
 | `tests/…` | Unit- und Integrationstests (xUnit, Mustang) |
 | `tools/DemoData` | legt einen Datenordner mit den fiktiven Demodaten an (dieselben wie im Demo-Modus, `DemoSeeder`) |
 | `tools/DocBuild` | erzeugt die Anleitungen als PDF (für Installer und Hilfe-Menü) und die Bildschirmfotos |
-| `tools/MockLetterhead` | erzeugt die fiktiven Muster-Briefbögen unter `assets/vorlagen/` |
-| `spike/` | Technik-Spike aus Phase 0 |
 
 ## Verwendete Bibliotheken
 

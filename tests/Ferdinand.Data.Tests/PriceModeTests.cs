@@ -121,37 +121,18 @@ public sealed class PriceModeTests : IDisposable
     }
 
     [Fact]
-    public void MigrationV4ToV5_ExistingInvoicesAreGross_AndPriceModeIsLocked()
+    public void PriceMode_IsLockedAfterFinalize_SendingStillAllowed()
     {
-        var path = Path.Combine(_dir, "v4.db");
-        using (var c = new SqliteConnection($"Data Source={path};Pooling=False"))
+        var id = Finalized(PriceMode.Net, "RE-1");
+        using (var c = _db.Open())
         {
-            c.Open();
-            c.Execute(Schema.CreateV1());
-            c.Execute(Schema.MigrateV2());
-            c.Execute(Schema.MigrateV3);
-            c.Execute(Schema.MigrateV4);
-            c.Execute("PRAGMA user_version = 4;");
-            c.Execute("INSERT INTO senders (id, short_name, data, updated_at) VALUES (1, 'A', '{\"ShortName\":\"A\"}', '2026-01-01');");
-            c.Execute("""
-                INSERT INTO invoices (id, status, kind, sender_id, sender_snapshot, recipient, number, invoice_date, gross_total,
-                                      created_at, finalized_at, pdf_path, pdf_sha256)
-                VALUES (1, 'Finalized', 'Invoice', 1, '{}', '{"Address":{"Name":"K"}}', 'RE-1', '2026-11-01', '119',
-                        '2026-11-01T10:00:00.0000000+01:00', '2026-11-01T10:00:00.0000000+01:00', 'a.pdf', 'h');
-                """);
+            Assert.Contains("invoice_locked", Assert.Throws<SqliteException>(() =>
+                c.Execute("UPDATE invoices SET price_mode = 'Gross' WHERE id = @id;", new { id })).Message);
+            Assert.Throws<SqliteException>(() => c.Execute(
+                "UPDATE invoices SET status = 'Sent', sent_at = '2026-11-25T10:00:00.0000000+01:00', price_mode = 'Gross' WHERE id = @id;", new { id }));
         }
-
-        var db = new Database(path);
-        db.EnsureCreated();
-
-        Assert.Equal(path + ".v4.bak", db.MigrationBackupPath);
-        Assert.Equal(PriceMode.Gross, new InvoiceRepository(db).Get(1)!.PriceMode);
-        Assert.Equal(PriceMode.Gross, new SenderRepository(db).Get(1)!.PriceMode);
-        using var conn = db.Open();
-        var ex = Assert.Throws<SqliteException>(() => conn.Execute("UPDATE invoices SET price_mode = 'Net' WHERE id = 1;"));
-        Assert.Contains("invoice_locked", ex.Message);
-        Assert.Throws<SqliteException>(() => conn.Execute("UPDATE invoices SET status = 'Sent', sent_at = '2026-11-02T10:00:00.0000000+01:00', price_mode = 'Net' WHERE id = 1;"));
-        conn.Execute("UPDATE invoices SET status = 'Sent', sent_at = '2026-11-02T10:00:00.0000000+01:00' WHERE id = 1;"); // Versand bleibt erlaubt
+        _invoices.MarkSent(id, DateTimeOffset.Now);
+        Assert.Equal(PriceMode.Net, _invoices.Get(id)!.PriceMode);
     }
 
     [Fact]

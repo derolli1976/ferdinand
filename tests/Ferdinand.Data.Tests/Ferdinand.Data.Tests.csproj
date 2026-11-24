@@ -19,6 +19,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="schema-v5.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Ferdinand.Data\Ferdinand.Data.csproj" />
     <ProjectReference Include="..\..\src\Ferdinand.Core\Ferdinand.Core.csproj" />
   </ItemGroup>

@@ -1118,3 +1118,37 @@ Entscheidungen (2026-11-24, Rückfragen 1–4):
 - **Entfällt** (Entscheidung Nutzer, 2026-11-24): Authenticode-Signatur des Installers und die Betriebsdoku nach
   17.4 (NTFS-Rechte, Snapshots). Hinweise in 17.4 und 18 bleiben als Empfehlung für den Betrieb stehen.
 - Damit ist **Phase 6 abgeschlossen**.
+
+## 28. Review und Refactoring (2026-11-24)
+
+Die Software ist noch nicht ausgeliefert. Alles, was nur dem Übergang von alten Versionen dient, entfällt. Review von
+Code, Tests und Doku durch drei Agenten (nur lesend). Danach vier Phasen:
+
+| Phase | Inhalt |
+|---|---|
+| **R1 – Altlasten** | Migrationen, alte Namen, Installer-Altlasten, `spike/`, `tools/MockLetterhead` entfernen |
+| **R2 – Fehler** | Befunde aus dem Review (Startfehler, leere `catch`, Netzlaufwerk-Performance, Suche, Sortierung …) |
+| **R3 – Struktur** | Duplikate zusammenführen, große ViewModels/Repository zerlegen, Testsuite fachlich gliedern |
+| **R4 – Doku** | Plan als kompaktes Konzept (`docs/KONZEPT.md`), CLAUDE.md, README, Anleitungen, Kommentare |
+
+Entscheidungen (Nutzer, 2026-11-24): **1** Schemaversion 5 bleibt, die Struktur einer neuen Datenbank bleibt exakt
+wie bisher (die Datenbank auf dem Terminal Server läuft weiter); saubere Namen nur im C#-Code. **4** Umbenennen
+von Spalten entfällt deshalb (ersetzt durch 1). **2** Eine Datenbank mit
+anderer Schemaversion wird mit klarer Meldung abgelehnt. **3** WAL wird nicht mehr zurückgestellt, sondern abgelehnt.
+**5** Installer: Altnamen raus, Update-Seite und AppGuid bleiben. **6** `spike/` und `tools/MockLetterhead` löschen, die
+Muster-Briefbögen bleiben als feste Ressource. **7** Plan wird `docs/KONZEPT.md`. **8** Tags/Releases v0.1.0–v0.4.0
+bleiben, nächste Version 0.5.0, 1.0.0 bei Auslieferung. **9** R3 vollständig. **10** Namespace `Ferdinand.Application`
+bleibt. **11** Reihenfolge R1 → R2 → R3 → R4.
+
+### 28.1 Stand R1 (2026-11-24)
+
+- `Schema.Create()` legt das Schema 5 in einem Schritt an (Spaltenreihenfolge, CHECK-Regeln, Indizes und Sperr-Trigger
+  wie bisher). `SchemaCompatibilityTests` vergleicht eine neue Datenbank mit der Momentaufnahme `schema-v5.txt` aus einer
+  mit 0.4.0 angelegten Datenbank; eine mit 0.4.0 angelegte Demo-Datenbank öffnet und liest der neue Code fehlerfrei.
+- `Database.EnsureCreated`: neue Datei → anlegen; Version 5 → öffnen; andere Version oder WAL → `IncompatibleDatabaseException`
+  (Meldung, Programmende). Entfallen: Migrationen, Sicherung `*.v<N>.bak`, WAL-Rückstellung, `DatabaseMigrationException`.
+- Entfallen: `LegacyNames`, alte Einstellungsorte, `SettingsLocations` (Vorgabedatei jetzt `SettingsStore.FindOverride`),
+  `[InstallDelete]` für ERechnung/E-Rechnung, alter Pfad in `screenshots.ps1`, `spike/`, `tools/MockLetterhead`.
+- Im Code heißt der Einzelpreis der Position `UnitPrice`; die Spalte `gross_unit_price` wird per Alias gelesen.
+- Der Handler für unerwartete Fehler wird jetzt als Erstes beim Start registriert.
+- Tests: 572, alle grün (Core 169, Data 68, Output 71, App 161, Integration 103 mit Mustang).
