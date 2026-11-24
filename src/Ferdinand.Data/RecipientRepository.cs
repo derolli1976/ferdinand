@@ -12,15 +12,25 @@ public sealed class RecipientRepository(Database db)
 {
     private const string Columns = "id, customer_number, data";
 
-    // Höchste rein numerische Nummer (bis 9 Stellen) + 1, mindestens 10001
-    private static readonly string NextNumberSql = $"""
-        SELECT COALESCE(MAX(CAST(customer_number AS INTEGER)), {CustomerNumbers.First - 1}) + 1 FROM recipients
-        WHERE customer_number <> '' AND customer_number NOT GLOB '*[^0-9]*' AND length(customer_number) <= {CustomerNumbers.MaxAutoDigits};
+    /// <summary>
+    /// Höchste je vergebene rein numerische Kundennummer (Tabelle <c>settings</c>). Sie bleibt auch nach dem Löschen
+    /// oder Umnummerieren eines Kunden erhalten, damit keine Nummer zweimal vergeben wird – sonst würde ein alter
+    /// Entwurf des gelöschten Kunden beim Öffnen mit dem neuen Kunden verknüpft.
+    /// </summary>
+    internal const string HighestNumberKey = "recipients.highest_customer_number";
+
+    // Höchste rein numerische Nummer (bis 9 Stellen) – vorhandene Empfänger und je vergebene; NULL, wenn keine
+    private static readonly string HighestNumberSql = $"""
+        SELECT MAX(n) FROM (
+            SELECT CAST(customer_number AS INTEGER) AS n FROM recipients
+            WHERE customer_number <> '' AND customer_number NOT GLOB '*[^0-9]*' AND length(customer_number) <= {CustomerNumbers.MaxAutoDigits}
+            UNION ALL
+            SELECT CAST(value AS INTEGER) FROM settings WHERE key = '{HighestNumberKey}');
         """;
 
     /// <summary>
     /// Legt den Empfänger an. Ohne <see cref="Recipient.CustomerNumber"/> wird die nächste freie Nummer vergeben
-    /// (abrufbar über <see cref="Get"/>).
+    /// (höchste je vergebene + 1, mindestens 10001; abrufbar über <see cref="Get"/>).
     /// </summary>
     /// <exception cref="CustomerNumberInUseException">Die Kundennummer ist schon vergeben.</exception>
     public long Insert(Recipient recipient)
@@ -28,10 +38,12 @@ public sealed class RecipientRepository(Database db)
         var number = CustomerNumbers.Normalize(recipient.CustomerNumber);
         using var c = db.Open();
         using var tx = c.BeginTransaction(deferred: false);
-        number ??= c.ExecuteScalar<long>(NextNumberSql, transaction: tx).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        number ??= ((c.ExecuteScalar<long?>(HighestNumberSql, transaction: tx) ?? CustomerNumbers.First - 1) + 1)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
         var id = Execute(number, () => c.ExecuteScalar<long>(
             "INSERT INTO recipients (name, customer_number, data, updated_at) VALUES (@Name, @number, @Data, @Now) RETURNING id;",
             new { recipient.Address.Name, number, Data = Json(recipient), Now = DbText.Time(DateTimeOffset.Now) }, tx));
+        RememberHighestNumber(c, tx);
         tx.Commit();
         return id;
     }
@@ -42,11 +54,22 @@ public sealed class RecipientRepository(Database db)
     {
         var number = CustomerNumbers.Normalize(recipient.CustomerNumber);
         using var c = db.Open();
+        using var tx = c.BeginTransaction(deferred: false);
+        RememberHighestNumber(c, tx); // die bisherige Nummer bleibt vergeben, auch wenn sie sich ändert
         var n = Execute(number, () => c.Execute("""
             UPDATE recipients SET name = @Name, customer_number = COALESCE(@number, customer_number), data = @Data, updated_at = @Now
             WHERE id = @Id;
-            """, new { recipient.Id, recipient.Address.Name, number, Data = Json(recipient), Now = DbText.Time(DateTimeOffset.Now) }));
+            """, new { recipient.Id, recipient.Address.Name, number, Data = Json(recipient), Now = DbText.Time(DateTimeOffset.Now) }, tx));
         if (n == 0) throw new KeyNotFoundException($"Empfänger {recipient.Id} nicht gefunden.");
+        RememberHighestNumber(c, tx);
+        tx.Commit();
+    }
+
+    private static void RememberHighestNumber(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx)
+    {
+        if (c.ExecuteScalar<long?>(HighestNumberSql, transaction: tx) is not { } highest) return;
+        c.Execute("INSERT INTO settings (key, value) VALUES (@key, @value) ON CONFLICT(key) DO UPDATE SET value = excluded.value;",
+            new { key = HighestNumberKey, value = highest.ToString(System.Globalization.CultureInfo.InvariantCulture) }, tx);
     }
 
     public Recipient? Get(long id)
@@ -89,7 +112,10 @@ public sealed class RecipientRepository(Database db)
     public void Delete(long id)
     {
         using var c = db.Open();
-        c.Execute("DELETE FROM recipients WHERE id = @id;", new { id });
+        using var tx = c.BeginTransaction(deferred: false);
+        RememberHighestNumber(c, tx); // die Nummer des gelöschten Kunden wird nicht erneut vergeben
+        c.Execute("DELETE FROM recipients WHERE id = @id;", new { id }, tx);
+        tx.Commit();
     }
 
     private static string Json(Recipient r) => DbText.ToJson(r with { Id = 0, CustomerNumber = null })!;

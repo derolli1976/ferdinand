@@ -1215,6 +1215,9 @@ Verhaltensneutrale Umstrukturierung; Aussehen und Datenbank unverändert.
     App-Testbasis `AppTestContext`.
   - 7 Dubletten sind entfernt bzw. zusammengeführt.
   - Tests: 603, alle grün (Core 176, Data 77, Output 73, App 167, Integration 110 mit Mustang).
-- **Befund (offen):** Neue Kundennummern werden als MAX+1 vergeben. Nach dem Löschen des Kunden mit der höchsten Nummer
+- **Befund (behoben, eigener Commit):** Neue Kundennummern wurden als MAX+1 vergeben. Nach dem Löschen des Kunden mit der höchsten Nummer
   bekommt der nächste neue Kunde dieselbe Nummer. Ein alter Entwurf des gelöschten Kunden würde beim Öffnen mit dem
   neuen Kunden verknüpft.
+  Jetzt merkt sich `settings` (Schlüssel `recipients.highest_customer_number`) die höchste je vergebene numerische
+  Nummer; Anlegen, Umnummerieren und Löschen halten sie aktuell. Neue Nummer = Maximum aus diesem Wert und den
+  vorhandenen Nummern + 1. Bestehende Datenbanken starten beim bisherigen Maximum. Tests: 605, alle grün.

@@ -44,6 +44,31 @@ public sealed class CustomerNumberTests : IDisposable
     }
 
     [Fact]
+    public void Number_OfDeletedOrRenumberedCustomer_IsNeverAssignedAgain()
+    {
+        _recipients.Insert(Make("A"));                       // 10001
+        var b = _recipients.Insert(Make("B"));               // 10002
+        _recipients.Delete(b);
+        var c = _recipients.Insert(Make("C"));
+        Assert.Equal("10003", _recipients.Get(c)!.CustomerNumber);
+
+        _recipients.Update(_recipients.Get(c)! with { CustomerNumber = "K-1" });
+        var d = _recipients.Insert(Make("D"));
+        Assert.Equal("10004", _recipients.Get(d)!.CustomerNumber);
+
+        // ein alter Entwurf mit der Nummer des gelöschten Kunden findet keinen fremden Kunden
+        Assert.Null(_recipients.GetByCustomerNumber("10002"));
+    }
+
+    [Fact]
+    public void Number_HighestManualNumber_StaysTaken_AfterDelete()
+    {
+        var manual = _recipients.Insert(Make("Hand", "20000"));
+        _recipients.Delete(manual);
+        Assert.Equal("20001", _recipients.Get(_recipients.Insert(Make("Neu")))!.CustomerNumber);
+    }
+
+    [Fact]
     public void CustomerNumber_IsUnique_IgnoringCase()
     {
         _recipients.Insert(Make("Eigene", "K-0815"));
