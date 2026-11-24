@@ -33,8 +33,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - Release **v0.4.0** veröffentlicht (Phasen 11–12; PLAN 25.2).
 - **Phase 13** (Name als Akronym „FERDInAND – Fakturierung Elektronischer Rechnungen Durch Integrierte Ausgabe Nach
   DIN EN 16931“ in „Über“, README, Bedienungsanleitung; PLAN 26) ist umgesetzt, noch nicht veröffentlicht.
-- **Phase 6** (Test auf Terminal Server inkl. `Windows.Data.Pdf`, AppLocker, Signatur, Betriebsdoku/NTFS/Snapshots,
-  PLAN 17.4) ist vom Nutzer **aufgeschoben** – nicht von sich aus starten, nur wenn er sie wieder aufgreift.
+- **Phase 6** ist **abgeschlossen** (2026-11-24, PLAN 27): Test auf dem Terminal Server vom Nutzer bestätigt;
+  Authenticode-Signatur und Betriebsdoku (NTFS-Rechte, Snapshots, PLAN 17.4) **entfallen** auf Wunsch des Nutzers.
 - Am Sessionstart: `git log`/`git status` prüfen und die letzten Abschnitte von `docs/PLAN.md` lesen
   (dort stehen alle Entscheidungen und der Stand jeder Phase). Neue Stände dort fortschreiben.
 

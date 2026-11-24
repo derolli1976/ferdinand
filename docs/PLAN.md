@@ -1107,3 +1107,14 @@ Entscheidungen (2026-11-24, Rückfragen 1–4):
   Anfangsbuchstaben der Langform bis „DIN“.
 - Bildschirmfotos erneuert (`e04-ueber.png` zeigt die neue Zeile), Hilfe-PDFs neu gebaut.
 - Gesamt **581 Tests**, alle grün.
+
+---
+
+## 27. Phase 6 – Test auf dem Terminal Server (2026-11-24)
+
+- Der Nutzer hat am 2026-11-24 bestätigt: Bereitstellung und Betrieb auf dem Terminal Server (Windows Server 2022)
+  funktionieren. Damit sind die Punkte aus Abschnitt 14 („Offen / für Phase 6 vormerken“, u. a. `Windows.Data.Pdf`)
+  und die Prüfung der Installation auf dem Server erledigt.
+- **Entfällt** (Entscheidung Nutzer, 2026-11-24): Authenticode-Signatur des Installers und die Betriebsdoku nach
+  17.4 (NTFS-Rechte, Snapshots). Hinweise in 17.4 und 18 bleiben als Empfehlung für den Betrieb stehen.
+- Damit ist **Phase 6 abgeschlossen**.
