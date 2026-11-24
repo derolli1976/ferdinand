@@ -8,18 +8,24 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - Arbeit in **Phasen**: nach jeder Phase kurzer Bericht, dann auf ausdrückliche Freigabe („Phase X starten“) warten.
 - Vor einer Phase oder bei offenen Entscheidungen: **nummerierte Rückfragen, jeweils mit eigener Empfehlung**.
   Der Nutzer antwortet knapp per Nummer („1. … 2. …“).
-- Fachlicher Rahmen: Firmengruppe, Einzelplatz auf Windows Terminal Server (Windows Server 2022), Daten auf
-  Netzlaufwerk, Brutto- oder Nettopreise je Absendefirma (Standard brutto), Einheit „1000 Stück“, max. 3 Positionen,
-  einseitige Rechnungen.
+- Fachlicher Rahmen: Firmengruppe, Windows Terminal Server (Windows Server 2022); bisher Einzelplatz mit SQLite auf
+  dem Netzlaufwerk, künftig wahlweise Mehrbenutzerbetrieb (bis 5 Benutzer) mit SQL Server 2019 ohne Zertifikat.
+  Brutto- oder Nettopreise je Absendefirma (Standard brutto), Einheit „1000 Stück“, max. 3 Positionen, einseitige
+  Rechnungen.
 
 ## Projektstand (Stand 2026-11-24)
 
 - Funktional vollständig für den ersten Einsatz; auf dem Terminal Server getestet. Noch **nicht an Kunden
   ausgeliefert**. Releases v0.1.0–v0.5.1 gibt es auf GitHub; 1.0.0 bei Auslieferung.
 - Review und Refactoring (Altlasten, Fehler, Struktur, Doku) sind abgeschlossen.
+- **Vor 1.0.0: Mehrbenutzerbetrieb mit SQL Server**, Phasen M1–M5 (Plan in `docs/KONZEPT.md` Kapitel 13).
+  M1 und M2 (Datenschicht) sind fertig; M3 wartet auf Freigabe.
 - **`docs/KONZEPT.md`** beschreibt Architektur, Regeln, gültige Entscheidungen und offene Punkte – vor Änderungen
   lesen und neue Entscheidungen/Stände dort fortschreiben (kein Phasenprotokoll; die Geschichte steht in git).
-- Am Sessionstart: `git log`/`git status` prüfen und „Offene Punkte“ in `docs/KONZEPT.md` lesen.
+- Am Sessionstart: **zuerst `git fetch github`** und mit `github/master` vergleichen (es wird auf mehreren Rechnern
+  gearbeitet, der lokale Stand kann veraltet sein), dann `git log`/`git status` und „Offene Punkte“ im Konzept lesen.
+- Diese Datei ist das gemeinsame Gedächtnis aller Rechner (Claudes lokales Gedächtnis ist es nicht): neue
+  Arbeitsregeln, Fallstricke und den Projektstand hier pflegen.
 
 ## Bauen und testen
 
@@ -43,7 +49,8 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
   mit NVMe ggf. Registry-Fix + Neustart). Momentaufnahmen und Einrichtungsskript neu schreiben:
   `dotnet test tests/Ferdinand.Data.Tests -e FERDINAND_UPDATE_SNAPSHOTS=1`.
 - Installer: Inno Setup 6, `installer/Ferdinand.iss`; Release läuft über `.github/workflows/release.yml` (Tag `v*`).
-  Version für lokale Builds in `Directory.Build.props`.
+  Version für lokale Builds in `Directory.Build.props`. Probelauf ohne Release:
+  `gh workflow run release.yml --ref master -R derolli1976/ferdinand` (GitHub-Release nur bei Tags).
 
 ## Fallstricke
 
@@ -56,6 +63,11 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
   aus. Strukturänderungen brauchen eine neue `SqlServerSchema.Version`, ein Update-Skript für die IT und neue
   Momentaufnahmen (`sqlserver-schema-v*.txt`, `installer/sqlserver/ferdinand-einrichtung.sql`). Nur Sprachmittel von
   SQL Server 2019 verwenden (kein `IS DISTINCT FROM`, kein `RTRIM` mit Zeichenliste).
+- SQL-Server-Testdatenbanken haben absichtlich die Sortierfolge `Latin1_General_100_BIN2`: Textspalten brauchen ein
+  ausdrückliches `COLLATE`, und Abfragen auf Systemsichten (`sys.*`, teils `…_CI_AS_KS_WS`) in `CONCAT` o. Ä. ein
+  `COLLATE DATABASE_DEFAULT`, sonst „Cannot resolve collation conflict“.
+- SQL Server prüft Fremdschlüssel **vor** `AFTER`-Triggern: Das Löschen einer Rechnung mit PDF in `invoice_documents`
+  scheitert mit Fehler 547, nicht mit `invoice_locked` (gewollt, Konzept 3.4).
 - Nach UI-Änderungen Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern. Das Skript sichert die echten
   Benutzereinstellungen und stellt sie danach wieder her.
 - UI-Sichtprüfung per PowerShell UI Automation + Screenshot; owned Windows hängen im UIA-Baum unter dem Hauptfenster.

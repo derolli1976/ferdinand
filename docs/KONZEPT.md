@@ -535,6 +535,7 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-24 | Ablage der Rechnungs-PDFs bei SQL Server wählbar: nur in der Datenbank oder zusätzlich im Dateisystem; Einstellung für alle Benutzer in der Datenbank, mit Admin-PIN geschützt; SQLite bleibt beim Dateisystem | manueller Versand per Outlook braucht Dateien |
 | 2026-11-24 | Maßgeblich ist das PDF in der Datenbank (Prüfen, Drucken, Öffnen); die Datei wird beim Finalisieren geschrieben, zusätzlich gegen den Hash geprüft und bei Bedarf auf Knopfdruck neu erzeugt | eine Quelle der Wahrheit; Datei nur für den Versand |
 | 2026-11-24 | Zielsystem SQL Server 2019 (Kompatibilitätsgrad 150); Tests gegen LocalDB, Pflicht in der Entwicklungsumgebung | keine Sprachmittel ab 2022 (`IS DISTINCT FROM`, `RTRIM` mit Zeichenliste) |
+| 2026-11-24 | Verschlüsselung der SQL-Server-Verbindung in den Einstellungen wählbar (z. B. verschlüsselt mit geprüftem Zertifikat, verschlüsselt ohne Zertifikatsprüfung, unverschlüsselt) | der Produktivserver hat kein Zertifikat; andere Kunden können eines haben |
 
 ## 13. Offene Punkte und nächste Schritte
 
@@ -550,8 +551,7 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 
 **Stand 2026-11-24:** M1 und M2 erledigt; alle Data-Tests laufen lokal gegen SQLite und LocalDB 2019 (15.0.2000.5),
 Momentaufnahme `sqlserver-schema-v1.txt` erzeugt. Der LocalDB-Schritt der Release-Action ist noch nicht gelaufen
-(erst beim nächsten Tag bzw. manuellen Start). Offen für M3/M4: Zertifikat des Produktivservers
-(`Encrypt`/`TrustServerCertificate`).
+(erst beim nächsten Tag bzw. manuellen Start). Für M4: Verbindungsart wählbar (siehe Entscheidung zur Verschlüsselung).
 
 **Fachlich mit der Steuerberatung zu bestätigen:**
 
