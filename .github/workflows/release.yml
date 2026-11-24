@@ -54,6 +54,20 @@ jobs:
           "prerelease=$(($version -match '-').ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           Write-Host "Version: $version (numerisch $numeric)"
 
+      - name: SQL Server LocalDB 2019 bereitstellen (Tests der Datenschicht)
+        run: |
+          $exe = 'C:\Program Files\Microsoft SQL Server\150\Tools\Binn\SqlLocalDB.exe'
+          if (-not (Test-Path $exe)) {
+            Invoke-WebRequest https://download.microsoft.com/download/7/c/1/7c14e92e-bdcb-4f89-b7cf-93543e7112d1/SqlLocalDB.msi -OutFile SqlLocalDB.msi
+            $sig = Get-AuthenticodeSignature SqlLocalDB.msi
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Signatur von SqlLocalDB.msi ungültig.' }
+            $p = Start-Process msiexec.exe -ArgumentList '/i SqlLocalDB.msi IACCEPTSQLLOCALDBLICENSETERMS=YES /qn' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "LocalDB-Installation fehlgeschlagen ($($p.ExitCode))." }
+          }
+          & $exe create Ferdinand2019 15.0 -s
+          & $exe info Ferdinand2019
+          "FERDINAND_LOCALDB=Ferdinand2019" >> $env:GITHUB_ENV
+
       - name: Mustang-Validator laden (mit Prüfsumme)
         run: ./tools/validator/get-mustang.ps1
 

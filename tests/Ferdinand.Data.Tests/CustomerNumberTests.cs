@@ -1,28 +1,30 @@
 using Dapper;
 using Ferdinand.Core.Model;
-using Microsoft.Data.Sqlite;
 
 namespace Ferdinand.Data.Tests;
 
 /// <summary>Kundennummer im Empfänger-Stamm (eindeutig, automatisch vergeben) und zentrale Einstellungen.</summary>
-public sealed class CustomerNumberTests : IDisposable
+public abstract class CustomerNumberTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-tests", Guid.NewGuid().ToString("N"));
-    private readonly SqliteDatabase _db;
+    public sealed class Sqlite() : CustomerNumberTests(TestStore.Sqlite());
+
+    public sealed class SqlServer() : CustomerNumberTests(TestStore.SqlServer());
+
+    private readonly TestStore _store;
+    private readonly Database _db;
     private readonly RecipientRepository _recipients;
 
-    public CustomerNumberTests()
+    private CustomerNumberTests(TestStore store)
     {
-        Directory.CreateDirectory(_dir);
-        _db = new SqliteDatabase(Path.Combine(_dir, "test.db"));
-        _db.EnsureCreated();
+        _store = store;
+        _db = store.Db;
         _recipients = new RecipientRepository(_db);
     }
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
+        _store.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     private static Recipient Make(string name, string? number = null) =>
@@ -99,8 +101,7 @@ public sealed class CustomerNumberTests : IDisposable
     public void Number_IsNotStoredInJson_ColumnIsAuthoritative()
     {
         var id = _recipients.Insert(Make("A", "K-1"));
-        using var c = _db.Open();
-        var json = c.ExecuteScalar<string>("SELECT data FROM recipients WHERE id = @id;", new { id });
+        var json = _store.Scalar<string>("SELECT data FROM {recipients} WHERE id = @id;", new { id });
         Assert.DoesNotContain("K-1", json);
     }
 

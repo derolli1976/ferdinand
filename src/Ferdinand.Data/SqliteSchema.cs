@@ -16,19 +16,9 @@ internal static class SqliteSchema
     /// <summary>Schemaversion (<c>PRAGMA user_version</c>).</summary>
     public const int Version = 5;
 
-    /// <summary>Spalten, die sich nach dem Finalisieren nicht mehr ändern dürfen (alle außer status und sent_at).</summary>
-    private static readonly string[] LockedInvoiceColumns =
-    [
-        "id", "kind", "sender_id", "sender_snapshot", "recipient_id", "recipient", "delivery_address",
-        "number", "invoice_date", "service_date", "service_period_start", "service_period_end",
-        "order_number", "buyer_reference", "contact_person", "corrected_invoice_number", "corrected_invoice_date",
-        "payment_terms", "due_date", "free_text", "gross_total", "created_at", "finalized_at", "pdf_path", "pdf_sha256",
-        "corrected_invoice_id", "is_cancellation", "price_mode",
-    ];
-
     private static string LockTrigger()
     {
-        var unchanged = string.Join(" AND ", LockedInvoiceColumns.Select(c => $"NEW.{c} IS OLD.{c}"));
+        var unchanged = string.Join(" AND ", InvoiceMapping.LockedColumns.Select(c => $"NEW.{c} IS OLD.{c}"));
         return $"""
         CREATE TRIGGER trg_invoices_locked BEFORE UPDATE ON invoices
         WHEN OLD.status <> 'Draft'

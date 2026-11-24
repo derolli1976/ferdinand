@@ -1,0 +1,281 @@
+using System.Text;
+using Dapper;
+using Ferdinand.Core.Model;
+using Microsoft.Data.SqlClient;
+
+namespace Ferdinand.Data.Tests;
+
+/// <summary>
+/// Besonderheiten von SQL Server: Einrichtungsskript und Struktur, Versionsprüfung, byteweise Sperr-Trigger,
+/// PDF-Tabelle, Rechte der Programmrolle und Schreibsperre. Momentaufnahmen neu schreiben: Umgebungsvariable
+/// <c>FERDINAND_UPDATE_SNAPSHOTS=1</c> setzen und die Tests einmal laufen lassen.
+/// </summary>
+public sealed class SqlServerTests
+{
+    private static readonly bool UpdateSnapshots = Environment.GetEnvironmentVariable("FERDINAND_UPDATE_SNAPSHOTS") == "1";
+
+    private static string RepoFile(params string[] parts)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Ferdinand.slnx"))) dir = dir.Parent;
+        return Path.Combine([dir?.FullName ?? throw new DirectoryNotFoundException("Repo-Ordner nicht gefunden."), .. parts]);
+    }
+
+    private static void MatchesSnapshot(string actual, string path)
+    {
+        actual = actual.Replace("\r\n", "\n");
+        if (UpdateSnapshots)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // .sql mit BOM, sonst liest sqlcmd die Umlaute als ANSI
+            File.WriteAllText(path, actual, new UTF8Encoding(encoderShouldEmitUTF8Identifier: path.EndsWith(".sql", StringComparison.Ordinal)));
+        }
+        Assert.True(File.Exists(path), $"Momentaufnahme fehlt: {path}");
+        Assert.Equal(File.ReadAllText(path).Replace("\r\n", "\n"), actual);
+    }
+
+    private static SenderCompany Sender() => new()
+    {
+        ShortName = "Firma", Address = new Address { Name = "Firma GmbH", Street = "Weg 1", Postcode = "12345", City = "Ort" },
+        VatId = "DE999999999", Iban = "DE02120300000000202051",
+    };
+
+    private static Invoice Draft(long senderId, string number) => new()
+    {
+        SenderId = senderId, Number = number, InvoiceDate = new DateOnly(2026, 11, 24), ServiceDate = new DateOnly(2026, 11, 24),
+        OrderNumber = null, FreeText = "Danke",
+        Recipient = new Recipient { Address = new Address { Name = "Kunde AG", Street = "Weg 5", Postcode = "54321", City = "Stadt" } },
+        Lines = [new() { Name = "Etiketten", Quantity = 1m, UnitKey = "TSD", UnitPrice = 11.90m }],
+    };
+
+    // ------------------------------------------------------------------ Skript und Struktur
+
+    [Fact]
+    public void SetupScript_MatchesCheckedInFile() =>
+        MatchesSnapshot(SqlServerSchema.SetupScript(), RepoFile("installer", "sqlserver", "ferdinand-einrichtung.sql"));
+
+    [Fact]
+    public void Structure_MatchesSnapshot()
+    {
+        using var db = LocalDb.CreateDatabase();
+        MatchesSnapshot(Dump(db.ConnectionString), RepoFile("tests", "Ferdinand.Data.Tests", $"sqlserver-schema-v{SqlServerSchema.Version}.txt"));
+    }
+
+    [Fact]
+    public void SetupScript_RunTwice_FailsWithoutChanges()
+    {
+        using var db = LocalDb.CreateDatabase();
+        var ex = Assert.Throws<SqlException>(() => db.RunScript(SqlServerSchema.SetupScript()));
+        Assert.Contains("existiert bereits", ex.Message);
+        using var c = new SqlConnection(db.ConnectionString);
+        Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM ferdinand.schema_info;"));
+    }
+
+    [Fact]
+    public void SetupScript_LeavesOtherSchemasAlone()
+    {
+        using var db = LocalDb.CreateDatabase();
+        using var c = new SqlConnection(db.ConnectionString);
+        Assert.Equal(0, c.ExecuteScalar<int>("SELECT COUNT(*) FROM sys.objects WHERE is_ms_shipped = 0 AND schema_id <> SCHEMA_ID('ferdinand');"));
+    }
+
+    /// <summary>Struktur des Schemas als Text: Spalten mit Typ und Sortierfolge, Indizes, Schlüssel, Prüfungen, Trigger, Rechte.</summary>
+    private static string Dump(string connectionString)
+    {
+        using var c = new SqlConnection(connectionString);
+        var lines = new List<string> { $"version={c.ExecuteScalar<int>("SELECT version FROM ferdinand.schema_info;")}" };
+        foreach (var table in c.Query<string>("SELECT name FROM sys.tables WHERE schema_id = SCHEMA_ID('ferdinand') ORDER BY name;").ToList())
+        {
+            lines.Add("TABLE " + table);
+            var id = new { table = "ferdinand." + table };
+            lines.AddRange(c.Query<string>("""
+                SELECT CONCAT('  col ', c.name, '|', t.name, '(', c.max_length, ')|', IIF(c.is_nullable = 1, 'null', 'not null'), '|',
+                              c.collation_name, '|', IIF(c.is_identity = 1, 'identity', ''), '|', d.definition)
+                FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
+                LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id
+                WHERE c.object_id = OBJECT_ID(@table) ORDER BY c.column_id;
+                """, id));
+            lines.AddRange(c.Query<string>("""
+                SELECT CONCAT('  index ', i.name, '|', IIF(i.is_unique = 1, 'unique', ''), '|',
+                              STRING_AGG(col.name, ',') WITHIN GROUP (ORDER BY ic.key_ordinal), '|', i.filter_definition)
+                FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+                JOIN sys.columns col ON col.object_id = ic.object_id AND col.column_id = ic.column_id
+                WHERE i.object_id = OBJECT_ID(@table)
+                GROUP BY i.name, i.is_unique, i.filter_definition ORDER BY i.name;
+                """, id));
+            lines.AddRange(c.Query<string>("""
+                SELECT CONCAT('  fk ', f.name, '|', OBJECT_NAME(f.referenced_object_id), '|', f.delete_referential_action_desc)
+                FROM sys.foreign_keys f WHERE f.parent_object_id = OBJECT_ID(@table) ORDER BY f.name;
+                """, id));
+            lines.AddRange(c.Query<string>("""
+                SELECT CONCAT('  check ', name, '|', definition) FROM sys.check_constraints
+                WHERE parent_object_id = OBJECT_ID(@table) ORDER BY name;
+                """, id));
+            foreach (var trigger in c.Query<(string Name, string Definition)>("""
+                SELECT name, OBJECT_DEFINITION(object_id) FROM sys.triggers WHERE parent_id = OBJECT_ID(@table) ORDER BY name;
+                """, id))
+            {
+                lines.Add("  trigger " + trigger.Name);
+                lines.AddRange(trigger.Definition.Replace("\r\n", "\n").Split('\n').Select(l => "    " + l.TrimEnd()));
+            }
+        }
+        lines.AddRange(c.Query<string>("""
+            SELECT CONCAT('grant ', p.permission_name, ' ON ', p.class_desc, '::', SCHEMA_NAME(p.major_id), ' TO ', r.name)
+            FROM sys.database_permissions p JOIN sys.database_principals r ON r.principal_id = p.grantee_principal_id
+            WHERE r.name = 'ferdinand_benutzer' ORDER BY p.permission_name;
+            """));
+        return string.Join("\n", lines) + "\n";
+    }
+
+    // ------------------------------------------------------------------ Versionsprüfung
+
+    [Fact]
+    public void EnsureCreated_WithoutSchema_AsksForSetupScript()
+    {
+        using var db = LocalDb.CreateDatabase(runSetupScript: false);
+        var ex = Assert.Throws<IncompatibleDatabaseException>(db.Db.EnsureCreated);
+        Assert.Contains("Einrichtungsskript", ex.Message);
+        Assert.Contains(db.Name, ex.Location);
+    }
+
+    [Theory]
+    [InlineData(SqlServerSchema.Version + 1, "neueren Programmversion")]
+    [InlineData(SqlServerSchema.Version - 1, "Update-Skript")]
+    public void EnsureCreated_OtherVersion_IsRejected(int version, string expected)
+    {
+        using var db = LocalDb.CreateDatabase();
+        db.RunScript($"UPDATE ferdinand.schema_info SET version = {version};");
+        Assert.Contains(expected, Assert.Throws<IncompatibleDatabaseException>(db.Db.EnsureCreated).Message);
+    }
+
+    // ------------------------------------------------------------------ Sperr-Trigger byteweise
+
+    [Theory]
+    [InlineData("UPDATE ferdinand.invoices SET free_text = N'DANKE' WHERE id = @id")]            // nur Groß-/Kleinschreibung
+    [InlineData("UPDATE ferdinand.invoices SET free_text = N'Danke ' WHERE id = @id")]           // Leerzeichen am Ende
+    [InlineData("UPDATE ferdinand.invoices SET number = N'RE-1 ' WHERE id = @id")]
+    [InlineData("UPDATE ferdinand.invoices SET order_number = N'X' WHERE id = @id")]              // NULL → Wert
+    [InlineData("UPDATE ferdinand.invoices SET free_text = NULL WHERE id = @id")]                 // Wert → NULL
+    [InlineData("UPDATE ferdinand.invoices SET status = 'Sent', sent_at = N'2026-11-25T10:00:00.0000000+01:00', free_text = N'danke' WHERE id = @id")]
+    [InlineData("UPDATE ferdinand.invoice_lines SET name = N'ETIKETTEN' WHERE invoice_id = @id")]
+    public void LockTrigger_RejectsEvenTinyChanges(string sql)
+    {
+        using var db = LocalDb.CreateDatabase();
+        var invoices = new InvoiceRepository(db.Db);
+        var id = invoices.CreateDraft(Draft(new SenderRepository(db.Db).Insert(Sender()), "RE-1"));
+        invoices.MarkFinalized(id, Sender(), "RE-1.pdf", "hash", DateTimeOffset.Now);
+
+        using var c = db.Db.Open();
+        var ex = Assert.Throws<SqlException>(() => c.Execute(sql, new { id }));
+        Assert.Contains("invoice_locked", ex.Message);
+        Assert.Equal("Danke", invoices.Get(id)!.FreeText);
+    }
+
+    // ------------------------------------------------------------------ PDF in der Datenbank
+
+    [Fact]
+    public void Pdf_IsStoredWithFinalize_AndNeverChanged()
+    {
+        using var db = LocalDb.CreateDatabase();
+        var invoices = new InvoiceRepository(db.Db);
+        var id = invoices.CreateDraft(Draft(new SenderRepository(db.Db).Insert(Sender()), "RE-1"));
+        byte[] pdf = [0x25, 0x50, 0x44, 0x46, 1, 2, 3];
+        invoices.MarkFinalized(id, Sender(), null, "hash", DateTimeOffset.Now, pdf: pdf);
+
+        Assert.Equal(pdf, invoices.GetPdf(id));
+        using var c = db.Db.Open();
+        Assert.Contains("invoice_locked", Assert.Throws<SqlException>(() =>
+            c.Execute("UPDATE ferdinand.invoice_documents SET pdf = 0x00 WHERE invoice_id = @id;", new { id })).Message);
+        Assert.Contains("invoice_locked", Assert.Throws<SqlException>(() =>
+            c.Execute("DELETE FROM ferdinand.invoice_documents WHERE invoice_id = @id;", new { id })).Message);
+        Assert.Equal(pdf, invoices.GetPdf(id));
+    }
+
+    [Fact]
+    public void Pdf_FailedFinalize_LeavesNoDocument()
+    {
+        using var db = LocalDb.CreateDatabase();
+        var invoices = new InvoiceRepository(db.Db);
+        var id = invoices.CreateDraft(Draft(new SenderRepository(db.Db).Insert(Sender()), "RE-1"));
+
+        Assert.Throws<FinalizeConflictException>(() =>
+            invoices.MarkFinalized(id, Sender(), null, "hash", DateTimeOffset.Now, expectedFingerprint: "veraltet", pdf: [1, 2, 3]));
+        Assert.Null(invoices.GetPdf(id));
+        Assert.Equal(InvoiceStatus.Draft, invoices.Get(id)!.Status);
+    }
+
+    // ------------------------------------------------------------------ Rechte der Programmrolle
+
+    [Fact]
+    public void Role_CanDoEverythingTheProgramNeeds_ButNoDdl()
+    {
+        using var db = LocalDb.CreateDatabase();
+        db.RunScript("CREATE USER ferdinand_test_user WITHOUT LOGIN;\nALTER ROLE ferdinand_benutzer ADD MEMBER ferdinand_test_user;");
+        var user = new SqlServerDatabase(LocalDb.ConnectionString(db.Name, pooling: false))
+        {
+            SessionSetup = "EXECUTE AS USER = N'ferdinand_test_user';",
+        };
+        using (var who = user.Open()) Assert.Equal("ferdinand_test_user", who.ExecuteScalar<string>("SELECT USER_NAME();"));
+
+        // alles, was das Programm tut
+        user.EnsureCreated();
+        var senders = new SenderRepository(user);
+        var senderId = senders.Insert(Sender());
+        senders.Update(Sender() with { Id = senderId, ShortName = "F2" });
+        senders.SetTemplate(senderId, "bogen.pdf", [1, 2, 3]);
+        senders.SetLayout(senderId, "{}");
+        var recipients = new RecipientRepository(user);
+        var recipientId = recipients.Insert(new Recipient { Address = new Address { Name = "Kunde" } });
+        Assert.Single(recipients.Search("kunde"));
+        recipients.Delete(recipientId);
+        var settings = new SettingsRepository(user);
+        settings.Set("admin_pin", "hash");
+        Assert.Equal("hash", settings.Get("admin_pin"));
+        settings.Set("admin_pin", null);
+        var invoices = new InvoiceRepository(user);
+        var draft = invoices.CreateDraft(Draft(senderId, "RE-0"));
+        invoices.DeleteDraft(draft);
+        var id = invoices.CreateDraft(Draft(senderId, "RE-1"));
+        invoices.UpdateDraft(invoices.Get(id)! with { FreeText = "geändert" });
+        invoices.MarkFinalized(id, Sender(), "RE-1.pdf", "hash", DateTimeOffset.Now, InvoiceRepository.Fingerprint(invoices.Get(id)!), pdf: [1]);
+        invoices.MarkSent(id, DateTimeOffset.Now);
+        Assert.Equal([1], invoices.GetPdf(id));
+        Assert.Single(invoices.GetMany([id]));
+        Assert.Single(invoices.List(search: "re-1"));
+        Assert.NotEmpty(invoices.RecentLines());
+
+        // keine Strukturänderungen, Trigger bleiben an
+        using var c = user.Open();
+        foreach (var ddl in new[]
+                 {
+                     "DISABLE TRIGGER ferdinand.trg_invoices_locked ON ferdinand.invoices;",
+                     "ALTER TABLE ferdinand.invoices ADD x int;",
+                     "DROP TABLE ferdinand.invoice_documents;",
+                     "CREATE TABLE ferdinand.x (a int);",
+                     "UPDATE ferdinand.schema_info SET version = 99;",
+                 })
+            Assert.Throws<SqlException>(() => c.Execute(ddl));
+        Assert.Contains("invoice_locked", Assert.Throws<SqlException>(() =>
+            c.Execute("DELETE FROM ferdinand.invoices WHERE id = @id;", new { id })).Message);
+    }
+
+    // ------------------------------------------------------------------ Schreibsperre
+
+    [Fact]
+    public void BeginWrite_SecondWriterWaits_ThenGivesUp()
+    {
+        using var db = LocalDb.CreateDatabase();
+        var quick = new SqlServerDatabase(db.ConnectionString) { WriteLockTimeout = TimeSpan.FromMilliseconds(300) };
+
+        using var a = quick.Open();
+        using (var tx = quick.BeginWrite(a))
+        {
+            using var b = quick.Open();
+            Assert.Throws<DatabaseBusyException>(() => quick.BeginWrite(b));
+            tx.Commit();
+        }
+
+        using var d = quick.Open();
+        using var free = quick.BeginWrite(d); // nach dem Ende der ersten Transaktion wieder frei
+    }
+}

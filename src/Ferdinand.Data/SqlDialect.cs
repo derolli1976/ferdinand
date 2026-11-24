@@ -19,6 +19,7 @@ internal abstract class SqlDialect
     public string Settings => Table("settings");
     public string Invoices => Table("invoices");
     public string InvoiceLines => Table("invoice_lines");
+    public string InvoiceDocuments => Table("invoice_documents");
 
     /// <summary>
     /// Ausdruck für die chronologische Sortierung eines gespeicherten Zeitstempels (<see cref="DbText.Time(DateTimeOffset?)"/>,
@@ -29,6 +30,11 @@ internal abstract class SqlDialect
 
     /// <summary>Ausdruck, der ohne Groß-/Kleinschreibung verglichen bzw. sortiert wird.</summary>
     public abstract string NoCase(string expression);
+
+    /// <summary>
+    /// Linke Seite eines <c>LIKE</c>-Vergleichs, ohne Groß-/Kleinschreibung (SQLite: <c>LIKE</c> ignoriert sie ohnehin).
+    /// </summary>
+    public virtual string SearchText(string expression) => expression;
 
     /// <summary>Begrenzung der Zeilenzahl, steht am Ende der Abfrage hinter <c>ORDER BY</c>.</summary>
     public abstract string Limit(string parameter);
@@ -67,6 +73,9 @@ internal abstract class SqlDialect
     /// wörtlich (die Suche nach „RE_1“ findet nicht „RE-1“).
     /// </summary>
     public abstract string LikeContains(string? term);
+
+    /// <summary>Die Datenbank kann Rechnungs-PDFs speichern (Tabelle <c>invoice_documents</c>).</summary>
+    public virtual bool SupportsPdfStorage => false;
 
     // ------------------------------------------------------------------ Fehler
 

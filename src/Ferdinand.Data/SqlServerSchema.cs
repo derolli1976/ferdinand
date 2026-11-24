@@ -1,0 +1,242 @@
+namespace Ferdinand.Data;
+
+/// <summary>
+/// Datenbankschema für SQL Server (ab 2019, Kompatibilitätsgrad 150) im eigenen Datenbankschema <see cref="Name"/>, damit
+/// sich Ferdinand eine Datenbank mit anderen Anwendungen teilen kann. Das Programm führt keine DDL aus: Die IT richtet die
+/// Datenbank mit dem Skript <see cref="SetupScript"/> ein (eingecheckt als <c>installer/sqlserver/ferdinand-einrichtung.sql</c>).
+/// <list type="bullet">
+/// <item>Gleiche Tabellen und Spalten wie <see cref="SqliteSchema"/>; Beträge, Datumswerte und Zeitpunkte als Text.</item>
+/// <item>Jede Textspalte mit ausdrücklicher Sortierfolge – die Standard-Sortierfolge der Datenbank ist unbekannt. Ohne
+/// Groß-/Kleinschreibung (<see cref="CaseInsensitive"/>) nur, wo SQLite <c>COLLATE NOCASE</c> nutzt (Kundennummer,
+/// Ablagepfad), sonst <see cref="CaseSensitive"/> wie der Binärvergleich von SQLite.</item>
+/// <item>Sperr-Trigger als <c>AFTER</c>-Trigger mit <c>THROW</c>; Vergleich byteweise (Groß-/Kleinschreibung und
+/// Leerzeichen am Ende zählen), da <c>IS DISTINCT FROM</c> erst ab SQL Server 2022 verfügbar ist.</item>
+/// <item>Rechnungs-PDFs in <c>invoice_documents</c> (nur Einfügen, nie Ändern oder Löschen).</item>
+/// <item>Schemaversion in <c>schema_info</c>; Änderungen nur mit neuer Version und Update-Skript der IT.</item>
+/// </list>
+/// </summary>
+internal static class SqlServerSchema
+{
+    /// <summary>Name des Datenbankschemas.</summary>
+    public const string Name = "ferdinand";
+
+    /// <summary>Datenbankrolle der Programmbenutzer (Lesen und Schreiben im Schema, keine DDL).</summary>
+    public const string Role = "ferdinand_benutzer";
+
+    /// <summary>Schemaversion (Tabelle <c>schema_info</c>).</summary>
+    public const int Version = 1;
+
+    public const string CaseInsensitive = "Latin1_General_100_CI_AS";
+    public const string CaseSensitive = "Latin1_General_100_CS_AS";
+
+    /// <summary>Fehlernummer der Sperr-Trigger (<c>THROW</c>, Meldung <see cref="SqlDialect.LockedMessage"/>).</summary>
+    public const int LockedErrorNumber = 50001;
+
+    private const string Cs = "COLLATE " + CaseSensitive;
+    private const string Ci = "COLLATE " + CaseInsensitive;
+    private static readonly string Locked = $"THROW {LockedErrorNumber}, N'{SqlDialect.LockedMessage}', 1;";
+
+    /// <summary>Byteweiser Vergleich einer Spalte (NULL-sicher über <c>INTERSECT</c>).</summary>
+    private static string Bytes(string alias, string column) => $"CAST({alias}.{column} AS varbinary(max))";
+
+    private static string LockTrigger()
+    {
+        var newValues = string.Join(", ", InvoiceMapping.LockedColumns.Select(c => Bytes("i", c)));
+        var oldValues = string.Join(", ", InvoiceMapping.LockedColumns.Select(c => Bytes("d", c)));
+        return $"""
+            CREATE TRIGGER {Name}.trg_invoices_locked ON {Name}.invoices AFTER UPDATE AS
+            BEGIN
+                SET NOCOUNT ON;
+                IF EXISTS (
+                    SELECT 1 FROM deleted d JOIN inserted i ON i.id = d.id
+                    WHERE d.status <> 'Draft'
+                      AND NOT (d.status = 'Finalized' AND i.status = 'Sent' AND i.sent_at IS NOT NULL
+                               AND EXISTS (SELECT {newValues}
+                                           INTERSECT
+                                           SELECT {oldValues})))
+                    {Locked}
+            END
+            """;
+    }
+
+    /// <summary>Batches zum Anlegen der Tabellen und Trigger (ohne Rolle und Prüfungen, siehe <see cref="SetupScript"/>).</summary>
+    public static IReadOnlyList<string> CreateBatches() =>
+    [
+        $"CREATE SCHEMA {Name} AUTHORIZATION dbo;",
+        $"""
+        CREATE TABLE {Name}.schema_info (
+            version  int NOT NULL
+        );
+
+        CREATE TABLE {Name}.senders (
+            id                  bigint IDENTITY(1, 1) NOT NULL CONSTRAINT pk_senders PRIMARY KEY,
+            short_name          nvarchar(max) {Cs} NOT NULL,
+            data                nvarchar(max) {Cs} NOT NULL,          -- JSON: SenderCompany
+            template_pdf        varbinary(max) NULL,
+            template_file_name  nvarchar(max) {Cs} NULL,
+            layout_json         nvarchar(max) {Cs} NULL,
+            updated_at          nvarchar(40) {Cs} NOT NULL
+        );
+
+        CREATE TABLE {Name}.recipients (
+            id               bigint IDENTITY(1, 1) NOT NULL CONSTRAINT pk_recipients PRIMARY KEY,
+            name             nvarchar(max) {Cs} NOT NULL,           -- für Suche
+            data             nvarchar(max) {Cs} NOT NULL,           -- JSON: Recipient
+            updated_at       nvarchar(40) {Cs} NOT NULL,
+            customer_number  nvarchar(400) {Ci} NULL                -- eindeutig ohne Groß-/Kleinschreibung
+        );
+        CREATE UNIQUE INDEX ux_recipients_customer_number ON {Name}.recipients(customer_number) WHERE customer_number IS NOT NULL;
+
+        CREATE TABLE {Name}.settings (
+            "key"  nvarchar(200) {Cs} NOT NULL CONSTRAINT pk_settings PRIMARY KEY,
+            value  nvarchar(max) {Cs} NOT NULL
+        );
+
+        CREATE TABLE {Name}.invoices (
+            id                        bigint IDENTITY(1, 1) NOT NULL CONSTRAINT pk_invoices PRIMARY KEY,
+            status                    nvarchar(20) {Cs} NOT NULL CONSTRAINT ck_invoices_status CHECK (status IN ('Draft', 'Finalized', 'Sent')),
+            kind                      nvarchar(20) {Cs} NOT NULL CONSTRAINT ck_invoices_kind CHECK (kind IN ('Invoice', 'Correction')),
+            sender_id                 bigint NOT NULL CONSTRAINT fk_invoices_sender REFERENCES {Name}.senders(id),
+            sender_snapshot           nvarchar(max) {Cs} NULL,       -- JSON, ab Finalisierung
+            recipient_id              bigint NULL,                  -- nur Verweis zur Wiederverwendung, kein FK
+            recipient                 nvarchar(max) {Cs} NOT NULL,   -- JSON: Recipient (Stand dieser Rechnung)
+            delivery_address          nvarchar(max) {Cs} NULL,       -- JSON: Address
+            number                    nvarchar(400) {Cs} NULL,
+            invoice_date              nvarchar(10) {Cs} NOT NULL,
+            service_date              nvarchar(10) {Cs} NULL,
+            service_period_start      nvarchar(10) {Cs} NULL,
+            service_period_end        nvarchar(10) {Cs} NULL,
+            order_number              nvarchar(max) {Cs} NULL,
+            buyer_reference           nvarchar(max) {Cs} NULL,
+            contact_person            nvarchar(max) {Cs} NULL,
+            corrected_invoice_number  nvarchar(max) {Cs} NULL,
+            corrected_invoice_date    nvarchar(10) {Cs} NULL,
+            payment_terms             nvarchar(max) {Cs} NULL,
+            due_date                  nvarchar(10) {Cs} NULL,
+            free_text                 nvarchar(max) {Cs} NULL,
+            gross_total               nvarchar(50) {Cs} NOT NULL,
+            created_at                nvarchar(40) {Cs} NOT NULL,
+            finalized_at              nvarchar(40) {Cs} NULL,
+            sent_at                   nvarchar(40) {Cs} NULL,
+            pdf_path                  nvarchar(400) {Ci} NULL,
+            pdf_sha256                nvarchar(64) {Cs} NULL,
+            corrected_invoice_id      bigint NULL CONSTRAINT fk_invoices_corrected REFERENCES {Name}.invoices(id),
+            is_cancellation           int NOT NULL CONSTRAINT df_invoices_is_cancellation DEFAULT 0
+                                      CONSTRAINT ck_invoices_is_cancellation CHECK (is_cancellation IN (0, 1)),
+            price_mode                nvarchar(10) {Cs} NOT NULL CONSTRAINT df_invoices_price_mode DEFAULT 'Gross'
+                                      CONSTRAINT ck_invoices_price_mode CHECK (price_mode IN ('Gross', 'Net')),
+            CONSTRAINT ck_invoices_final CHECK (status = 'Draft' OR (number IS NOT NULL AND sender_snapshot IS NOT NULL
+                                                AND finalized_at IS NOT NULL AND pdf_sha256 IS NOT NULL)),
+            CONSTRAINT ck_invoices_sent CHECK (status <> 'Sent' OR sent_at IS NOT NULL)
+        );
+        CREATE UNIQUE INDEX ux_invoices_sender_number ON {Name}.invoices(sender_id, number) WHERE status <> 'Draft';
+        CREATE INDEX ix_invoices_status ON {Name}.invoices(status);
+        CREATE INDEX ix_invoices_corrected ON {Name}.invoices(corrected_invoice_id) WHERE corrected_invoice_id IS NOT NULL;
+        -- NULL zählt in SQL Server als Wert: ohne Datei (PDF nur in der Datenbank) kein Eintrag im Index
+        CREATE UNIQUE INDEX ux_invoices_pdf_path ON {Name}.invoices(pdf_path) WHERE status <> 'Draft' AND pdf_path IS NOT NULL;
+
+        CREATE TABLE {Name}.invoice_lines (
+            invoice_id        bigint NOT NULL CONSTRAINT fk_invoice_lines_invoice REFERENCES {Name}.invoices(id) ON DELETE CASCADE,
+            position          int NOT NULL CONSTRAINT ck_invoice_lines_position CHECK (position BETWEEN 1 AND 3),
+            name              nvarchar(max) {Cs} NOT NULL,
+            description       nvarchar(max) {Cs} NULL,
+            quantity          nvarchar(50) {Cs} NOT NULL,
+            unit_key          nvarchar(20) {Cs} NOT NULL,
+            gross_unit_price  nvarchar(50) {Cs} NOT NULL,           -- Einzelpreis in der Preisart der Rechnung
+            tax_category      nvarchar(10) {Cs} NOT NULL,
+            tax_rate          nvarchar(20) {Cs} NOT NULL,
+            exemption_reason  nvarchar(max) {Cs} NULL,
+            CONSTRAINT pk_invoice_lines PRIMARY KEY (invoice_id, position)
+        );
+
+        -- Rechnungs-PDF, eingefügt in derselben Transaktion wie das Finalisieren
+        CREATE TABLE {Name}.invoice_documents (
+            invoice_id  bigint NOT NULL CONSTRAINT pk_invoice_documents PRIMARY KEY
+                        CONSTRAINT fk_invoice_documents_invoice REFERENCES {Name}.invoices(id),
+            pdf         varbinary(max) NOT NULL
+        );
+        """,
+        // GoBD: finalisierte Rechnungen und ihre PDFs sind unveränderlich
+        $"""
+        CREATE TRIGGER {Name}.trg_invoices_no_delete ON {Name}.invoices AFTER DELETE AS
+        BEGIN
+            SET NOCOUNT ON;
+            IF EXISTS (SELECT 1 FROM deleted WHERE status <> 'Draft')
+                {Locked}
+        END
+        """,
+        LockTrigger(),
+        $"""
+        CREATE TRIGGER {Name}.trg_lines_locked ON {Name}.invoice_lines AFTER INSERT, UPDATE, DELETE AS
+        BEGIN
+            SET NOCOUNT ON;
+            IF EXISTS (SELECT 1 FROM inserted l JOIN {Name}.invoices i ON i.id = l.invoice_id WHERE i.status <> 'Draft')
+            OR EXISTS (SELECT 1 FROM deleted l JOIN {Name}.invoices i ON i.id = l.invoice_id WHERE i.status <> 'Draft')
+                {Locked}
+        END
+        """,
+        $"""
+        CREATE TRIGGER {Name}.trg_invoice_documents_locked ON {Name}.invoice_documents AFTER UPDATE, DELETE AS
+        BEGIN
+            SET NOCOUNT ON;
+            {Locked}
+        END
+        """,
+        $"""
+        CREATE ROLE {Role} AUTHORIZATION dbo;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::{Name} TO {Role};
+        DENY INSERT, UPDATE, DELETE ON {Name}.schema_info TO {Role};
+        INSERT INTO {Name}.schema_info (version) VALUES ({Version});
+        """,
+    ];
+
+    /// <summary>
+    /// Einrichtungsskript für die IT (SQL Server Management Studio oder <c>sqlcmd</c>), Batches durch <c>GO</c> getrennt.
+    /// Bricht ohne Änderung ab, wenn Schema oder Rolle schon existieren.
+    /// </summary>
+    public static string SetupScript()
+    {
+        var batches = new List<string>
+        {
+            "SET ANSI_NULLS ON;\nSET QUOTED_IDENTIFIER ON;",
+            $"""
+            IF SCHEMA_ID(N'{Name}') IS NOT NULL OR DATABASE_PRINCIPAL_ID(N'{Role}') IS NOT NULL
+            BEGIN
+                RAISERROR(N'Schema {Name} oder Rolle {Role} existiert bereits – das Skript wurde nicht ausgeführt.', 16, 1);
+                SET NOEXEC ON;
+            END
+            """,
+        };
+        batches.AddRange(CreateBatches());
+        batches.Add("SET NOEXEC OFF;");
+        return Header + string.Join("\nGO\n\n", batches) + "\nGO\n" + Footer;
+    }
+
+    private const string Header = $"""
+        -- Ferdinand: Einrichtung der Datenbank auf SQL Server (ab 2019)
+        --
+        -- Legt in der aktuellen Datenbank das Schema {Name} mit Tabellen und Sperr-Triggern sowie die Rolle
+        -- {Role} an. Andere Schemata der Datenbank bleiben unberührt. Mit einem Konto mit Rechten zum Anlegen von
+        -- Schemata und Rollen (z. B. db_owner) in der Zieldatenbank ausführen:
+        --   sqlcmd -S <Server> -d <Datenbank> -E -i ferdinand-einrichtung.sql
+        -- Danach die Programmbenutzer berechtigen (siehe Ende des Skripts).
+        --
+        -- Dieses Skript wird aus dem Programmcode erzeugt (SqlServerSchema.SetupScript) – nicht von Hand ändern.
+
+
+        """;
+
+    private const string Footer = $"""
+
+        -- Programmbenutzer berechtigen (Platzhalter anpassen, einmalig je Windows-Gruppe):
+        --   CREATE LOGIN [DOMAENE\Ferdinand-Benutzer] FROM WINDOWS;                          -- falls noch kein Login existiert
+        --   CREATE USER [DOMAENE\Ferdinand-Benutzer] FOR LOGIN [DOMAENE\Ferdinand-Benutzer];
+        --   ALTER ROLE {Role} ADD MEMBER [DOMAENE\Ferdinand-Benutzer];
+        -- Die Rolle darf Daten lesen und schreiben, aber keine Tabellen oder Trigger ändern. Mitglieder von db_owner
+        -- oder sysadmin könnten die Sperr-Trigger abschalten – Programmbenutzer nicht in diese Rollen aufnehmen.
+        --
+        -- Notfall: vergessene Admin-PIN entfernen
+        --   DELETE FROM {Name}.settings WHERE "key" = N'admin_pin';
+
+        """;
+}

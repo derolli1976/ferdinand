@@ -1,12 +1,15 @@
 using Dapper;
 using Ferdinand.Core.Model;
-using Microsoft.Data.Sqlite;
 
 namespace Ferdinand.Data.Tests;
 
 /// <summary>Storno und Rechnungskorrektur mit festem Bezug, Korrekturstand, Sperre nach dem Finalisieren.</summary>
-public sealed class CorrectionTests : CorrectionTestBase
+public abstract class CorrectionTests(TestStore store) : CorrectionTestBase(store)
 {
+    public sealed class Sqlite() : CorrectionTests(TestStore.Sqlite());
+
+    public sealed class SqlServer() : CorrectionTests(TestStore.SqlServer());
+
     [Fact]
     public void CreateCorrection_SetsLinkFlagAndRefundNote_RoundTrips()
     {
@@ -98,11 +101,8 @@ public sealed class CorrectionTests : CorrectionTestBase
         var storno = _invoices.CreateCorrection(original, Today, cancellation: true);
         Finalize(storno, "ST-1");
 
-        using var c = _db.Open();
-        Assert.Contains("invoice_locked", Assert.Throws<SqliteException>(() =>
-            c.Execute("UPDATE invoices SET corrected_invoice_id = @other WHERE id = @storno;", new { other, storno })).Message);
-        Assert.Contains("invoice_locked", Assert.Throws<SqliteException>(() =>
-            c.Execute("UPDATE invoices SET is_cancellation = 0 WHERE id = @storno;", new { storno })).Message);
+        Assert.Contains("invoice_locked", _store.Fails("UPDATE {invoices} SET corrected_invoice_id = @other WHERE id = @storno;", new { other, storno }).Message);
+        Assert.Contains("invoice_locked", _store.Fails("UPDATE {invoices} SET is_cancellation = 0 WHERE id = @storno;", new { storno }).Message);
         // Finalized → Sent bleibt erlaubt
         _invoices.MarkSent(storno, DateTimeOffset.Now);
     }

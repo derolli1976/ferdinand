@@ -39,6 +39,9 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
   die Debug-EXE startet dann ebenfalls nur mit gesetztem `DOTNET_ROOT` (zum Ausprobieren lieber `publish` nutzen).
 - Integrationstests brauchen **Java 17+** und die Mustang-CLI: `tools/validator/get-mustang.ps1` (Jar nicht eingecheckt).
   Mustang meldet bei PDF/A-Fehlern trotzdem Gesamtstatus „valid“ → immer `isCompliant` und die Meldungen prüfen.
+- Data-Tests brauchen **SQL Server LocalDB 2019** (Einrichtung in `docs/ENTWICKLUNGSUMGEBUNG.md`, unter Windows 11
+  mit NVMe ggf. Registry-Fix + Neustart). Momentaufnahmen und Einrichtungsskript neu schreiben:
+  `dotnet test tests/Ferdinand.Data.Tests -e FERDINAND_UPDATE_SNAPSHOTS=1`.
 - Installer: Inno Setup 6, `installer/Ferdinand.iss`; Release läuft über `.github/workflows/release.yml` (Tag `v*`).
   Version für lokale Builds in `Directory.Build.props`.
 
@@ -49,6 +52,10 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
   neue Version, eine Migration in `SqliteDatabase.EnsureCreated` und eine neue Momentaufnahme. Einzige vorhandene
   Migration: Schema 4 (0.3.0) → 5, getestet mit `schema-v4.db`. Nie Migrationen entfernen, solange eine Datenbank
   dieses Standes im Einsatz sein kann – vorher beim Nutzer nachfragen.
+- **SQL Server** (Schema `ferdinand`, Version in `schema_info`, Kapitel 3.4 im Konzept): Das Programm führt keine DDL
+  aus. Strukturänderungen brauchen eine neue `SqlServerSchema.Version`, ein Update-Skript für die IT und neue
+  Momentaufnahmen (`sqlserver-schema-v*.txt`, `installer/sqlserver/ferdinand-einrichtung.sql`). Nur Sprachmittel von
+  SQL Server 2019 verwenden (kein `IS DISTINCT FROM`, kein `RTRIM` mit Zeichenliste).
 - Nach UI-Änderungen Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern. Das Skript sichert die echten
   Benutzereinstellungen und stellt sie danach wieder her.
 - UI-Sichtprüfung per PowerShell UI Automation + Screenshot; owned Windows hängen im UIA-Baum unter dem Hauptfenster.

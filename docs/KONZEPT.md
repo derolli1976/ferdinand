@@ -41,14 +41,14 @@ Ferdinand.App (WPF, MVVM) → Ferdinand.Application (Abläufe) → Ferdinand.Out
 | Projekt | Inhalt |
 |---|---|
 | `Ferdinand.Core` | Modell (`Invoice`, `SenderCompany`, `Recipient`), `InvoiceCalculator`, `TotalsBlock`, `InvoiceValidator`, `CorrectionRules`, Texte (`TaxTexts`, `PriceTexts`, `CorrectionTexts`), `ArchiveNames`, `CustomerNumbers`, `TextCleaner`, `VatIdFormat`, `Units` |
-| `Ferdinand.Data` | `Database` (abstrakt) mit `SqliteDatabase`, `SqliteSchema`; SQL-Dialekt `SqlDialect`/`SqliteDialect`; Repositories für Rechnungen, Absendefirmen, Empfänger, Einstellungen |
+| `Ferdinand.Data` | `Database` (abstrakt) mit `SqliteDatabase`/`SqliteSchema` und `SqlServerDatabase`/`SqlServerSchema`; SQL-Dialekt `SqlDialect` (`SqliteDialect`, `SqlServerDialect`); Repositories für Rechnungen, Absendefirmen, Empfänger, Einstellungen |
 | `Ferdinand.Output` | `InvoicePdfRenderer`, `PdfASanitizer`, `TemplateInspector`, `IEInvoiceWriter`/`ZugferdCsharpWriter`, `InvoiceDocumentGenerator`, `LayoutConfig`, `LayoutSample`, Rechnungsliste (Excel, PDF) |
 | `Ferdinand.Application` | `InvoiceWorkflow` (Prüfen, Vorschau, Finalisieren, Integrität, Briefbogen, Layout), `AppSettings`/`SettingsStore`, `SessionLock`, `AdminLock`, `DemoSeeder`/`DemoSession` |
 | `Ferdinand.App` | Fenster, ViewModels, `PdfWebView` (WebView2), `PdfRasterizer` (`Windows.Data.Pdf`) |
 
 Die Repositories kennen keine bestimmte Datenbank: Tabellennamen, abweichende SQL-Bausteine (Zeitsortierung, Begrenzung,
 JSON, Einfügen mit neuer Id, Fehlerauswertung) liefert `SqlDialect`, Schreibtransaktionen `Database.BeginWrite`
-(SQLite: `BEGIN IMMEDIATE`).
+(SQLite: `BEGIN IMMEDIATE`, SQL Server: exklusive Anwendungssperre, Kapitel 3.4).
 
 Rechnen und Prüfen sind UI-unabhängig und per Unit-Test abgedeckt. Native Desktop-App statt lokaler Web-App, weil
 sich auf einem Terminal Server sonst mehrere Sitzungen einen Port teilen müssten.
@@ -154,6 +154,34 @@ CHECK-Regeln verlangen für Nicht-Entwürfe Nummer, Snapshot, `finalized_at` und
   bleibt die Datenbank auf dem Terminal Server ohne Umstellung nutzbar.
 - **Regel für künftige Änderungen:** Strukturänderung nur mit neuer Schemaversion, Migration von der Vorversion und
   neuer Momentaufnahme. Ältere Programme lehnen die Datenbank danach ab – alle Benutzer gleichzeitig aktualisieren.
+
+### 3.4 SQL Server (`SqlServerSchema.cs`)
+
+Für den Mehrbenutzerbetrieb (bis 5 Benutzer, SQL Server ab 2019, Kompatibilitätsgrad 150). Noch nicht in der
+Oberfläche wählbar (Phase M4).
+
+- **Eigenes Schema `ferdinand`** in einer beliebigen, auch geteilten Datenbank; alle Abfragen nennen es ausdrücklich
+  (`SqlDialect.Table`). Tabellen und Spalten wie bei SQLite, Beträge und Zeitpunkte als Text.
+- **Einrichtung nur durch die IT:** `installer/sqlserver/ferdinand-einrichtung.sql` (wird aus `SqlServerSchema.SetupScript`
+  erzeugt, ein Test vergleicht beide; UTF-8 mit BOM für `sqlcmd`). Das Skript bricht ab, wenn Schema oder Rolle schon
+  existieren, und legt die Rolle `ferdinand_benutzer` an: Lesen/Schreiben im Schema, keine DDL, `schema_info`
+  schreibgeschützt. Das Programm führt nie DDL aus; `SqlServerDatabase.EnsureCreated` prüft nur Schema und Version
+  (`schema_info`) und meldet sonst „Einrichtungsskript“ bzw. „Update-Skript“ (`IncompatibleDatabaseException`).
+- **Sortierfolge je Spalte ausdrücklich**, unabhängig von der Datenbank: `Latin1_General_100_CS_AS`, nur Kundennummer
+  und Ablagepfad `…_CI_AS` (wie `COLLATE NOCASE`). Suchen (`LIKE`) ohne Groß-/Kleinschreibung über `SearchText`.
+- **Sperr-Trigger** als `AFTER`-Trigger mit `THROW 50001, 'invoice_locked'`; der Vergleich der gesperrten Spalten
+  (`InvoiceMapping.LockedColumns`, gemeinsam mit SQLite) ist byteweise (`varbinary` + `INTERSECT`), sodass auch
+  Groß-/Kleinschreibung, Leerzeichen am Ende und NULL ↔ Wert als Änderung gelten (`IS DISTINCT FROM` gibt es erst ab 2022).
+- **PDFs** in `invoice_documents` (nur Einfügen, Ändern/Löschen sperrt ein Trigger), gespeichert in derselben
+  Transaktion wie das Finalisieren (`MarkFinalized(…, pdf)`). Ohne Datei bleibt `pdf_path` leer; der eindeutige Index
+  zählt NULL nicht mit. SQLite speichert keine PDFs.
+- **Schreiben:** `BeginWrite` nimmt eine exklusive Anwendungssperre (`sp_getapplock`, Ende der Transaktion, 5 s
+  Wartezeit, danach `DatabaseBusyException`) – wie bei SQLite schreibt immer nur eine Sitzung, Deadlocks entfallen.
+- Fehler: eindeutige Indizes über Fehler 2601/2627 und den Indexnamen (Meldungstext hängt von der Serversprache ab).
+- Neue Id über `SCOPE_IDENTITY()` (`OUTPUT` ohne `INTO` ist bei Tabellen mit Triggern verboten); höchste Kundennummer
+  mit `TRY_CAST`; Dezimaltexte ohne `RTRIM` mit Zeichenliste (erst ab 2022).
+- Momentaufnahme der Struktur: `tests/Ferdinand.Data.Tests/sqlserver-schema-v1.txt`. Neu schreiben (auch das
+  Einrichtungsskript) mit Umgebungsvariable `FERDINAND_UPDATE_SNAPSHOTS=1`.
 
 ## 4. Rechenlogik (`InvoiceCalculator`)
 
@@ -460,13 +488,15 @@ das Netzlaufwerk. Eine Hash-Kette mit externem Kettenkopf wird bewusst nicht geb
 | Projekt | Schwerpunkt |
 |---|---|
 | `Ferdinand.Core.Tests` | Rechenkern (u. a. alle Cent-Beträge bei 19/7 % gegen Vergleichsrechnung, EN-Regeln, Mischfälle, Kleinstpreise, Bruchmengen, netto), Validator, Korrekturregeln, Summenblock, Namen |
-| `Ferdinand.Data.Tests` | verlustfreie Beträge unter de-DE, Sperr-Trigger gegen direktes SQL, Eindeutigkeit, Kundennummern, Finalisieren unter Konkurrenz, `SchemaCompatibilityTests` |
+| `Ferdinand.Data.Tests` | gegen **SQLite und SQL Server** (je Testklasse `+Sqlite`/`+SqlServer`, `TestStore`): verlustfreie Beträge unter de-DE, Sperr-Trigger gegen direktes SQL, Eindeutigkeit, Kundennummern, Finalisieren und Kundennummern unter Konkurrenz; `SchemaCompatibilityTests` (SQLite); `SqlServerTests`: Einrichtungsskript, Struktur, Versionsprüfung, byteweise Sperre, PDF-Tabelle, Rechte der Rolle, Schreibsperre |
 | `Ferdinand.Output.Tests` | XML je Steuerfall, Nachrechnung der Positionen aus dem XML, Überlauf/Überlappung, Bereinigung, Briefbogen-Prüfung, Listen (Excel gegen das Open-XML-Schema) |
 | `Ferdinand.Integration.Tests` | alle Beispielrechnungen (`Samples`) und Demo-PDFs gegen **Mustang** (EN 16931 + veraPDF), Gegenproben ohne Bereinigung, Briefbogen-Regeln, Ablauf mit Datenbank und Ablage, Sperre, Einstellungen |
 | `Ferdinand.App.Tests` | ViewModels: Maske, Liste, Stammdaten, Layout-Editor, PIN, Demo-Modus |
 | `Ferdinand.TestSupport` | gemeinsame Beispielrechnungen, Test-Briefbögen, Pfade, Temp-Ordner |
 
-Testframework xUnit 2.9. Die Integrationstests brauchen Java 17+ und die Mustang-CLI 2.26.0
+Testframework xUnit 2.9. Die Data-Tests brauchen **SQL Server LocalDB 2019** (`docs/ENTWICKLUNGSUMGEBUNG.md`); jede
+Testdatenbank wird mit dem Einrichtungsskript, binärer Standard-Sortierfolge und Kompatibilitätsgrad 150 angelegt
+(Instanz per `FERDINAND_LOCALDB` wählbar, in CI eine eigene 2019-Instanz). Die Integrationstests brauchen Java 17+ und die Mustang-CLI 2.26.0
 (`tools/validator/get-mustang.ps1`; Jar nicht eingecheckt). **Fallstrick:** Mustang meldet auch bei verletztem PDF/A
 den Gesamtstatus „valid“ – die Tests verlangen `isCompliant=true` aus dem veraPDF-Teil **und** null Fehler/Warnungen
 im gesamten Bericht. Validierungswerkzeuge laufen nur in Entwicklung und Test, nie im Programm. Nach UI-Änderungen
@@ -499,19 +529,27 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-24 | Gleichzeitiges Bearbeiten: Konfliktprüfung beim Speichern und „Aktualisieren“, keine Live-Aktualisierung | bei höchstens 5 Benutzern ausreichend |
 | 2026-11-24 | Umstellung vor Auslieferung von 1.0.0 | noch keine Kundendaten zu übernehmen |
 | 2026-11-24 | SQL Server: Schema fest `ferdinand`; Verbindung in den Einstellungen (Vorgabedatei möglich); Beträge als Text; Programmrolle ohne DDL-Rechte, Schema-Updates per Skript der IT; kein Datenordner, PIN-Notfall per SQL | einheitliche Abfragen; zentral einrichtbar; Trigger nicht vom Programm abschaltbar |
-| 2026-11-24 | Ablage der Rechnungs-PDFs bei SQL Server wählbar: nur in der Datenbank oder zusätzlich im Dateisystem | manueller Versand per Outlook braucht Dateien |
+| 2026-11-24 | Ablage der Rechnungs-PDFs bei SQL Server wählbar: nur in der Datenbank oder zusätzlich im Dateisystem; Einstellung für alle Benutzer in der Datenbank, mit Admin-PIN geschützt; SQLite bleibt beim Dateisystem | manueller Versand per Outlook braucht Dateien |
+| 2026-11-24 | Maßgeblich ist das PDF in der Datenbank (Prüfen, Drucken, Öffnen); die Datei wird beim Finalisieren geschrieben, zusätzlich gegen den Hash geprüft und bei Bedarf auf Knopfdruck neu erzeugt | eine Quelle der Wahrheit; Datei nur für den Versand |
+| 2026-11-24 | Zielsystem SQL Server 2019 (Kompatibilitätsgrad 150); Tests gegen LocalDB, Pflicht in der Entwicklungsumgebung | keine Sprachmittel ab 2022 (`IS DISTINCT FROM`, `RTRIM` mit Zeichenliste) |
 
 ## 13. Offene Punkte und nächste Schritte
 
-**Geplant: Mehrbenutzerbetrieb mit SQL Server** (Entscheidungen in Kapitel 12; Schätzung 15–25 Personentage):
+**Geplant: Mehrbenutzerbetrieb mit SQL Server** (Entscheidungen in Kapitel 12; Schätzung 17–28 Personentage inkl. PDF-Ablage in der Datenbank):
 
 | Phase | Inhalt |
 |---|---|
 | M1 | Datenschicht für zwei Datenbanken vorbereiten (Verbindung, SQL-Dialekt, Fehlerübersetzung); reines Umbauen, SQLite-Verhalten und Schema 5 unverändert |
-| M2 | SQL-Server-Schema im Schema `ferdinand` (Tabellen, gefilterte Indizes, GoBD-Trigger als `AFTER` mit `THROW`, Versionstabelle), Repositories für SQL Server, Einrichtungsskript mit Rolle ohne DDL-Rechte, Data-Tests gegen beide Datenbanken (LocalDB) |
+| M2 | SQL-Server-Schema im Schema `ferdinand` (Tabellen, gefilterte Indizes, GoBD-Trigger als `AFTER` mit `THROW`, Versionstabelle, Tabelle für Rechnungs-PDFs), Repositories für SQL Server, Einrichtungsskript mit Rolle ohne DDL-Rechte, Data-Tests gegen beide Datenbanken (LocalDB, Kompatibilitätsgrad 150) |
 | M3 | Mehrbenutzer-Logik: Sitzungssperre nur bei SQLite; Konfliktprüfung beim Speichern (Rechnungen über `Fingerprint`, Stammdaten über `updated_at`); Kundennummer atomar; verständliche Meldung bei doppelter Rechnungsnummer; „Aktualisieren“; Ablehnung älterer Programmversionen; Konkurrenztests |
-| M4 | Einstellungen und Oberfläche (Datenbankart, Server, Datenbank, Verbindungstest, Meldungen bei Ausfall, PDF-Ablage nur Datenbank oder zusätzlich Dateisystem); PDF aus der Datenbank öffnen, drucken und für den Versand bereitstellen; Datenübernahme SQLite → SQL Server mit Abgleich von Prüfsummen und Ablagepfaden |
+| M4 | Einstellungen und Oberfläche (Datenbankart, Server, Datenbank, Verbindungstest, Meldungen bei Ausfall, Wahl der PDF-Ablage); PDF aus der Datenbank öffnen, drucken und für den Versand bereitstellen; Datenübernahme SQLite → SQL Server mit Abgleich von Prüfsummen und Ablagepfaden |
 | M5 | Anleitungen, Konzept, Installer, Bildschirmfotos; Test auf dem Terminal Server |
+
+**Stand 2026-11-24:** M1 erledigt. M2 ist geschrieben (Schema, Dialekt, Einrichtungsskript, Tests gegen beide
+Datenbanken), die **SQL-Server-Tests sind aber noch nie gelaufen** (LocalDB fehlte bzw. startete wegen der
+NVMe-Sektorgröße nicht). Nächste Schritte: LocalDB einrichten (`docs/ENTWICKLUNGSUMGEBUNG.md`), dann
+`dotnet test tests/Ferdinand.Data.Tests -e FERDINAND_UPDATE_SNAPSHOTS=1` (erzeugt `sqlserver-schema-v1.txt`), Fehler
+beheben, alle Tests grün, M2-Bericht mit Rückfragen (u. a. Zertifikat des Produktivservers / `TrustServerCertificate`).
 
 **Fachlich mit der Steuerberatung zu bestätigen:**
 

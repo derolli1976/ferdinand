@@ -11,6 +11,7 @@ Hauptrechner. Alles, was dafür nötig ist, steht hier oder liegt im Repo – es
 | VS Code | Editor | |
 | .NET 10 SDK (x64) | Bauen und Testen | Systemweit installieren, dann ist kein `DOTNET_ROOT` nötig |
 | Java 17 oder neuer (z. B. Temurin oder Microsoft OpenJDK) | Integrationstests (Mustang) | `java -version` muss ≥ 17 zeigen |
+| SQL Server 2019 LocalDB | Tests der Datenschicht gegen SQL Server | Pflicht; siehe unten. Version 2019 wie der Produktivserver |
 | PowerShell 7 (`pwsh`) | Skripte wie auf dem Hauptrechner und in der Release-Action | Die Skripte im Repo laufen dank UTF-8-BOM auch unter Windows PowerShell 5.1. winget installiert `pwsh` evtl. als App-Paket (`%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe`), nicht unter `C:\Program Files\PowerShell\7` |
 | Inno Setup 6 | nur für den Installer lokal | optional, sonst baut ihn die Release-Action. winget installiert es evtl. benutzerlokal: `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
 | GitHub CLI `gh` | Releases, PRs | optional, danach `gh auth login` |
@@ -20,6 +21,28 @@ Kurz per `winget` (PowerShell):
 ```powershell
 winget install Git.Git Microsoft.VisualStudioCode Microsoft.DotNet.SDK.10 EclipseAdoptium.Temurin.17.JDK Microsoft.PowerShell
 winget install JRSoftware.InnoSetup GitHub.cli   # optional
+```
+
+### SQL Server LocalDB 2019
+
+LocalDB ist nicht per `winget` erhältlich. Das MSI direkt von Microsoft laden (Signatur „Microsoft Corporation“ prüfen)
+und mit Adminrechten installieren:
+
+```powershell
+Invoke-WebRequest https://download.microsoft.com/download/7/c/1/7c14e92e-bdcb-4f89-b7cf-93543e7112d1/SqlLocalDB.msi -OutFile SqlLocalDB.msi
+(Get-AuthenticodeSignature SqlLocalDB.msi).Status          # muss "Valid" sein
+msiexec /i SqlLocalDB.msi IACCEPTSQLLOCALDBLICENSETERMS=YES /qb
+& "C:\Program Files\Microsoft SQL Server\150\Tools\Binn\SqlLocalDB.exe" start MSSQLLocalDB
+```
+
+**Windows 11 mit NVMe-SSD:** Startet die Instanz nicht und steht im Protokoll
+(`%LOCALAPPDATA%\Microsoft\Microsoft SQL Server Local DB\Instances\MSSQLLocalDB\error.log`) „misaligned log IOs“,
+meldet die SSD eine Sektorgröße über 4 KB. Abhilfe laut Microsoft (als Administrator, danach **neu starten**):
+
+```powershell
+$k = 'HKLM:\SYSTEM\CurrentControlSet\Services\stornvme\Parameters\Device'
+New-Item -Path $k -Force | Out-Null
+New-ItemProperty -Path $k -Name ForcedPhysicalSectorSizeInBytes -PropertyType MultiString -Value '* 4095' -Force
 ```
 
 ## 2. Repo holen und vorbereiten

@@ -1,23 +1,27 @@
 using Dapper;
 using Ferdinand.Core.Model;
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
+using System.Text.Json.Nodes;
 
 namespace Ferdinand.Data.Tests;
 
 /// <summary>Preisart (brutto/netto) je Absendefirma und Rechnung.</summary>
-public sealed class PriceModeTests : IDisposable
+public abstract class PriceModeTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-tests", Guid.NewGuid().ToString("N"));
-    private readonly SqliteDatabase _db;
+    public sealed class Sqlite() : PriceModeTests(TestStore.Sqlite());
+
+    public sealed class SqlServer() : PriceModeTests(TestStore.SqlServer());
+
+    private readonly TestStore _store;
+    private readonly Database _db;
     private readonly InvoiceRepository _invoices;
     private readonly SenderRepository _senders;
     private readonly long _senderId;
 
-    public PriceModeTests()
+    private PriceModeTests(TestStore store)
     {
-        Directory.CreateDirectory(_dir);
-        _db = new SqliteDatabase(Path.Combine(_dir, "test.db"));
-        _db.EnsureCreated();
+        _store = store;
+        _db = store.Db;
         _invoices = new InvoiceRepository(_db);
         _senders = new SenderRepository(_db);
         _senderId = _senders.Insert(Sender() with { PriceMode = PriceMode.Net });
@@ -25,8 +29,8 @@ public sealed class PriceModeTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
+        _store.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     private static SenderCompany Sender() => new()
@@ -59,15 +63,16 @@ public sealed class PriceModeTests : IDisposable
     public void Sender_PriceMode_RoundTrips_AsTextInJson()
     {
         Assert.Equal(PriceMode.Net, _senders.Get(_senderId)!.PriceMode);
-        using var c = _db.Open();
-        Assert.Contains("\"PriceMode\":\"Net\"", c.ExecuteScalar<string>("SELECT data FROM senders WHERE id = @_senderId;", new { _senderId }));
+        Assert.Contains("\"PriceMode\":\"Net\"", _store.Scalar<string>("SELECT data FROM {senders} WHERE id = @_senderId;", new { _senderId }));
     }
 
     [Fact]
     public void Sender_WithoutPriceModeInJson_IsGross()
     {
-        using (var c = _db.Open())
-            c.Execute("UPDATE senders SET data = json_remove(data, '$.PriceMode') WHERE id = @_senderId;", new { _senderId });
+        // Stand vor Einführung der Preisart: Eigenschaft fehlt im JSON
+        var json = JsonNode.Parse(_store.Scalar<string>("SELECT data FROM {senders} WHERE id = @_senderId;", new { _senderId })!)!.AsObject();
+        Assert.True(json.Remove("PriceMode"));
+        _store.Execute("UPDATE {senders} SET data = @data WHERE id = @_senderId;", new { data = json.ToJsonString(), _senderId });
         Assert.Equal(PriceMode.Gross, _senders.Get(_senderId)!.PriceMode);
     }
 
@@ -124,13 +129,9 @@ public sealed class PriceModeTests : IDisposable
     public void PriceMode_IsLockedAfterFinalize_SendingStillAllowed()
     {
         var id = Finalized(PriceMode.Net, "RE-1");
-        using (var c = _db.Open())
-        {
-            Assert.Contains("invoice_locked", Assert.Throws<SqliteException>(() =>
-                c.Execute("UPDATE invoices SET price_mode = 'Gross' WHERE id = @id;", new { id })).Message);
-            Assert.Throws<SqliteException>(() => c.Execute(
-                "UPDATE invoices SET status = 'Sent', sent_at = '2026-11-25T10:00:00.0000000+01:00', price_mode = 'Gross' WHERE id = @id;", new { id }));
-        }
+        Assert.Contains("invoice_locked", _store.Fails("UPDATE {invoices} SET price_mode = 'Gross' WHERE id = @id;", new { id }).Message);
+        _store.Fails(
+            "UPDATE {invoices} SET status = 'Sent', sent_at = '2026-11-25T10:00:00.0000000+01:00', price_mode = 'Gross' WHERE id = @id;", new { id });
         _invoices.MarkSent(id, DateTimeOffset.Now);
         Assert.Equal(PriceMode.Net, _invoices.Get(id)!.PriceMode);
     }
@@ -139,7 +140,6 @@ public sealed class PriceModeTests : IDisposable
     public void PriceMode_CheckConstraint_RejectsUnknownValues()
     {
         var id = _invoices.CreateDraft(Draft(PriceMode.Net));
-        using var c = _db.Open();
-        Assert.Throws<SqliteException>(() => c.Execute("UPDATE invoices SET price_mode = 'Brutto' WHERE id = @id;", new { id }));
+        _store.Fails("UPDATE {invoices} SET price_mode = 'Brutto' WHERE id = @id;", new { id });
     }
 }

@@ -29,7 +29,7 @@ public sealed class RecipientRepository(Database db)
             SELECT {Sql.ToInteger("customer_number")} AS n FROM {Sql.Recipients}
             WHERE {Sql.IsShortDigits("customer_number", CustomerNumbers.MaxAutoDigits)}
             UNION ALL
-            SELECT {Sql.ToInteger("value")} FROM {Sql.Settings} WHERE key = '{HighestNumberKey}') AS numbers;
+            SELECT {Sql.ToInteger("value")} FROM {Sql.Settings} WHERE "key" = '{HighestNumberKey}') AS numbers;
         """;
 
     /// <summary>
@@ -105,7 +105,7 @@ public sealed class RecipientRepository(Database db)
         var pattern = Sql.LikeContains(term);
         return c.Query<Row>($"""
                 SELECT {Columns} FROM {Sql.Recipients}
-                WHERE name LIKE @pattern ESCAPE '\' OR customer_number LIKE @pattern ESCAPE '\'
+                WHERE {Sql.SearchText("name")} LIKE @pattern ESCAPE '\' OR {Sql.SearchText("customer_number")} LIKE @pattern ESCAPE '\'
                 ORDER BY {Sql.Chronological("updated_at")} DESC, id DESC {Sql.Limit("@limit")};
                 """, new { pattern, limit = SqlDialect.LimitValue(limit) })
             .Select(r => ToModel(r)!)

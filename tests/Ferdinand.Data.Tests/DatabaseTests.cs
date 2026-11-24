@@ -50,6 +50,26 @@ public sealed class DatabaseTests : IDisposable
         Assert.Single(Directory.GetFiles(_dir));
     }
 
+    [Fact]
+    public void Amounts_AreStoredAsText_AndPdfsAreNotStored()
+    {
+        var db = Create("text.db");
+        var senderId = new SenderRepository(db).Insert(new Ferdinand.Core.Model.SenderCompany { ShortName = "F" });
+        var invoices = new InvoiceRepository(db);
+        var id = invoices.CreateDraft(new Ferdinand.Core.Model.Invoice
+        {
+            SenderId = senderId, InvoiceDate = new DateOnly(2026, 11, 24), Number = "RE-1",
+            Lines = [new() { Name = "A", Quantity = 1.5m, UnitKey = "STK", UnitPrice = 2.50m }],
+        });
+        using (var c = db.Open())
+            Assert.Equal("text", c.ExecuteScalar<string>("SELECT typeof(quantity) FROM invoice_lines LIMIT 1"));
+
+        // SQLite legt PDFs nur im Dateisystem ab
+        Assert.Throws<NotSupportedException>(() =>
+            invoices.MarkFinalized(id, new Ferdinand.Core.Model.SenderCompany(), "RE-1.pdf", "hash", DateTimeOffset.Now, pdf: [1]));
+        Assert.Null(invoices.GetPdf(id));
+    }
+
     [Theory]
     [InlineData(SqliteSchema.Version + 1, "neueren Programmversion")]
     [InlineData(3, "unbekannte Schemaversion")]
@@ -61,7 +81,7 @@ public sealed class DatabaseTests : IDisposable
 
         var ex = Assert.Throws<IncompatibleDatabaseException>(db.EnsureCreated);
         Assert.Contains(expected, ex.Message);
-        Assert.Equal(db.FilePath, ex.FilePath);
+        Assert.Equal(db.FilePath, ex.Location);
         Assert.Equal(version, UserVersion(db));
     }
 

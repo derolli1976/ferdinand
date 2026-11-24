@@ -18,6 +18,19 @@ internal static class InvoiceMapping
         "free_text", "gross_total", "corrected_invoice_id", "is_cancellation", "price_mode",
     ];
 
+    /// <summary>
+    /// Spalten, die sich nach dem Finalisieren nicht mehr ändern dürfen (alle außer status und sent_at). Grundlage der
+    /// Sperr-Trigger aller Datenbanken.
+    /// </summary>
+    public static readonly string[] LockedColumns =
+    [
+        "id", "kind", "sender_id", "sender_snapshot", "recipient_id", "recipient", "delivery_address",
+        "number", "invoice_date", "service_date", "service_period_start", "service_period_end",
+        "order_number", "buyer_reference", "contact_person", "corrected_invoice_number", "corrected_invoice_date",
+        "payment_terms", "due_date", "free_text", "gross_total", "created_at", "finalized_at", "pdf_path", "pdf_sha256",
+        "corrected_invoice_id", "is_cancellation", "price_mode",
+    ];
+
     /// <summary>Beim Ändern eines Entwurfs: ohne Art und Bezug (BT-25/26 bleiben für Korrekturen zu Altrechnungen änderbar).</summary>
     public static readonly string[] UpdateColumns =
         HeaderColumns.Except(["kind", "corrected_invoice_id", "is_cancellation"]).ToArray();

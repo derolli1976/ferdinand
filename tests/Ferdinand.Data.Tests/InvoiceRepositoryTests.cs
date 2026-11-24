@@ -1,23 +1,28 @@
 using System.Globalization;
 using Dapper;
 using Ferdinand.Core.Model;
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 
 namespace Ferdinand.Data.Tests;
 
-public sealed class InvoiceRepositoryTests : IDisposable
+/// <summary>Rechnungen und Stammdaten, gegen SQLite und SQL Server.</summary>
+public abstract class InvoiceRepositoryTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-tests", Guid.NewGuid().ToString("N"));
-    private readonly SqliteDatabase _db;
+    public sealed class Sqlite() : InvoiceRepositoryTests(TestStore.Sqlite());
+
+    public sealed class SqlServer() : InvoiceRepositoryTests(TestStore.SqlServer());
+
+    private readonly TestStore _store;
+    private readonly Database _db;
     private readonly InvoiceRepository _invoices;
     private readonly SenderRepository _senders;
     private readonly RecipientRepository _recipients;
     private readonly long _senderId;
 
-    public InvoiceRepositoryTests()
+    private InvoiceRepositoryTests(TestStore store)
     {
-        _db = new SqliteDatabase(Path.Combine(_dir, "test.db"));
-        _db.EnsureCreated();
+        _store = store;
+        _db = store.Db;
         _invoices = new InvoiceRepository(_db);
         _senders = new SenderRepository(_db);
         _recipients = new RecipientRepository(_db);
@@ -26,8 +31,8 @@ public sealed class InvoiceRepositoryTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
+        _store.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     // ------------------------------------------------------------------ Testdaten
@@ -73,11 +78,7 @@ public sealed class InvoiceRepositoryTests : IDisposable
         return id;
     }
 
-    private SqliteException RawSqlFails(string sql, object? args = null)
-    {
-        using var c = _db.Open();
-        return Assert.Throws<SqliteException>(() => c.Execute(sql, args));
-    }
+    private DbException RawSqlFails(string sql, object? args = null) => _store.Fails(sql, args);
 
     // ------------------------------------------------------------------ Verlustfreie Speicherung
 
@@ -98,9 +99,8 @@ public sealed class InvoiceRepositoryTests : IDisposable
             Assert.Equal(1.5m, loaded.Lines[2].Quantity);
 
             using var c = _db.Open();
-            var stored = c.Query<string>("SELECT gross_unit_price FROM invoice_lines WHERE invoice_id = @id ORDER BY position", new { id }).ToList();
+            var stored = c.Query<string>(_store.Raw("SELECT gross_unit_price FROM {invoice_lines} WHERE invoice_id = @id ORDER BY position"), new { id }).ToList();
             Assert.Equal(["12.50", "0.0279", "10.5044"], stored);
-            Assert.Equal("text", c.ExecuteScalar<string>("SELECT typeof(quantity) FROM invoice_lines LIMIT 1"));
         }
         finally
         {
@@ -187,15 +187,15 @@ public sealed class InvoiceRepositoryTests : IDisposable
     }
 
     [Theory]
-    [InlineData("UPDATE invoices SET free_text = 'x' WHERE id = @id")]
-    [InlineData("UPDATE invoices SET status = 'Draft' WHERE id = @id")]
-    [InlineData("UPDATE invoices SET gross_total = '0' WHERE id = @id")]
-    [InlineData("UPDATE invoices SET price_mode = 'Net' WHERE id = @id")]
-    [InlineData("UPDATE invoices SET status = 'Sent', sent_at = '2026-11-22T10:00:00.0000000+01:00', number = 'X' WHERE id = @id")]
-    [InlineData("DELETE FROM invoices WHERE id = @id")]
-    [InlineData("UPDATE invoice_lines SET gross_unit_price = '1' WHERE invoice_id = @id")]
-    [InlineData("DELETE FROM invoice_lines WHERE invoice_id = @id")]
-    [InlineData("INSERT INTO invoice_lines (invoice_id, position, name, quantity, unit_key, gross_unit_price, tax_category, tax_rate) VALUES (@id, 3, 'x', '1', 'STK', '1', 'S', '19')")]
+    [InlineData("UPDATE {invoices} SET free_text = 'x' WHERE id = @id")]
+    [InlineData("UPDATE {invoices} SET status = 'Draft' WHERE id = @id")]
+    [InlineData("UPDATE {invoices} SET gross_total = '0' WHERE id = @id")]
+    [InlineData("UPDATE {invoices} SET price_mode = 'Net' WHERE id = @id")]
+    [InlineData("UPDATE {invoices} SET status = 'Sent', sent_at = '2026-11-22T10:00:00.0000000+01:00', number = 'X' WHERE id = @id")]
+    [InlineData("DELETE FROM {invoices} WHERE id = @id")]
+    [InlineData("UPDATE {invoice_lines} SET gross_unit_price = '1' WHERE invoice_id = @id")]
+    [InlineData("DELETE FROM {invoice_lines} WHERE invoice_id = @id")]
+    [InlineData("INSERT INTO {invoice_lines} (invoice_id, position, name, quantity, unit_key, gross_unit_price, tax_category, tax_rate) VALUES (@id, 3, 'x', '1', 'STK', '1', 'S', '19')")]
     public void Finalized_IsLockedAgainstRawSql(string sql)
     {
         var id = _invoices.CreateDraft(Draft() with { Lines = Draft().Lines.Take(2).ToList() });
@@ -216,8 +216,8 @@ public sealed class InvoiceRepositoryTests : IDisposable
         Assert.Equal(InvoiceStatus.Sent, inv.Status);
         Assert.Equal(sentAt, inv.SentAt);
 
-        RawSqlFails("UPDATE invoices SET status = 'Finalized' WHERE id = @id", new { id });
-        RawSqlFails("UPDATE invoices SET sent_at = '2027-01-01T00:00:00.0000000+00:00' WHERE id = @id", new { id });
+        RawSqlFails("UPDATE {invoices} SET status = 'Finalized' WHERE id = @id", new { id });
+        RawSqlFails("UPDATE {invoices} SET sent_at = '2027-01-01T00:00:00.0000000+00:00' WHERE id = @id", new { id });
         Assert.Throws<InvalidOperationException>(() => _invoices.MarkSent(id, sentAt));
     }
 
@@ -412,21 +412,20 @@ public sealed class InvoiceRepositoryTests : IDisposable
 
     private void SetCreatedAt(long id, string createdAt)
     {
-        using var c = _db.Open();
-        c.Execute("UPDATE invoices SET created_at = @createdAt WHERE id = @id;", new { id, createdAt });
+        _store.Execute("UPDATE {invoices} SET created_at = @createdAt WHERE id = @id;", new { id, createdAt });
     }
 
-    [Fact]
-    public void Julianday_ParsesStoredTimestampFormat_WithOffset()
+    [Theory]
+    [InlineData(AfterSwitch, BeforeSwitch)]
+    [InlineData("2026-11-24T10:00:00.1234567+01:00", "2026-11-24T10:00:00.1000000+01:00")]
+    [InlineData("2026-11-24T10:00:00.0000000+00:00", "2026-11-24T10:59:59.0000000+01:00")]
+    public void Chronological_ParsesStoredTimestampFormat_WithOffset(string later, string earlier)
     {
         // Format von DbText.Time ("O"): 7 Nachkommastellen und Offset
         Assert.Equal(AfterSwitch, DbText.Time(new DateTimeOffset(2026, 10, 25, 2, 10, 0, TimeSpan.FromHours(1))));
-        using var c = _db.Open();
-        Assert.Equal(1L, c.ExecuteScalar<long>(
-            "SELECT julianday(@a) = julianday('2026-10-25 01:10:00') AND julianday(@b) = julianday('2026-10-25 00:30:00');",
-            new { a = AfterSwitch, b = BeforeSwitch }));
-        Assert.Equal(1L, c.ExecuteScalar<long>(
-            "SELECT julianday('2026-11-24T10:00:00.1234567+01:00') > julianday('2026-11-24T10:00:00.1000000+01:00');"));
+        var sql = $"SELECT CASE WHEN {_store.Sql.Chronological("@a")} > {_store.Sql.Chronological("@b")} THEN 1 ELSE 0 END;";
+        Assert.Equal(1L, _store.Scalar<long>(sql, new { a = later, b = earlier }));
+        Assert.Equal(0L, _store.Scalar<long>(sql, new { a = earlier, b = later }));
     }
 
     [Fact]
@@ -458,11 +457,8 @@ public sealed class InvoiceRepositoryTests : IDisposable
     {
         var later = _recipients.Insert(new Recipient { Address = new Address { Name = "Neu GmbH" } });
         var earlier = _recipients.Insert(new Recipient { Address = new Address { Name = "Alt GmbH" } });
-        using (var c = _db.Open())
-        {
-            c.Execute("UPDATE recipients SET updated_at = @t WHERE id = @id;", new { id = later, t = AfterSwitch });
-            c.Execute("UPDATE recipients SET updated_at = @t WHERE id = @id;", new { id = earlier, t = BeforeSwitch });
-        }
+        _store.Execute("UPDATE {recipients} SET updated_at = @t WHERE id = @id;", new { id = later, t = AfterSwitch });
+        _store.Execute("UPDATE {recipients} SET updated_at = @t WHERE id = @id;", new { id = earlier, t = BeforeSwitch });
 
         Assert.Equal(["Neu GmbH", "Alt GmbH"], _recipients.Search(null).Select(r => r.Address.Name));
     }
@@ -491,25 +487,52 @@ public sealed class InvoiceRepositoryTests : IDisposable
 
     [Fact]
     public void ForeignKeys_AreEnforced() =>
-        Assert.Throws<SqliteException>(() => _invoices.CreateDraft(Draft(senderId: 999)));
-
-    [Fact]
-    public void JournalMode_IsNotWal()
-    {
-        using var c = _db.Open();
-        Assert.NotEqual("wal", c.ExecuteScalar<string>("PRAGMA journal_mode;"), StringComparer.OrdinalIgnoreCase);
-    }
+        Assert.ThrowsAny<DbException>(() => _invoices.CreateDraft(Draft(senderId: 999)));
 
     [Fact]
     public void LockTrigger_CoversEveryInvoiceColumn()
     {
-        // Schutz für spätere Migrationen: jede neue Spalte muss in die Sperrliste (SqliteSchema.LockedInvoiceColumns)
+        // Schutz für spätere Migrationen: jede neue Spalte muss in die Sperrliste (InvoiceMapping.LockedColumns), aus der
+        // die Sperr-Trigger aller Datenbanken erzeugt werden
         using var c = _db.Open();
-        var columns = c.Query<string>("SELECT name FROM pragma_table_info('invoices')").ToHashSet();
-        var trigger = c.ExecuteScalar<string>("SELECT sql FROM sqlite_master WHERE name = 'trg_invoices_locked'")!;
+        using var reader = c.ExecuteReader(_store.Raw("SELECT * FROM {invoices} WHERE 1 = 0;"));
+        var columns = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).Except(["status", "sent_at"]);
+        Assert.Equal(columns.Order(), InvoiceMapping.LockedColumns.Order());
+    }
 
-        foreach (var col in columns.Except(["status", "sent_at"]))
-            Assert.Contains($"NEW.{col} IS OLD.{col}", trigger);
+    [Theory]
+    [InlineData("10.50", "10.5")]
+    [InlineData("1.10", "1.1")]
+    [InlineData("3.0", "3")]
+    [InlineData("0.000", "0")]
+    [InlineData("100", "100")]
+    [InlineData("100.00", "100")]
+    [InlineData("0.0279", "0.0279")]
+    public void TrimDecimal_RemovesOnlyTrailingFractionZeros(string value, string expected) =>
+        Assert.Equal(expected, _store.Scalar<string>($"SELECT {_store.Sql.TrimDecimal("@value")};", new { value }));
+
+    [Fact]
+    public void Search_IgnoresCase_ForNumberRecipientAndCustomerNumber()
+    {
+        var id = _invoices.CreateDraft(Draft("RE-2026-0042") with
+        {
+            Recipient = new Recipient { CustomerNumber = "Kd-77", Address = new Address { Name = "Kunde AG", Street = "Weg 5", Postcode = "54321", City = "Stadt" } },
+        });
+        Assert.Equal([id], _invoices.List(search: "re-2026-0042").Select(s => s.Id));
+        Assert.Equal([id], _invoices.List(search: "KUNDE").Select(s => s.Id));
+        Assert.Equal([id], _invoices.List(search: "kd-77").Select(s => s.Id));
+        Assert.Empty(_invoices.List(search: "[K]unde")); // Platzhalter gelten wörtlich
+    }
+
+    [Fact]
+    public void FinalizedWithoutArchivePath_IsAllowedSeveralTimes()
+    {
+        // PDF nur in der Datenbank: kein Ablagepfad – der eindeutige Index darf NULL nicht als Wert zählen
+        var a = _invoices.CreateDraft(Draft("RE-1"));
+        var b = _invoices.CreateDraft(Draft("RE-2"));
+        _invoices.MarkFinalized(a, Sender(), null, "hash", DateTimeOffset.Now);
+        _invoices.MarkFinalized(b, Sender(), null, "hash", DateTimeOffset.Now);
+        Assert.Null(_invoices.Get(b)!.PdfPath);
     }
 
     [Fact]

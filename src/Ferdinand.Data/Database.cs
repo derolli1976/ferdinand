@@ -4,7 +4,8 @@ using Dapper;
 namespace Ferdinand.Data;
 
 /// <summary>
-/// Zugang zu einem Ferdinand-Datenbestand. Umsetzung: <see cref="SqliteDatabase"/> (Datei, Einzelplatz und Demo).
+/// Zugang zu einem Ferdinand-Datenbestand. Umsetzungen: <see cref="SqliteDatabase"/> (Datei, Einzelplatz und Demo) und
+/// <see cref="SqlServerDatabase"/> (Mehrbenutzerbetrieb).
 /// Die Repositories schreiben ihr SQL über den Dialekt <see cref="Sql"/> (Tabellennamen, Abweichungen der Datenbanken,
 /// Fehlerauswertung) und schreiben in Transaktionen aus <see cref="BeginWrite"/>.
 /// </summary>
@@ -35,11 +36,12 @@ public abstract class Database
 }
 
 /// <summary>
-/// Die Datenbank passt nicht zu diesem Programm (andere Schemaversion, WAL-Modus) und wird nicht geöffnet, damit keine
-/// Daten beschädigt werden. Die Oberfläche meldet das und beendet sich (kein Problem der Speicherorte).
+/// Die Datenbank passt nicht zu diesem Programm (andere Schemaversion, WAL-Modus, Schema fehlt) und wird nicht geöffnet,
+/// damit keine Daten beschädigt werden. Die Oberfläche meldet das und beendet sich (kein Problem der Speicherorte).
 /// </summary>
-public sealed class IncompatibleDatabaseException(string filePath, string reason)
-    : IOException($"Die Datenbank {filePath} kann mit dieser Programmversion nicht geöffnet werden. {reason}")
+public sealed class IncompatibleDatabaseException(string location, string reason)
+    : IOException($"Die Datenbank {location} kann mit dieser Programmversion nicht geöffnet werden. {reason}")
 {
-    public string FilePath { get; } = filePath;
+    /// <summary>Datei (SQLite) bzw. Server/Datenbank (SQL Server).</summary>
+    public string Location { get; } = location;
 }

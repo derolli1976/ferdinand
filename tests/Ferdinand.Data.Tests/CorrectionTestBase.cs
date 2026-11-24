@@ -1,21 +1,20 @@
 using Ferdinand.Core.Model;
-using Microsoft.Data.Sqlite;
 
 namespace Ferdinand.Data.Tests;
 
 /// <summary>Datenbank mit einer Absendefirma und Helfern für finalisierte Rechnungen und ihre Korrekturen.</summary>
 public abstract class CorrectionTestBase : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-tests", Guid.NewGuid().ToString("N"));
-    protected readonly SqliteDatabase _db;
+    protected readonly TestStore _store;
+    protected readonly Database _db;
     protected readonly InvoiceRepository _invoices;
     protected readonly long _senderId;
     protected static readonly DateOnly Today = new(2026, 11, 23);
 
-    protected CorrectionTestBase()
+    protected CorrectionTestBase(TestStore store)
     {
-        _db = new SqliteDatabase(Path.Combine(_dir, "test.db"));
-        _db.EnsureCreated();
+        _store = store;
+        _db = store.Db;
         _invoices = new InvoiceRepository(_db);
         _senderId = new SenderRepository(_db).Insert(new SenderCompany
         {
@@ -26,8 +25,8 @@ public abstract class CorrectionTestBase : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
+        _store.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     protected static InvoiceLine Line(decimal qty, decimal price, decimal rate = 19m) =>

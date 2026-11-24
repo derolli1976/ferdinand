@@ -133,7 +133,7 @@ public sealed partial class InvoiceRepository(Database db)
     {
         using var c = db.Open();
         var row = c.QuerySingle<(long Count, long Cancelled, string? Total)>($"""
-            SELECT COUNT(*), COALESCE(MAX(x.is_cancellation), 0), (SELECT gross_total FROM {Sql.Invoices} WHERE id = @originalId)
+            SELECT CAST(COUNT(*) AS bigint), CAST(COALESCE(MAX(x.is_cancellation), 0) AS bigint), (SELECT gross_total FROM {Sql.Invoices} WHERE id = @originalId)
             FROM {Sql.Invoices} x WHERE x.corrected_invoice_id = @originalId AND x.status <> 'Draft';
             """, new { originalId });
         // Korrekturbeträge neu berechnet (nicht die gespeicherten); nur nötig, wenn weder „keine“ noch „storniert“ feststeht
@@ -156,10 +156,17 @@ public sealed partial class InvoiceRepository(Database db)
     /// <see cref="FinalizeConflictException"/>, es wird nichts geändert.
     /// </para>
     /// </summary>
+    /// <param name="pdfPath">Relativer Ablagepfad; <c>null</c>, wenn das PDF nur in der Datenbank liegt.</param>
     /// <param name="expectedFingerprint">Erwarteter Stand; <c>null</c> überspringt den Vergleich.</param>
-    public void MarkFinalized(long id, SenderCompany senderSnapshot, string pdfPath, string pdfSha256, DateTimeOffset finalizedAt,
-        string? expectedFingerprint = null)
+    /// <param name="pdf">
+    /// Das PDF, in derselben Transaktion gespeichert (nur bei <see cref="SqlDialect.SupportsPdfStorage"/>, sonst
+    /// <see cref="NotSupportedException"/>); <c>null</c> speichert keins.
+    /// </param>
+    public void MarkFinalized(long id, SenderCompany senderSnapshot, string? pdfPath, string pdfSha256, DateTimeOffset finalizedAt,
+        string? expectedFingerprint = null, byte[]? pdf = null)
     {
+        if (pdf is not null && !Sql.SupportsPdfStorage)
+            throw new NotSupportedException("Diese Datenbank speichert keine PDFs.");
         string? number = null;
         Execute(() =>
         {
@@ -179,6 +186,8 @@ public sealed partial class InvoiceRepository(Database db)
                 throw new FinalizeConflictException(string.Join(" ", conflicts.Select(i => i.Message)));
             try
             {
+                if (pdf is not null)
+                    c.Execute($"INSERT INTO {Sql.InvoiceDocuments} (invoice_id, pdf) VALUES (@id, @pdf);", new { id, pdf }, tx);
                 c.Execute($"""
                     UPDATE {Sql.Invoices} SET status = 'Finalized', sender_snapshot = @snapshot, pdf_path = @pdfPath,
                                         pdf_sha256 = @pdfSha256, finalized_at = @finalizedAt
@@ -187,10 +196,18 @@ public sealed partial class InvoiceRepository(Database db)
             }
             catch (DbException ex) when (Sql.IsDuplicatePdfPath(ex))
             {
-                throw new DuplicatePdfPathException(pdfPath, ex);
+                throw new DuplicatePdfPathException(pdfPath ?? "", ex);
             }
             tx.Commit();
         }, () => number);
+    }
+
+    /// <summary>In der Datenbank gespeichertes PDF der Rechnung oder <c>null</c> (keins gespeichert bzw. nicht unterstützt).</summary>
+    public byte[]? GetPdf(long id)
+    {
+        if (!Sql.SupportsPdfStorage) return null;
+        using var c = db.Open();
+        return c.ExecuteScalar<byte[]?>($"SELECT pdf FROM {Sql.InvoiceDocuments} WHERE invoice_id = @id;", new { id });
     }
 
     /// <summary>Manueller Marker „versendet“ (nur von „finalisiert“ aus).</summary>
@@ -264,9 +281,9 @@ public sealed partial class InvoiceRepository(Database db)
                            GROUP BY corrected_invoice_id) x ON x.corrected_invoice_id = i.id
                 WHERE (@status IS NULL OR i.status = @status)
                   AND (@senderId IS NULL OR i.sender_id = @senderId)
-                  AND (@pattern IS NULL OR i.number LIKE @pattern ESCAPE '\'
-                       OR {Sql.JsonValue("i.recipient", "$.Address.Name")} LIKE @pattern ESCAPE '\'
-                       OR {Sql.JsonValue("i.recipient", "$.CustomerNumber")} LIKE @pattern ESCAPE '\')
+                  AND (@pattern IS NULL OR {Sql.SearchText("i.number")} LIKE @pattern ESCAPE '\'
+                       OR {Sql.SearchText(Sql.JsonValue("i.recipient", "$.Address.Name"))} LIKE @pattern ESCAPE '\'
+                       OR {Sql.SearchText(Sql.JsonValue("i.recipient", "$.CustomerNumber"))} LIKE @pattern ESCAPE '\')
                 ORDER BY i.invoice_date DESC, i.id DESC
                 {Sql.Limit("@limit")};
                 """, new { status = status?.ToString(), senderId, pattern, limit = SqlDialect.LimitValue(limit) })
@@ -278,7 +295,7 @@ public sealed partial class InvoiceRepository(Database db)
     public bool NumberExists(long senderId, string number)
     {
         using var c = db.Open();
-        return c.ExecuteScalar<long>($"SELECT COUNT(*) FROM {Sql.Invoices} WHERE sender_id = @senderId AND number = @number AND status <> 'Draft';",
+        return c.ExecuteScalar<long>($"SELECT CAST(COUNT(*) AS bigint) FROM {Sql.Invoices} WHERE sender_id = @senderId AND number = @number AND status <> 'Draft';",
             new { senderId, number = number.Trim() }) > 0;
     }
 
