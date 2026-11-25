@@ -15,7 +15,14 @@ public sealed class AboutViewModel(AppSettings settings)
     /// <summary>„DIN EN 16931“ mit geschützten Leerzeichen, damit die Norm beim Umbruch zusammenbleibt.</summary>
     public string AcronymLine => AppInfo.AcronymLine.Replace("DIN EN 16931", "DIN EN 16931", StringComparison.Ordinal);
     public string FormatLine => AppInfo.FormatLine;
+    /// <summary>„Einzelplatz (SQLite)“ bzw. „Mehrbenutzer (SQL Server)“.</summary>
+    public string DatabaseKind => settings.DatabaseKind == Application.DatabaseKind.SqlServer ? "Mehrbenutzer (SQL Server)" : "Einzelplatz (SQLite)";
+    public bool IsSqlServer => settings.DatabaseKind == Application.DatabaseKind.SqlServer;
     public string DataDirectory => settings.DataDirectory;
+    /// <summary>Nur SQL Server: Server und Datenbank, z. B. „sql01 / Buchhaltung“.</summary>
+    public string SqlServer => settings.SqlServer?.Display ?? "(Verbindung ungültig)";
+    /// <summary>Nur SQL Server: Verschlüsselungsstufe.</summary>
+    public string Encryption => settings.SqlServer is { } s ? Data.SqlServerConnection.Describe(s.Encryption) : "";
     public string ArchiveDirectory => settings.EffectiveArchiveDirectory;
 
     public string Disclaimer =>

@@ -38,7 +38,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Ordner der PDF-Anleitungen (für Tests änderbar).</summary>
     internal string HelpDirectory { get; set; } = AppInfo.HelpDirectory;
 
-    public string Location => $"Daten: {_services.Settings.DataDirectory}   ·   Ablage: {_services.Settings.EffectiveArchiveDirectory}";
+    public string Location => _services.Settings.DatabaseKind == DatabaseKind.SqlServer
+        ? $"Datenbank: {_services.Settings.DatabaseDisplay}   ·   Ablage: {_services.Settings.EffectiveArchiveDirectory}"
+        : $"Daten: {_services.Settings.DataDirectory}   ·   Ablage: {_services.Settings.EffectiveArchiveDirectory}";
 
     public string VersionText => AppInfo.Title;
 
@@ -375,28 +377,31 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void EditAdminPin() => new AdminPinFlow(_services.AdminLock, _ui).Run();
 
-    // ------------------------------------------------------------------ Speicherorte
+    // ------------------------------------------------------------------ Datenbank und Speicherorte
 
-    /// <summary>Speicherorte ändern; gespeichert wird pro Benutzer, wirksam nach einem Neustart. Im Demo-Modus gesperrt.</summary>
+    /// <summary>
+    /// Datenbank und Speicherorte ändern; gespeichert wird pro Benutzer, wirksam nach einem Neustart. Im Demo-Modus
+    /// gesperrt.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanEditSettings))]
     private void EditSettings()
     {
         var result = _ui.EditSettings(_services.Settings);
         if (result is null) return;
-        if (result == _services.Settings) { _ui.Info("Die Speicherorte wurden nicht geändert."); return; }
+        if (result == _services.Settings) { _ui.Info("Die Einstellungen wurden nicht geändert."); return; }
         try
         {
             _settingsStore.Save(result);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _ui.Error($"Die Speicherorte konnten nicht gespeichert werden:\n{_settingsStore.UserFile}\n\n{ex.Message}");
+            _ui.Error($"Die Einstellungen konnten nicht gespeichert werden:\n{_settingsStore.UserFile}\n\n{ex.Message}");
             return;
         }
-        var message = $"Die Speicherorte wurden gespeichert. Sie gelten nach einem Neustart von {AppInfo.Name}.";
+        var message = $"Die Einstellungen wurden gespeichert. Sie gelten nach einem Neustart von {AppInfo.Name}.";
         if (_settingsStore.FindOverride() is { } file)
             message += $"\n\nAchtung: Die Vorgabe in\n{file}\nhat Vorrang vor den eigenen Einstellungen. Solange diese Datei " +
-                       "vorhanden ist, bleiben die bisherigen Speicherorte wirksam – bitte die Datei ändern lassen (Administrator).";
+                       "vorhanden ist, bleiben die bisherigen Einstellungen wirksam – bitte die Datei ändern lassen (Administrator).";
         _ui.Info(message);
     }
 

@@ -81,16 +81,32 @@ Git-Tag. Lizenz des Programms: MIT (`LICENSE`).
 
 ### 2.4 Speicherorte und Einstellungen
 
-`AppSettings`: Datenordner (`ferdinand.db`, Sitzungssperre) und Ablageordner (leer = `<Datenordner>\Ablage`).
-Empfohlen ist ein Netzlaufwerk (zentrale Datensicherung). Beim Laden gilt die erste Datei mit gültigen Speicherorten:
+`AppSettings`: Datenbankart (`DatabaseKind`, Standard SQLite), bei SQLite der Datenordner (`ferdinand.db`,
+Sitzungssperre), bei SQL Server die Verbindungszeichenfolge (`SqlServerConnectionString`), dazu der Ablageordner (leer
+= `<Datenordner>\Ablage`; bei SQL Server Pflicht und für alle Benutzer derselbe Ordner, weil `pdf_path` relativ zur
+Ablage gespeichert ist). Empfohlen ist ein Netzlaufwerk (zentrale Datensicherung). Beim Laden gilt die erste Datei
+mit vollständigen Einstellungen:
 
 1. `ferdinand.settings.json` neben der EXE,
 2. `%ProgramData%\Ferdinand\ferdinand.settings.json` (Vorgabe für alle Benutzer bei Installation pro Benutzer),
 3. `%APPDATA%\Ferdinand\settings.json` (pro Benutzer).
 
-„Datei → Speicherorte…“ speichert immer pro Benutzer (atomar: Temp-Datei + Move). **Enthält eine Vorgabedatei (1./2.)
-gültige Speicherorte, hat die Benutzereinstellung keine Wirkung.** Eine defekte oder unlesbare Datei wird mit Meldung
-übersprungen. Weitere Arbeitsordner: `%TEMP%\Ferdinand` (Vorschau-PDFs, beim Start werden Dateien älter als 12 h
+Ist keine Datei vollständig, gilt die erste lesbare (z. B. eine SQL-Server-Vorgabe der IT ohne Ablage), damit der
+Dialog mit der richtigen Datenbankart öffnet. „Datei → Datenbank und Speicherorte…“ speichert immer pro Benutzer
+(atomar: Temp-Datei + Move). **Enthält eine Vorgabedatei (1./2.) vollständige Einstellungen, hat die
+Benutzereinstellung keine Wirkung.** Eine defekte oder unlesbare Datei wird mit Meldung übersprungen. Änderungen gelten
+nach einem Neustart.
+
+**Dialog „Datenbank und Speicherorte“** (`SettingsViewModel`): Einzelplatz (Datenordner) oder Mehrbenutzer (SQL
+Server). Die Verbindung erscheint als Felder (`SqlServerConnection`): Server, Datenbank, Verschlüsselung – (a)
+verschlüsselt mit Zertifikatsprüfung, (b) verschlüsselt ohne Zertifikatsprüfung (Vorgabe; SQL Server ohne Zertifikat
+nutzt ein selbst erzeugtes), (c) unverschlüsselt; immer Windows-Anmeldung, kein `Encrypt=Strict` (erst SQL Server
+2022). Weitere Angaben einer Vorgabedatei (z. B. `Connect Timeout`, SQL-Anmeldung) zeigt ein Hinweis; bei unveränderten
+Feldern bleibt die Zeichenfolge byte-gleich, sonst werden nur die Felder ersetzt (eine SQL-Anmeldung wird dabei
+entfernt). „Verbindung testen“ und das Übernehmen prüfen lesend (`SqlServerErrors.Check`, Zeitlimit 10 s): Anmeldung,
+Schema und Version, Rechte `SELECT`/`INSERT`/`UPDATE`/`DELETE` im Schema, Datenstand; bei Fehler „Trotzdem
+speichern?“. Ein Wechsel der Datenbankart (in beide Richtungen) wird mit dem Hinweis bestätigt, dass keine Daten
+übernommen werden. Weitere Arbeitsordner: `%TEMP%\Ferdinand` (Vorschau-PDFs, beim Start werden Dateien älter als 12 h
 gelöscht) und `%LOCALAPPDATA%\Ferdinand\WebView2` (WebView2-Profil; der Programmordner ist meist schreibgeschützt).
 
 ### 2.5 Sitzungssperre und Start
@@ -99,16 +115,24 @@ gelöscht) und `%LOCALAPPDATA%\Ferdinand\WebView2` (WebView2-Profil; der Program
 hält. Bei Absturz gibt das Betriebssystem die Sperre frei. Nur eine Freigabeverletzung (Fehler 32/33) gilt als
 „belegt“; andere Fehler (Netzlaufwerk weg) erscheinen als „Datenordner nicht erreichbar“.
 
-Startreihenfolge: Startbild → Einstellungen (ggf. Dialog „Speicherorte“) → Sperre → Datenbank öffnen → Notfall-Datei
-`pin-reset` auswerten (9.4) → Hauptfenster. Jede unerwartete Ausnahme beim Start schließt das Startbild, gibt Sperre
-bzw. Demodaten frei, meldet den Fehler und beendet das Programm.
+Startreihenfolge: Startbild → Einstellungen (ggf. Dialog „Datenbank und Speicherorte“) → Sperre (nur SQLite) →
+Datenbank öffnen → Notfall-Datei `pin-reset` auswerten (nur SQLite, 9.4) → Hauptfenster. Bei SQL Server führen
+ungültige Verbindungsangaben, ein nicht erreichbarer Server und ein fehlendes oder unpassendes Schema zur Meldung
+„Erneut versuchen / Einstellungen ändern / Beenden“ (`ChoiceWindow`, Texte in `DatabaseMessages`). Jede andere
+unerwartete Ausnahme beim Start schließt das Startbild, gibt Sperre bzw. Demodaten frei, meldet den Fehler und beendet
+das Programm.
+
+Fällt die Datenbank **während der Arbeit** aus (SQL Server: Netzwerkfehler, Zeitüberschreitung, Anmeldung abgelehnt,
+Schweregrad ≥ 20; `SqlServerErrors.IsUnavailable`), meldet der zentrale Fehlerhandler „Die Datenbank (…) ist gerade
+nicht erreichbar. Die Aktion wurde nicht ausgeführt.“ mit Ursache statt der rohen Meldung. Eine automatische
+Wiederverbindung gibt es nicht; der Verbindungspool baut beim nächsten Versuch neu auf.
 
 ### 2.6 Demo-Modus
 
 `Ferdinand.exe --demo` startet mit den Demodaten aus `DemoSeeder` in `%TEMP%\Ferdinand\Demo-<zufällig>`; echte
 Einstellungen, Daten und Sperre bleiben unberührt. Datumswerte relativ zu heute, Nummern mit dem aktuellen Jahr,
 Muster-Briefbögen als eingebettete Ressource. Gelbes Band, „(Demo)“ in allen Fenstertiteln, Wasserzeichen „DEMO“ auf
-allen PDFs (8.5), Excel-Liste mit „DEMO“ im Titel; „Speicherorte…“ gesperrt. Beim Beenden wird der Ordner gelöscht;
+allen PDFs (8.5), Excel-Liste mit „DEMO“ im Titel; „Datenbank und Speicherorte…“ gesperrt. Beim Beenden wird der Ordner gelöscht;
 Reste abgestürzter Sitzungen (ohne gehaltene Sperre) räumt der nächste Demo-Start weg. `tools/DemoData` legt dieselben
 Daten dauerhaft an (Bildschirmfotos).
 
@@ -203,8 +227,9 @@ Gilt für beide Datenbanken gleich (bei SQLite verhindert die Sitzungssperre ohn
   dem Erzeugen des PDFs und `MarkFinalized` in der Schreibsperre. Finalisiert wird nur der Stand, den die Maske gespeichert hat.
 - **Empfänger aus der Rechnungsmaske:** Der Stamm wird nur aktualisiert, wenn die Maske gegenüber ihrem Ausgangsstand
   geändert wurde (dann mit Konfliktprüfung); die Rückfrage „umbenennen?“ nur bei einer Namensänderung in dieser Maske.
-- **Einstellungen:** `AppSettings.DatabaseKind` (Standard SQLite) und `SqlServerConnectionString`; `OpenDatabase()`
-  (Anlegen/Prüfen, dann Datenstand); Sitzungssperre und Notfall-Datei `pin-reset` nur bei SQLite.
+- **Einstellungen:** `AppSettings.DatabaseKind` (Standard SQLite) und `SqlServerConnectionString` (Dialog siehe 2.4);
+  `OpenDatabase()` (Anlegen/Prüfen, dann Datenstand); Sitzungssperre und Notfall-Datei `pin-reset` nur bei SQLite.
+  Statuszeile und Info-Fenster zeigen bei SQL Server „SQL Server Server / Datenbank“ statt des Datenordners.
 - **Aktualisieren beim Aktivieren** des Hauptfensters: höchstens alle 2 s, nicht bei offenem modalem Fenster; Fehler
   dabei werden still übergangen (F5 meldet sie), damit keine Meldungsschleife entsteht.
 
@@ -584,17 +609,16 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | M4b | PDF in der Datenbank: Wahl der Ablage (Vorgabe Datenbank plus Datei), PDF aus der Datenbank öffnen, drucken und für den Versand bereitstellen, Datei neu erzeugen |
 | M5 | Anleitungen, Konzept, Installer, Bildschirmfotos; Test auf dem Terminal Server |
 
-**Stand 2026-11-25:** M1, M2 und M3 erledigt (Data-Tests gegen SQLite und LocalDB 2019, auch in der Release-Action).
-Für M4a/M4b offen:
-- Verbindungsart wählbar (siehe Entscheidung zur Verschlüsselung); Einstellungen `DatabaseKind` und
-  `SqlServerConnectionString` gibt es schon, aber noch keine Oberfläche.
-- Bei SQL Server: Dialog „Speicherorte“ verlangt noch einen Datenordner; Statuszeile und Info-Fenster zeigen den
-  (leeren) Datenordner; unvollständige SQL-Server-Einstellungen öffnen den SQLite-Dialog; eine ungültige
-  Verbindungszeichenfolge landet in der allgemeinen Startfehlermeldung.
-- Die Tabelle `invoice_documents` gibt es im SQL-Server-Schema, sie wird aber noch nicht beschrieben; PDFs landen
-  bisher nur in der Ablage.
-- Bildschirmfotos und Anleitungen für die neuen Fenster (Eingabe der Rechnungsnummer, Konfliktrückfragen) folgen in M5;
-  am Bildschirm geprüft sind sie (2026-11-25, zwei Instanzen auf LocalDB).
+**Stand 2026-11-25:** M1, M2, M3 und M4a erledigt (Data-Tests gegen SQLite und LocalDB 2019, auch in der
+Release-Action). Für M4b offen:
+- Die Datenschicht kann Rechnungs-PDFs in `invoice_documents` speichern und lesen (`MarkFinalized(…, pdf:)`,
+  `GetPdf`), der Workflow nutzt das noch nicht; PDFs landen bisher nur in der Ablage.
+
+Für M5 offen:
+- Bildschirmfotos und Anleitungen für die neuen Fenster: Eingabe der Rechnungsnummer, Konfliktrückfragen (am
+  Bildschirm geprüft 2026-11-25), Dialog „Datenbank und Speicherorte“, Startmeldung bei nicht erreichbarem SQL Server,
+  Info-Fenster (am Bildschirm geprüft 2026-11-25). Die Anleitungen sprechen noch von „Speicherorte“.
+- Einrichtungsanleitung: Vorgabedatei für SQL Server in `%ProgramData%` empfehlen (eine Ablage für alle Benutzer).
 
 **Fachlich mit der Steuerberatung zu bestätigen:**
 

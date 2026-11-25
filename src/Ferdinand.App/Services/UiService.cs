@@ -51,8 +51,8 @@ public sealed class UiService : IUiService
 
     public AppSettings? EditSettings(AppSettings current)
     {
-        var dialog = new SettingsWindow(current) { Owner = Owner, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        return dialog.ShowDialog() == true ? dialog.Result : null;
+        var dialog = new SettingsWindow(new SettingsViewModel(current, this)) { Owner = Owner, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        return dialog.ShowDialog() == true ? dialog.Vm.Result : null;
     }
 
     public void ShowAbout(AboutViewModel about) =>

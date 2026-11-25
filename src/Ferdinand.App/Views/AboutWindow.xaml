@@ -22,18 +22,30 @@
         </Border>
 
         <StackPanel Margin="24,16,24,20">
-            <GroupBox Header="Speicherorte">
+            <GroupBox Header="Datenbank und Speicherorte">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="110" /><ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition /><RowDefinition />
+                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                     </Grid.RowDefinitions>
-                    <TextBlock Text="Datenordner" Style="{StaticResource FieldLabel}" />
-                    <TextBox Grid.Column="1" Text="{Binding DataDirectory, Mode=OneWay}" IsReadOnly="True" Margin="0,2,0,2" />
-                    <TextBlock Grid.Row="1" Text="Ablage" Style="{StaticResource FieldLabel}" />
-                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ArchiveDirectory, Mode=OneWay}" IsReadOnly="True" Margin="0,2,0,2" />
+                    <TextBlock Text="Datenbank" Style="{StaticResource FieldLabel}" />
+                    <TextBox Grid.Column="1" Text="{Binding DatabaseKind, Mode=OneWay}" IsReadOnly="True" Margin="0,2,0,2" />
+                    <TextBlock Grid.Row="1" Text="Datenordner" Style="{StaticResource FieldLabel}"
+                               Visibility="{Binding IsSqlServer, Converter={StaticResource InverseBoolToVis}}" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding DataDirectory, Mode=OneWay}" IsReadOnly="True" Margin="0,2,0,2"
+                             Visibility="{Binding IsSqlServer, Converter={StaticResource InverseBoolToVis}}" />
+                    <TextBlock Grid.Row="2" Text="Verbindung" Style="{StaticResource FieldLabel}"
+                               Visibility="{Binding IsSqlServer, Converter={StaticResource BoolToVis}}" />
+                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SqlServer, Mode=OneWay}" IsReadOnly="True" Margin="0,2,0,2"
+                             Visibility="{Binding IsSqlServer, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Grid.Row="3" Text="Verschlüsselung" Style="{StaticResource FieldLabel}"
+                               Visibility="{Binding IsSqlServer, Converter={StaticResource BoolToVis}}" />
+                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Encryption, Mode=OneWay}" IsReadOnly="True" Margin="0,2,0,2"
+                             Visibility="{Binding IsSqlServer, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Grid.Row="4" Text="Ablage" Style="{StaticResource FieldLabel}" />
+                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding ArchiveDirectory, Mode=OneWay}" IsReadOnly="True" Margin="0,2,0,2" />
                 </Grid>
             </GroupBox>
 

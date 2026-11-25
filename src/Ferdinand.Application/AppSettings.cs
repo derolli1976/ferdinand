@@ -29,10 +29,23 @@ public sealed record AppSettings
     public string? ArchiveDirectory { get; init; }
     /// <summary>
     /// Nur SQL Server: Verbindungszeichenfolge, z. B. <c>Server=sql01;Database=Buchhaltung;Integrated Security=True</c>
-    /// (Schema <c>ferdinand</c>, von der IT eingerichtet). In der Oberfläche noch nicht wählbar (Phase M4) – bis dahin
-    /// nur über eine Einstellungsdatei.
+    /// (Schema <c>ferdinand</c>, von der IT eingerichtet). Der Dialog zeigt sie als Felder (<see cref="SqlServerConnection"/>);
+    /// weitere Angaben sind nur über eine Einstellungsdatei möglich.
     /// </summary>
     public string? SqlServerConnectionString { get; init; }
+
+    /// <summary>SQL-Server-Verbindung als Felder; <c>null</c> bei SQLite oder fehlender/ungültiger Zeichenfolge.</summary>
+    [JsonIgnore]
+    public SqlServerConnection? SqlServer =>
+        DatabaseKind == DatabaseKind.SqlServer ? SqlServerConnection.Parse(SqlServerConnectionString, out _) : null;
+
+    /// <summary>Datenbank für Statuszeile, Info-Fenster und Meldungen: SQLite-Datenordner bzw. „SQL Server sql01 / Buchhaltung“.</summary>
+    [JsonIgnore]
+    public string DatabaseDisplay => DatabaseKind switch
+    {
+        DatabaseKind.SqlServer => SqlServer is { } s ? $"SQL Server {s.Display}" : "SQL Server (Verbindung ungültig)",
+        _ => DataDirectory,
+    };
 
     /// <summary>
     /// Demo-Modus (<c>Ferdinand.exe --demo</c>, <see cref="Demo.DemoSession"/>): temporärer Datenordner, Wasserzeichen
@@ -128,13 +141,15 @@ public sealed class SettingsStore(string? appDirectory = null, string? userDirec
 
     /// <summary>
     /// Wie <see cref="Load()"/>; eine unlesbare oder defekte Datei verhindert den Start nicht, sie wird übersprungen
-    /// (dann gilt die nächste Datei bzw. die Grundeinstellung → Einstellungsdialog).
+    /// (dann gilt die nächste Datei). Ist keine Datei vollständig, liefert es die erste lesbare, damit der
+    /// Einstellungsdialog z. B. eine angefangene SQL-Server-Vorgabe zeigt statt der Grundeinstellung (SQLite).
     /// </summary>
     /// <param name="error">Meldung mit Dateipfad für die Oberfläche, wenn eine Datei übersprungen wurde; sonst <c>null</c>.</param>
     public AppSettings Load(out string? error)
     {
         var errors = new List<string>();
         AppSettings? result = null;
+        AppSettings? incomplete = null;
         foreach (var file in new[] { _machineFile, _commonFile, _userFile })
         {
             if (!File.Exists(file)) continue;
@@ -142,6 +157,7 @@ public sealed class SettingsStore(string? appDirectory = null, string? userDirec
             {
                 var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file), Json);
                 if (settings is { IsConfigured: true }) { result = settings; break; }
+                incomplete ??= settings;
             }
             catch (JsonException ex)
             {
@@ -153,7 +169,7 @@ public sealed class SettingsStore(string? appDirectory = null, string? userDirec
             }
         }
         error = errors.Count == 0 ? null : string.Join(Environment.NewLine, errors);
-        return result ?? new AppSettings();
+        return result ?? incomplete ?? new AppSettings();
     }
 
     /// <summary>

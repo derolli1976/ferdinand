@@ -16,6 +16,8 @@ public partial class App : System.Windows.Application
     private SessionLock? _sessionLock;
     private DemoSession? _demo;
     private SplashWindow? _splash;
+    /// <summary>Dienste der laufenden Sitzung (für die Meldung bei Datenbankausfall); <c>null</c> während des Starts.</summary>
+    private AppServices? _services;
 
     /// <summary>Startparameter des Demo-Modus.</summary>
     public const string DemoArgument = "--demo";
@@ -42,7 +44,11 @@ public partial class App : System.Windows.Application
         {
             // Fehler in Ereignissen (auch in Dialogen während des Starts): melden und weiterarbeiten. Ausnahmen aus dem
             // Startablauf selbst erreichen diesen Handler nicht – sie beenden die Anwendung (FailStartup).
-            MessageBox.Show($"Unerwarteter Fehler:\n\n{args.Exception.Message}", AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Error);
+            // Datenbank während der Arbeit nicht erreichbar (z. B. SQL Server neu gestartet): verständliche Meldung
+            if (_services is { } services && DatabaseMessages.Unavailable(services.Settings, args.Exception) is { } unavailable)
+                MessageBox.Show(unavailable, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+            else
+                MessageBox.Show($"Unerwarteter Fehler:\n\n{args.Exception.Message}", AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
         };
 
@@ -93,7 +99,7 @@ public partial class App : System.Windows.Application
         if (settingsError is not null)
         {
             splash.CloseNow();
-            MessageBox.Show(settingsError + "\n\nBitte die Speicherorte prüfen.", AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(settingsError + "\n\nBitte die Einstellungen unter „Datenbank und Speicherorte“ prüfen.", AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         AppServices services;
         while (true)
@@ -101,10 +107,8 @@ public partial class App : System.Windows.Application
             if (!settings.IsConfigured)
             {
                 splash.CloseNow();
-                var dialog = new SettingsWindow(settings);
-                if (dialog.ShowDialog() != true) { Shutdown(); return; }
-                settings = dialog.Result;
-                store.Save(settings);
+                if (EditSettings(settings, store) is not { } edited) { Shutdown(); return; }
+                settings = edited;
             }
 
             try
@@ -125,9 +129,24 @@ public partial class App : System.Windows.Application
                 services = new AppServices(settings);
                 break;
             }
+            catch (Exception ex) when (settings.DatabaseKind == DatabaseKind.SqlServer && DatabaseMessages.IsSqlServerStartFailure(ex))
+            {
+                // SQL Server: ungültige Angaben, Server nicht erreichbar, Schema fehlt/passt nicht – auch eine falsch
+                // gewählte Datenbank lässt sich so in der Oberfläche korrigieren
+                splash.CloseNow();
+                var choice = (DatabaseMessages.StartChoice)ChoiceWindow.Show(
+                    AppInfo.Name, DatabaseMessages.SqlServerStartFailure(settings, ex), DatabaseMessages.StartChoices);
+                if (choice == DatabaseMessages.StartChoice.Exit) { Shutdown(); return; }
+                if (choice == DatabaseMessages.StartChoice.EditSettings)
+                {
+                    if (EditSettings(settings, store) is not { } edited) { Shutdown(); return; }
+                    settings = edited;
+                }
+                continue;
+            }
             catch (Ferdinand.Data.IncompatibleDatabaseException ex)
             {
-                // kein Problem der Speicherorte – nicht auf „Speicherorte ändern“ umleiten
+                // SQLite: kein Problem der Speicherorte – nicht auf „Speicherorte ändern“ umleiten
                 _sessionLock?.Dispose();
                 _sessionLock = null;
                 splash.CloseNow();
@@ -140,15 +159,6 @@ public partial class App : System.Windows.Application
                 _sessionLock?.Dispose();
                 _sessionLock = null;
                 splash.CloseNow();
-                if (!settings.UsesSessionLock)
-                {
-                    // SQL Server: kein Datenordner; die Verbindung wird erst in Phase M4 in der Oberfläche einstellbar
-                    var retry = MessageBox.Show(
-                        $"Die Datenbank ist nicht erreichbar:\n{settings.CreateDatabase().Location}\n\n{ex.Message}\n\nErneut versuchen?",
-                        AppInfo.Name, MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                    if (retry != MessageBoxResult.Yes) { Shutdown(); return; }
-                    continue;
-                }
                 var answer = MessageBox.Show(
                     $"Der Datenordner ist nicht erreichbar:\n{settings.DataDirectory}\n\n{ex.Message}\n\nSpeicherorte jetzt ändern?",
                     AppInfo.Name, MessageBoxButton.YesNo, MessageBoxImage.Warning);
@@ -167,8 +177,21 @@ public partial class App : System.Windows.Application
         ShowMainWindow(services, store, splash);
     }
 
+    /// <summary>
+    /// Dialog „Datenbank und Speicherorte“ beim Start; speichert das Ergebnis für den Benutzer. <c>null</c> bei Abbruch.
+    /// Eine vorrangige Vorgabedatei gilt für diese Sitzung nicht – die eingegebenen Werte werden sofort verwendet.
+    /// </summary>
+    private static AppSettings? EditSettings(AppSettings current, SettingsStore store)
+    {
+        var dialog = new SettingsWindow(new SettingsViewModel(current, new UiService()));
+        if (dialog.ShowDialog() != true) return null;
+        store.Save(dialog.Vm.Result);
+        return dialog.Vm.Result;
+    }
+
     private MainWindow ShowMainWindow(AppServices services, SettingsStore store, SplashWindow splash)
     {
+        _services = services;
         var ui = new UiService();
         var window = new MainWindow { DataContext = new MainViewModel(services, ui, store), Title = AppInfo.Title };
         splash.CloseAfter(window);

@@ -21,7 +21,7 @@ public interface IUiService
     void ShowSenders(ViewModels.SendersViewModel senders);
     /// <summary>Fenster „Empfänger“ (modal, fragt beim Schließen nach ungespeicherten Änderungen).</summary>
     void ShowRecipients(ViewModels.RecipientsViewModel recipients);
-    /// <summary>Dialog „Speicherorte“ mit den aktuellen Werten; <c>null</c> bei Abbruch.</summary>
+    /// <summary>Dialog „Datenbank und Speicherorte“ mit den aktuellen Werten; <c>null</c> bei Abbruch.</summary>
     AppSettings? EditSettings(AppSettings current);
     void ShowAbout(ViewModels.AboutViewModel about);
     /// <summary>

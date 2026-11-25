@@ -2,31 +2,77 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Style="{StaticResource FerdinandWindow}"
-        Title="Ferdinand – Speicherorte" Width="660" SizeToContent="Height"
+        Title="Ferdinand – Datenbank und Speicherorte" Width="660" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize">
     <StackPanel Margin="24,20">
-        <TextBlock TextWrapping="Wrap" Margin="0,0,0,12">
-            Bitte die Speicherorte festlegen. Empfohlen ist ein Netzlaufwerk mit Datensicherung,
-            z. B. <Run FontFamily="Consolas">\\server\buchhaltung\ferdinand</Run>.
-            Es kann immer nur eine Person gleichzeitig mit einem Datenordner arbeiten.
-        </TextBlock>
+        <TextBlock Text="Datenbank" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+            <RadioButton Content="Einzelplatz (Datenordner)" IsChecked="{Binding IsSqlite}" AutomationProperties.Name="Einzelplatz" />
+            <RadioButton Content="Mehrbenutzer (SQL Server)" IsChecked="{Binding IsSqlServer}" Margin="20,0,0,0" AutomationProperties.Name="SQL Server" />
+        </StackPanel>
 
-        <TextBlock Text="Datenordner (Datenbank)" Style="{StaticResource FieldLabel}" Margin="0,0,0,2" />
-        <DockPanel>
-            <Button DockPanel.Dock="Right" Content="Durchsuchen…" Click="BrowseData" />
-            <TextBox x:Name="DataDirectory" />
-        </DockPanel>
+        <!-- SQLite: Datenordner -->
+        <StackPanel Visibility="{Binding IsSqlite, Converter={StaticResource BoolToVis}}">
+            <TextBlock TextWrapping="Wrap" Margin="0,0,0,12">
+                Empfohlen ist ein Netzlaufwerk mit Datensicherung,
+                z. B. <Run FontFamily="Consolas">\\server\buchhaltung\ferdinand</Run>.
+                Es kann immer nur eine Person gleichzeitig mit einem Datenordner arbeiten.
+            </TextBlock>
+            <TextBlock Text="Datenordner (Datenbank)" Style="{StaticResource FieldLabel}" Margin="0,0,0,2" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Durchsuchen…" Click="BrowseData" />
+                <TextBox Text="{Binding DataDirectory, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Datenordner" />
+            </DockPanel>
+        </StackPanel>
 
-        <TextBlock Text="Ablage der Rechnungen (leer = Unterordner „Ablage“ im Datenordner)" Style="{StaticResource FieldLabel}" Margin="0,12,0,2" />
+        <!-- SQL Server: Verbindung -->
+        <StackPanel Visibility="{Binding IsSqlServer, Converter={StaticResource BoolToVis}}">
+            <TextBlock TextWrapping="Wrap" Margin="0,0,0,12">
+                Mehrere Personen arbeiten gleichzeitig mit derselben SQL-Server-Datenbank. Die Anmeldung erfolgt mit dem
+                Windows-Konto; die IT richtet die Datenbank mit dem Einrichtungsskript ein (siehe Einrichtungsanleitung).
+            </TextBlock>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="130" /><ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition /><RowDefinition /><RowDefinition />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Server" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Column="1" Text="{Binding Server, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,2"
+                         AutomationProperties.Name="Server" ToolTip="z. B. sql01 oder sql01\SQLEXPRESS" />
+                <TextBlock Grid.Row="1" Text="Datenbank" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding DatabaseName, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,2"
+                         AutomationProperties.Name="Datenbank" />
+                <TextBlock Grid.Row="2" Text="Verschlüsselung" Style="{StaticResource FieldLabel}" />
+                <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,2,0,2">
+                    <Button DockPanel.Dock="Right" Content="Verbindung testen" Command="{Binding TestConnectionCommand}" />
+                    <ComboBox ItemsSource="{Binding EncryptionOptions}" DisplayMemberPath="Label" SelectedItem="{Binding Encryption}"
+                              AutomationProperties.Name="Verschlüsselung" />
+                </DockPanel>
+            </Grid>
+            <TextBlock Text="{Binding ConnectionHint}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,6,0,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+
+        <TextBlock Text="{Binding ArchiveLabel}" Style="{StaticResource FieldLabel}" Margin="0,12,0,2" />
         <DockPanel>
             <Button DockPanel.Dock="Right" Content="Durchsuchen…" Click="BrowseArchive" />
-            <TextBox x:Name="ArchiveDirectory" />
+            <TextBox Text="{Binding ArchiveDirectory, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Ablage" />
         </DockPanel>
 
-        <TextBlock x:Name="ErrorText" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,10,0,0" />
+        <TextBlock Text="{Binding ErrorText}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,10,0,0" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-            <Button Content="Übernehmen" Style="{StaticResource Primary}" IsDefault="True" Click="Accept" />
+            <Button Content="Übernehmen" Style="{StaticResource Primary}" IsDefault="True" Click="Accept"
+                    IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
             <Button Content="Abbrechen" IsCancel="True" Margin="0,2,0,2" />
         </StackPanel>
     </StackPanel>

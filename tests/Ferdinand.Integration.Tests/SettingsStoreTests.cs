@@ -176,7 +176,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(loaded.IsConfigured);
         Assert.False(loaded.UsesSessionLock);
         var db = Assert.IsType<SqlServerDatabase>(loaded.CreateDatabase()); // ohne Verbindungsaufbau
-        Assert.Equal("sql01/Buchhaltung", db.Location);
+        Assert.Equal("sql01 / Buchhaltung", db.Location);
     }
 
     [Fact]
@@ -205,6 +205,33 @@ public sealed class SettingsStoreTests : IDisposable
         // Ablage unter einem angegebenen Datenordner genügt auch
         Assert.True((sql with { SqlServerConnectionString = "Server=x;Database=y", DataDirectory = @"\\server\daten" }).IsConfigured);
         Assert.Equal("", sql.EffectiveArchiveDirectory);
+    }
+
+    [Fact]
+    public void IncompleteSqlServerFile_KeepsDatabaseKind_ForTheDialog()
+    {
+        // Vorgabe der IT mit Verbindung, aber ohne Ablage: der Dialog soll SQL Server zeigen, nicht SQLite
+        var common = _temp.Create("common");
+        File.WriteAllText(Path.Combine(common, SettingsStore.OverrideFileName),
+            """{ "DatabaseKind": "SqlServer", "SqlServerConnectionString": "Server=sql01;Database=Buchhaltung;Integrated Security=True" }""");
+        var settings = Store().Load();
+        Assert.False(settings.IsConfigured);
+        Assert.Equal(DatabaseKind.SqlServer, settings.DatabaseKind);
+        Assert.Equal("Buchhaltung", settings.SqlServer!.Database);
+
+        // eine vollständige Benutzerdatei hat weiterhin Vorrang vor einer unvollständigen Vorgabe
+        Store().Save(new AppSettings { DataDirectory = @"\\server\user" });
+        Assert.Equal(@"\\server\user", Store().Load().DataDirectory);
+    }
+
+    [Fact]
+    public void DatabaseDisplay_ShowsDataFolder_OrServerAndDatabase()
+    {
+        Assert.Equal(@"\\server\daten", new AppSettings { DataDirectory = @"\\server\daten" }.DatabaseDisplay);
+        var sql = new AppSettings { DatabaseKind = DatabaseKind.SqlServer, SqlServerConnectionString = @"Server=sql01\SQLEXPRESS;Database=Buchhaltung" };
+        Assert.Equal(@"SQL Server sql01\SQLEXPRESS / Buchhaltung", sql.DatabaseDisplay);
+        Assert.Equal("SQL Server (Verbindung ungültig)", (sql with { SqlServerConnectionString = "Unsinn" }).DatabaseDisplay);
+        Assert.Null(new AppSettings().SqlServer);
     }
 
     [Fact]

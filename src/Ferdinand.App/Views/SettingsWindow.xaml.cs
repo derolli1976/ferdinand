@@ -1,67 +1,51 @@
+using System.ComponentModel;
 using System.Windows;
-using Ferdinand.Application;
+using System.Windows.Input;
+using Ferdinand.App.ViewModels;
 using Microsoft.Win32;
 
 namespace Ferdinand.App.Views;
 
+/// <summary>Dialog „Datenbank und Speicherorte“ (<see cref="SettingsViewModel"/>).</summary>
 public partial class SettingsWindow : Window
 {
-    public SettingsWindow(AppSettings current)
+    private readonly SettingsViewModel _vm;
+
+    public SettingsWindow(SettingsViewModel vm)
     {
         InitializeComponent();
-        DataDirectory.Text = current.DataDirectory;
-        ArchiveDirectory.Text = current.ArchiveDirectory ?? "";
-        Result = current;
+        DataContext = _vm = vm;
+        vm.PropertyChanged += OnBusyChanged;
+        Closed += (_, _) => vm.PropertyChanged -= OnBusyChanged;
     }
 
-    public AppSettings Result { get; private set; }
+    public SettingsViewModel Vm => _vm;
 
-    private void BrowseData(object sender, RoutedEventArgs e) => Browse(DataDirectory);
+    private void OnBusyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.IsBusy)) Cursor = _vm.IsBusy ? Cursors.Wait : null;
+    }
 
-    private void BrowseArchive(object sender, RoutedEventArgs e) => Browse(ArchiveDirectory);
+    private void BrowseData(object sender, RoutedEventArgs e) => _vm.DataDirectory = Browse(_vm.DataDirectory);
 
-    private void Browse(System.Windows.Controls.TextBox target)
+    private void BrowseArchive(object sender, RoutedEventArgs e) => _vm.ArchiveDirectory = Browse(_vm.ArchiveDirectory);
+
+    private string Browse(string current)
     {
         var dialog = new OpenFolderDialog { Title = "Ordner auswählen" };
-        if (Directory.Exists(target.Text)) dialog.InitialDirectory = target.Text;
-        if (dialog.ShowDialog(this) == true) target.Text = dialog.FolderName;
+        if (Directory.Exists(current)) dialog.InitialDirectory = current;
+        return dialog.ShowDialog(this) == true ? dialog.FolderName : current;
     }
 
-    private void Accept(object sender, RoutedEventArgs e)
-    {
-        var data = DataDirectory.Text.Trim();
-        var archive = ArchiveDirectory.Text.Trim();
-        if (data.Length == 0) { ErrorText.Text = "Bitte einen Datenordner angeben."; return; }
-
-        foreach (var dir in new[] { data, archive }.Where(d => d.Length > 0))
-        {
-            if (!IsWritable(dir, out var problem))
-            {
-                ErrorText.Text = $"Ordner „{dir}“ ist nicht beschreibbar: {problem}";
-                return;
-            }
-        }
-
-        // übrige Einstellungen (Datenbankart, SQL-Server-Verbindung) unverändert übernehmen
-        Result = Result with { DataDirectory = data, ArchiveDirectory = archive.Length == 0 ? null : archive };
-        DialogResult = true;
-    }
-
-    private static bool IsWritable(string dir, out string problem)
+    private async void Accept(object sender, RoutedEventArgs e)
     {
         try
         {
-            Directory.CreateDirectory(dir);
-            var probe = Path.Combine(dir, $".schreibtest-{Guid.NewGuid():N}");
-            File.WriteAllText(probe, "ok");
-            File.Delete(probe);
-            problem = "";
-            return true;
+            if (await _vm.AcceptAsync()) DialogResult = true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (InvalidOperationException)
         {
-            problem = ex.Message;
-            return false;
+            // Fenster wurde während der Prüfung geschlossen – DialogResult nicht mehr setzbar
         }
     }
 }

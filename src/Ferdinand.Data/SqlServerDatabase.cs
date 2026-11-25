@@ -20,7 +20,7 @@ public sealed class SqlServerDatabase : Database
         if (string.IsNullOrEmpty(builder.ApplicationName) || builder.ApplicationName == new SqlConnectionStringBuilder().ApplicationName)
             builder.ApplicationName = "Ferdinand";
         _connectionString = builder.ConnectionString;
-        Location = $"{builder.DataSource}/{builder.InitialCatalog}";
+        Location = $"{builder.DataSource} / {builder.InitialCatalog}";
     }
 
     /// <summary>Server und Datenbank für Meldungen.</summary>
