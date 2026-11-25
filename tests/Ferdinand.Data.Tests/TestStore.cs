@@ -69,7 +69,7 @@ public abstract class TestStore : IDisposable
 
     private sealed class SqlServerStore : TestStore
     {
-        private readonly LocalDb.TestDatabase _database = LocalDb.CreateDatabase();
+        private readonly LocalDb.TestDatabase _database = LocalDb.Rent();
 
         public SqlServerStore() => Db.EnsureCreated();
 

@@ -563,10 +563,14 @@ das Netzlaufwerk. Eine Hash-Kette mit externem Kettenkopf wird bewusst nicht geb
 | `Ferdinand.App.Tests` | ViewModels: Maske, Liste, Stammdaten, Layout-Editor, PIN, Demo-Modus |
 | `Ferdinand.TestSupport` | gemeinsame Beispielrechnungen, Test-Briefbögen, Pfade, Temp-Ordner |
 
-Testframework xUnit 2.9. Die Data-Tests brauchen **SQL Server LocalDB 2019** (`docs/ENTWICKLUNGSUMGEBUNG.md`); jede
-Testdatenbank wird mit dem Einrichtungsskript, binärer Standard-Sortierfolge und Kompatibilitätsgrad 150 angelegt
-(Instanz per `FERDINAND_LOCALDB` wählbar, in CI eine eigene 2019-Instanz). Die Integrationstests brauchen Java 17+ und die Mustang-CLI 2.26.0
-(`tools/validator/get-mustang.ps1`; Jar nicht eingecheckt). **Fallstrick:** Mustang meldet auch bei verletztem PDF/A
+Testframework xUnit 2.9. Data-, Integrations- und App-Tests brauchen **SQL Server LocalDB 2019**
+(`docs/ENTWICKLUNGSUMGEBUNG.md`); jede Testdatenbank wird mit dem Einrichtungsskript, binärer Standard-Sortierfolge und
+Kompatibilitätsgrad 150 angelegt (Instanz per `FERDINAND_LOCALDB` wählbar, in CI eine eigene 2019-Instanz). Tests von
+Daten und Sperren nutzen einen Pool je Testprozess (`LocalDb.Rent`): nach dem Test werden alle Tabellen geleert,
+Zähler und `schema_info` zurückgesetzt (`PooledDatabase_AfterReset_EqualsFreshOne` sichert die Gleichheit mit einer
+frischen Datenbank); nur Tests von Schema, Rollen und Benutzern legen eine eigene an. Anlegen/Löschen laufen über einen
+prozessübergreifenden Mutex nacheinander. Die Integrationstests brauchen Java 17+ und die Mustang-CLI 2.26.0
+(`tools/validator/get-mustang.ps1`; Jar nicht eingecheckt; gestartet mit `-XX:TieredStopAtLevel=1`, halbiert die Zeit). **Fallstrick:** Mustang meldet auch bei verletztem PDF/A
 den Gesamtstatus „valid“ – die Tests verlangen `isCompliant=true` aus dem veraPDF-Teil **und** null Fehler/Warnungen
 im gesamten Bericht. Validierungswerkzeuge laufen nur in Entwicklung und Test, nie im Programm. Nach UI-Änderungen
 Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitungen per `tools/DocBuild` bauen.
@@ -637,10 +641,8 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 **Stand 2026-11-25:** M1 bis M4 (M4a, M4b) erledigt (Data-, Workflow- und Oberflächentests gegen SQLite und LocalDB
 2019; lokal grün). Als Nächstes M5.
 
-Offen:
-- Seit M4b brauchen auch Integrations- und App-Tests LocalDB (drei Testprozesse parallel, Anlegen/Löschen per
-  prozessübergreifendem Mutex nacheinander). In der Release-Action noch nicht gelaufen – Probelauf
-  `gh workflow run release.yml --ref master -R derolli1976/ferdinand` nach dem Push.
+Release-Probelauf mit M4b grün (2026-11-25, Tests 13:49 min). Danach Testlaufzeit verkürzt (Pool von
+Testdatenbanken, Mustang-JIT): lokal 8 min → 1,5 min; Messung auf dem Runner steht aus.
 
 Für M5 offen:
 - Anleitungen und Bildschirmfotos für PDF-Ablage, „Im Explorer zeigen“, „PDF speichern unter…“ und „Unverändert

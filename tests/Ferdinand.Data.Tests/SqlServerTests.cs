@@ -61,6 +61,42 @@ public sealed class SqlServerTests
         MatchesSnapshot(Dump(db.ConnectionString), RepoFile("tests", "Ferdinand.Data.Tests", $"sqlserver-schema-v{SqlServerSchema.Version}.txt"));
     }
 
+    /// <summary>
+    /// Pool-Datenbanken (<see cref="LocalDb.Rent"/>) werden nach jedem Test zurückgesetzt statt neu angelegt: danach
+    /// müssen sie einer frischen gleichen – Struktur, leere Tabellen, Trigger an, Fremdschlüssel geprüft, Zähler neu.
+    /// </summary>
+    [Fact]
+    public void PooledDatabase_AfterReset_EqualsFreshOne()
+    {
+        using var db = LocalDb.CreateDatabase();
+        var invoices = new InvoiceRepository(db.Db);
+        var senderId = new SenderRepository(db.Db).Insert(Sender());
+        var id = invoices.CreateDraft(Draft(senderId, "RE-1"));
+        invoices.MarkFinalized(id, Sender(), "RE-1.pdf", "hash", DateTimeOffset.Now, pdf: [1, 2, 3]);
+        invoices.CreateCorrection(id, new DateOnly(2026, 11, 25)); // Verweis auf die Ursprungsrechnung
+        new SettingsRepository(db.Db).Set("admin_pin", "hash");
+        db.RunScript("UPDATE ferdinand.schema_info SET version = 99;");
+
+        LocalDb.Reset(db.ConnectionString);
+
+        MatchesSnapshot(Dump(db.ConnectionString), RepoFile("tests", "Ferdinand.Data.Tests", $"sqlserver-schema-v{SqlServerSchema.Version}.txt"));
+        using var c = new SqlConnection(db.ConnectionString);
+        Assert.Equal(0, c.ExecuteScalar<int>("""
+            SELECT SUM(p.rows) FROM sys.partitions p JOIN sys.tables t ON t.object_id = p.object_id
+            WHERE SCHEMA_NAME(t.schema_id) = 'ferdinand' AND t.name <> 'schema_info' AND p.index_id IN (0, 1);
+            """));
+        Assert.Equal([SqlServerSchema.Version], c.Query<int>("SELECT version FROM ferdinand.schema_info;"));
+        Assert.Equal(0, c.ExecuteScalar<int>("SELECT COUNT(*) FROM sys.triggers WHERE is_disabled = 1;"));
+        Assert.Equal(0, c.ExecuteScalar<int>("SELECT COUNT(*) FROM sys.foreign_keys WHERE is_disabled = 1 OR is_not_trusted = 1;"));
+        Assert.Equal(0, c.ExecuteScalar<int>("SELECT COUNT(*) FROM sys.check_constraints WHERE is_disabled = 1 OR is_not_trusted = 1;"));
+
+        // Zähler wie neu: die erste Firma bekommt wieder Id 1, Sperr-Trigger greift wieder
+        Assert.Equal(1, new SenderRepository(db.Db).Insert(Sender()));
+        var again = invoices.CreateDraft(Draft(1, "RE-1"));
+        invoices.MarkFinalized(again, Sender(), "RE-1.pdf", "hash", DateTimeOffset.Now, pdf: [1]);
+        Assert.Throws<SqlException>(() => db.RunScript($"UPDATE ferdinand.invoices SET free_text = N'x' WHERE id = {again};"));
+    }
+
     [Fact]
     public void SetupScript_RunTwice_FailsWithoutChanges()
     {
@@ -151,7 +187,7 @@ public sealed class SqlServerTests
     [InlineData(SqlServerSchema.Version - 1, "Update-Skript")]
     public void EnsureCreated_OtherVersion_IsRejected(int version, string expected)
     {
-        using var db = LocalDb.CreateDatabase();
+        using var db = LocalDb.Rent();
         db.RunScript($"UPDATE ferdinand.schema_info SET version = {version};");
         Assert.Contains(expected, Assert.Throws<IncompatibleDatabaseException>(db.Db.EnsureCreated).Message);
     }
@@ -168,7 +204,7 @@ public sealed class SqlServerTests
     [InlineData("UPDATE ferdinand.invoice_lines SET name = N'ETIKETTEN' WHERE invoice_id = @id")]
     public void LockTrigger_RejectsEvenTinyChanges(string sql)
     {
-        using var db = LocalDb.CreateDatabase();
+        using var db = LocalDb.Rent();
         var invoices = new InvoiceRepository(db.Db);
         var id = invoices.CreateDraft(Draft(new SenderRepository(db.Db).Insert(Sender()), "RE-1"));
         invoices.MarkFinalized(id, Sender(), "RE-1.pdf", "hash", DateTimeOffset.Now);
@@ -184,7 +220,7 @@ public sealed class SqlServerTests
     [Fact]
     public void Pdf_IsStoredWithFinalize_AndNeverChanged()
     {
-        using var db = LocalDb.CreateDatabase();
+        using var db = LocalDb.Rent();
         var invoices = new InvoiceRepository(db.Db);
         var id = invoices.CreateDraft(Draft(new SenderRepository(db.Db).Insert(Sender()), "RE-1"));
         byte[] pdf = [0x25, 0x50, 0x44, 0x46, 1, 2, 3];
@@ -202,7 +238,7 @@ public sealed class SqlServerTests
     [Fact]
     public void Pdf_FailedFinalize_LeavesNoDocument()
     {
-        using var db = LocalDb.CreateDatabase();
+        using var db = LocalDb.Rent();
         var invoices = new InvoiceRepository(db.Db);
         var id = invoices.CreateDraft(Draft(new SenderRepository(db.Db).Insert(Sender()), "RE-1"));
 
@@ -292,7 +328,7 @@ public sealed class SqlServerTests
     [Fact]
     public void BeginWrite_SecondWriterWaits_ThenGivesUp()
     {
-        using var db = LocalDb.CreateDatabase();
+        using var db = LocalDb.Rent();
         var quick = new SqlServerDatabase(db.ConnectionString) { WriteLockTimeout = TimeSpan.FromMilliseconds(300) };
 
         using var a = quick.Open();

@@ -64,6 +64,77 @@ public static class LocalDb
         Pooling = pooling,
     }.ConnectionString;
 
+    /// <summary>
+    /// Eingerichtete Datenbank aus dem Pool dieses Prozesses (bzw. neu angelegt, wenn keine frei ist). Nach dem Test
+    /// (<see cref="TestDatabase.Dispose"/>) wird sie auf den Stand einer frischen zurückgesetzt (<see cref="Reset"/>)
+    /// und wiederverwendet – statt <c>CREATE</c>/<c>DROP DATABASE</c> je Test (Sekunden, über alle Testprozesse
+    /// nacheinander). Für Tests, die Daten und Sperren prüfen, nicht für Tests von Schema, Rollen oder Benutzern
+    /// (dafür <see cref="CreateDatabase"/>).
+    /// </summary>
+    public static TestDatabase Rent()
+    {
+        if (Pool.TryTake(out var name)) return new TestDatabase(name, pooled: true);
+        var created = CreateDatabase();
+        Pooled.Add(created.Name);
+        return new TestDatabase(created.Name, pooled: true);
+    }
+
+    /// <summary>Freie Datenbanken des Pools.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentBag<string> Pool = [];
+
+    /// <summary>Alle Pool-Datenbanken dieses Prozesses (werden beim Beenden gelöscht).</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentBag<string> Pooled = CreatePooledList();
+
+    private static System.Collections.Concurrent.ConcurrentBag<string> CreatePooledList()
+    {
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => DropPool();
+        return [];
+    }
+
+    private static void DropPool()
+    {
+        try
+        {
+            using var master = OpenMaster();
+            foreach (var name in Pooled) Drop(master, name);
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
+        {
+            // Reste entfernt der nächste Lauf (RemoveStaleDatabases)
+        }
+    }
+
+    /// <summary>
+    /// Setzt eine Testdatenbank auf den Stand nach dem Einrichtungsskript zurück: alle Tabellen im Schema
+    /// <c>ferdinand</c> leer (Sperr-Trigger und Fremdschlüssel dafür kurz aus), Identitätszähler wie neu,
+    /// <c>schema_info</c> mit der aktuellen Version. Nur für Datenbanken ohne zusätzliche Benutzer, Rollen oder Objekte.
+    /// </summary>
+    public static void Reset(string connectionString)
+    {
+        using var c = new SqlConnection(connectionString);
+        c.Open();
+        c.Execute($"""
+            SET NOCOUNT ON;
+            DECLARE @off nvarchar(max) = N'', @delete nvarchar(max) = N'', @reseed nvarchar(max) = N'', @on nvarchar(max) = N'';
+            SELECT @off += N'DISABLE TRIGGER ALL ON ' + q.t + N'; ALTER TABLE ' + q.t + N' NOCHECK CONSTRAINT ALL; ',
+                   @delete += N'DELETE FROM ' + q.t + N'; ',
+                   @on += N'ALTER TABLE ' + q.t + N' WITH CHECK CHECK CONSTRAINT ALL; ENABLE TRIGGER ALL ON ' + q.t + N'; '
+            FROM (SELECT QUOTENAME(s.name COLLATE DATABASE_DEFAULT) + N'.' + QUOTENAME(t.name COLLATE DATABASE_DEFAULT) AS t
+                  FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id
+                  WHERE s.name = N'{SqlServerSchema.Name}') AS q;
+            SELECT @reseed += N'DBCC CHECKIDENT (''' + QUOTENAME(s.name COLLATE DATABASE_DEFAULT) + N'.'
+                              + QUOTENAME(t.name COLLATE DATABASE_DEFAULT) + N''', RESEED, 0) WITH NO_INFOMSGS; '
+            FROM sys.identity_columns ic JOIN sys.tables t ON t.object_id = ic.object_id
+                 JOIN sys.schemas s ON s.schema_id = t.schema_id
+            WHERE s.name = N'{SqlServerSchema.Name}' AND ic.last_value IS NOT NULL;
+            EXEC (@off);
+            EXEC (@delete);
+            EXEC (@reseed);
+            INSERT INTO {SqlServerSchema.Name}.schema_info (version) VALUES ({SqlServerSchema.Version});
+            EXEC (@on);
+            """, commandTimeout: AdminCommandTimeoutSeconds);
+    }
+
     /// <summary>Neue, eingerichtete Datenbank (Einrichtungsskript, Kompatibilitätsgrad 150 wie der Produktivserver).</summary>
     public static TestDatabase CreateDatabase(bool runSetupScript = true)
     {
@@ -135,7 +206,8 @@ public static class LocalDb
     public static IEnumerable<string> Batches(string script) =>
         script.Replace("\r\n", "\n").Split("\nGO\n").Where(b => !string.IsNullOrWhiteSpace(b));
 
-    public sealed class TestDatabase(string name) : IDisposable
+    /// <param name="pooled">Aus dem Pool (<see cref="Rent"/>): beim Freigeben zurücksetzen und zurücklegen statt löschen.</param>
+    public sealed class TestDatabase(string name, bool pooled = false) : IDisposable
     {
         public string Name { get; } = name;
 
@@ -153,6 +225,19 @@ public static class LocalDb
 
         public void Dispose()
         {
+            if (pooled)
+            {
+                try
+                {
+                    Reset(ConnectionString);
+                    Pool.Add(Name);
+                    return;
+                }
+                catch (SqlException)
+                {
+                    // nicht zurücksetzbar (z. B. offline geblieben): löschen statt wiederverwenden
+                }
+            }
             using (var connection = new SqlConnection(ConnectionString)) SqlConnection.ClearPool(connection);
             using (AdminGate())
             {

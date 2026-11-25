@@ -55,7 +55,9 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
   Mustang meldet bei PDF/A-Fehlern trotzdem Gesamtstatus „valid“ → immer `isCompliant` und die Meldungen prüfen.
 - Data-Tests brauchen **SQL Server LocalDB 2019** (Einrichtung in `docs/ENTWICKLUNGSUMGEBUNG.md`, unter Windows 11
   mit NVMe ggf. Registry-Fix + Neustart). Testdatenbanken liefert `tests/Ferdinand.TestSupport/LocalDb.cs` (auch für
-  Integrations- und App-Tests). Manipulationen an gesperrten Daten im Test nur mit kurz abgeschaltetem Sperr-Trigger
+  Integrations- und App-Tests): `LocalDb.Rent()` für Tests von Daten und Sperren (Pool, nach dem Test zurückgesetzt –
+  `CREATE DATABASE` je Test hat die Suite auf 8 bzw. 14 min auf dem Runner gebracht), `LocalDb.CreateDatabase()` nur
+  für Tests von Schema, Rollen und Benutzern. Pool-Reste entfernt der nächste Lauf (älter als 1 h). Manipulationen an gesperrten Daten im Test nur mit kurz abgeschaltetem Sperr-Trigger
   (Beispiel `PdfStorageTests.Tamper`). Momentaufnahmen und Einrichtungsskript neu schreiben:
   `dotnet test tests/Ferdinand.Data.Tests -e FERDINAND_UPDATE_SNAPSHOTS=1`.
 - Installer: Inno Setup 6, `installer/Ferdinand.iss`; Release läuft über `.github/workflows/release.yml` (Tag `v*`).

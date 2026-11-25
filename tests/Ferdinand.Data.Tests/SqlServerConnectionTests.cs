@@ -72,7 +72,7 @@ public sealed class SqlServerConnectionTests
     [Fact]
     public void Check_SetUpDatabase_Succeeds_AndWritesNothing()
     {
-        using var db = LocalDb.CreateDatabase();
+        using var db = LocalDb.Rent();
         var result = SqlServerErrors.Check(db.ConnectionString);
         Assert.True(result.Success, result.Message);
         Assert.Contains("funktioniert", result.Message);
@@ -130,7 +130,7 @@ public sealed class SqlServerConnectionTests
     [Fact]
     public void Check_DatabaseUsedByNewerProgram_AsksForUpdate()
     {
-        using var db = LocalDb.CreateDatabase();
+        using var db = LocalDb.Rent();
         DataLevel.Ensure(db.Db, DataLevel.Current + 1);
         var result = SqlServerErrors.Check(db.ConnectionString);
         Assert.False(result.Success);
@@ -151,7 +151,7 @@ public sealed class SqlServerConnectionTests
         Assert.True(SqlServerErrors.IsUnavailable(unreachable));
         Assert.True(SqlServerErrors.IsUnavailable(new InvalidOperationException("außen", unreachable)));
 
-        using var db = LocalDb.CreateDatabase();
+        using var db = LocalDb.Rent();
         using var open = new SqlConnection(db.ConnectionString);
         open.Open();
         var syntax = Assert.Throws<SqlException>(() => open.Execute("SELEKT 1;"));

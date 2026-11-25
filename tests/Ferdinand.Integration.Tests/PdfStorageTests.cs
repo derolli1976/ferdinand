@@ -12,7 +12,7 @@ namespace Ferdinand.Integration.Tests;
 public sealed class PdfStorageTests : IDisposable
 {
     private readonly TempDirectory _temp = new("ferdinand-it");
-    private readonly LocalDb.TestDatabase _sql = LocalDb.CreateDatabase();
+    private readonly LocalDb.TestDatabase _sql = LocalDb.Rent();
     private readonly InvoiceRepository _invoices;
     private readonly PdfStorage _storage;
     private readonly long _senderId;
