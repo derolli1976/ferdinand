@@ -45,6 +45,16 @@ New-Item -Path $k -Force | Out-Null
 New-ItemProperty -Path $k -Name ForcedPhysicalSectorSizeInBytes -PropertyType MultiString -Value '* 4095' -Force
 ```
 
+Wurde die Instanz schon **vor** dem Neustart einmal gestartet, ist sie dabei kaputt angelegt worden und startet auch
+mit dem Fix nicht („SQL Server process failed to start“; im `error.log` stehen Pfade wie
+`d:\dbs\sh\…\model.mdf`). Dann die Instanz nach dem Neustart löschen und neu anlegen (sie enthält noch keine Daten):
+
+```powershell
+sqllocaldb stop MSSQLLocalDB -k
+sqllocaldb delete MSSQLLocalDB
+sqllocaldb create MSSQLLocalDB -s
+```
+
 ## 2. Repo holen und vorbereiten
 
 ```powershell

@@ -19,10 +19,12 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   ausgeliefert**. Releases v0.1.0–v0.5.1 gibt es auf GitHub; 1.0.0 bei Auslieferung.
 - Review und Refactoring (Altlasten, Fehler, Struktur, Doku) sind abgeschlossen.
 - **Vor 1.0.0: Mehrbenutzerbetrieb mit SQL Server**, Phasen M1–M5 (Plan in `docs/KONZEPT.md` Kapitel 13).
-  M1–M3 (Datenschicht, Mehrbenutzer-Logik) sind fertig; M4 (Einstellungen/Oberfläche) wartet auf Freigabe.
-  Übergabe 2026-11-24: Die neuen Fenster aus M3 (Eingabe der Rechnungsnummer `TextWindow`, Konfliktrückfragen) sind
-  nur per Tests geprüft, noch nicht am Bildschirm – vor oder in M4 kurz ansehen (Demo-Modus, zwei Instanzen).
-  Offene M4-Punkte stehen im Konzept, Kapitel 13.
+  M1–M3 (Datenschicht, Mehrbenutzer-Logik) sind fertig, die M3-Fenster am 2026-11-25 mit zwei Instanzen auf
+  LocalDB am Bildschirm geprüft; M4a (Einstellungen) wartet auf Freigabe, danach M4b (PDF in der Datenbank). Offene M4-Punkte stehen im
+  Konzept, Kapitel 13.
+- Zwei Instanzen auf SQL Server ausprobieren (bis M4 eine Oberfläche hat): LocalDB-Datenbank mit dem
+  Einrichtungsskript anlegen, `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und
+  `ArchiveDirectory` neben eine `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt).
 - **`docs/KONZEPT.md`** beschreibt Architektur, Regeln, gültige Entscheidungen und offene Punkte – vor Änderungen
   lesen und neue Entscheidungen/Stände dort fortschreiben (kein Phasenprotokoll; die Geschichte steht in git).
 - Am Sessionstart: **zuerst `git fetch github`** und mit `github/master` vergleichen (es wird auf mehreren Rechnern

@@ -565,6 +565,11 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-24 | Hauptfenster lädt die Liste beim Aktivieren neu (zusätzlich F5), keine Live-Aktualisierung | vermeidet die meisten Konflikte ohne Aufwand |
 | 2026-11-24 | Ältere Programmversionen über einen Datenstand ablehnen, nicht bei jeder neuen Version | gemischte Versionen nur blockieren, wo es nötig ist |
 | 2026-11-24 | Sitzungssperre nur bei SQLite | SQL Server ist für mehrere Sitzungen gebaut |
+| 2026-11-25 | M4 in zwei Teilphasen (M4a Einstellungen, M4b PDF in der Datenbank), jeweils mit Bericht und Freigabe | überschaubare Schritte |
+| 2026-11-25 | Keine Datenübernahme SQLite → SQL Server | Entscheidung des Nutzers; wer umstellt, beginnt mit leerer SQL-Server-Datenbank |
+| 2026-11-25 | Verbindung nur über Felder (Server, Datenbank, Verschlüsselung), immer Windows-Anmeldung; freie Verbindungszeichenfolge nur über die Vorgabedatei | keine Fehleingaben im Dialog; Sonderfälle bleiben möglich |
+| 2026-11-25 | Vorgabe der PDF-Ablage bei SQL Server: Datenbank plus Datei | Versand per Outlook braucht Dateien |
+| 2026-11-25 | SQL Server beim Start nicht erreichbar → eigene Meldung mit „Erneut versuchen“, „Einstellungen ändern“, „Beenden“ | Ausfall verständlich und ohne allgemeine Startfehlermeldung |
 
 ## 13. Offene Punkte und nächste Schritte
 
@@ -575,17 +580,21 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | M1 | Datenschicht für zwei Datenbanken vorbereiten (Verbindung, SQL-Dialekt, Fehlerübersetzung); reines Umbauen, SQLite-Verhalten und Schema 5 unverändert |
 | M2 | SQL-Server-Schema im Schema `ferdinand` (Tabellen, gefilterte Indizes, GoBD-Trigger als `AFTER` mit `THROW`, Versionstabelle, Tabelle für Rechnungs-PDFs), Repositories für SQL Server, Einrichtungsskript mit Rolle ohne DDL-Rechte, Data-Tests gegen beide Datenbanken (LocalDB, Kompatibilitätsgrad 150) |
 | M3 | Mehrbenutzer-Logik: Sitzungssperre nur bei SQLite; Konfliktprüfung beim Speichern (Rechnungen über `Fingerprint`, Stammdaten über `updated_at`); Kundennummer atomar; verständliche Meldung bei doppelter Rechnungsnummer; „Aktualisieren“; Ablehnung älterer Programmversionen; Konkurrenztests |
-| M4 | Einstellungen und Oberfläche (Datenbankart, Server, Datenbank, Verbindungstest, Meldungen bei Ausfall, Wahl der PDF-Ablage); PDF aus der Datenbank öffnen, drucken und für den Versand bereitstellen; Datenübernahme SQLite → SQL Server mit Abgleich von Prüfsummen und Ablagepfaden |
+| M4a | Datenbank-Einstellungen (Datenbankart; Server, Datenbank und Verschlüsselung als Felder, immer Windows-Anmeldung), Verbindungstest, Statuszeile und Info-Fenster, eigene Meldung bei nicht erreichbarem SQL Server |
+| M4b | PDF in der Datenbank: Wahl der Ablage (Vorgabe Datenbank plus Datei), PDF aus der Datenbank öffnen, drucken und für den Versand bereitstellen, Datei neu erzeugen |
 | M5 | Anleitungen, Konzept, Installer, Bildschirmfotos; Test auf dem Terminal Server |
 
-**Stand 2026-11-24:** M1, M2 und M3 erledigt (Data-Tests gegen SQLite und LocalDB 2019, auch in der Release-Action).
-Für M4 offen:
+**Stand 2026-11-25:** M1, M2 und M3 erledigt (Data-Tests gegen SQLite und LocalDB 2019, auch in der Release-Action).
+Für M4a/M4b offen:
 - Verbindungsart wählbar (siehe Entscheidung zur Verschlüsselung); Einstellungen `DatabaseKind` und
   `SqlServerConnectionString` gibt es schon, aber noch keine Oberfläche.
 - Bei SQL Server: Dialog „Speicherorte“ verlangt noch einen Datenordner; Statuszeile und Info-Fenster zeigen den
   (leeren) Datenordner; unvollständige SQL-Server-Einstellungen öffnen den SQLite-Dialog; eine ungültige
   Verbindungszeichenfolge landet in der allgemeinen Startfehlermeldung.
-- Sichtprüfung der neuen Fenster (Eingabe der Rechnungsnummer, Konfliktrückfragen) und Bildschirmfotos/Anleitungen (M5).
+- Die Tabelle `invoice_documents` gibt es im SQL-Server-Schema, sie wird aber noch nicht beschrieben; PDFs landen
+  bisher nur in der Ablage.
+- Bildschirmfotos und Anleitungen für die neuen Fenster (Eingabe der Rechnungsnummer, Konfliktrückfragen) folgen in M5;
+  am Bildschirm geprüft sind sie (2026-11-25, zwei Instanzen auf LocalDB).
 
 **Fachlich mit der Steuerberatung zu bestätigen:**
 
