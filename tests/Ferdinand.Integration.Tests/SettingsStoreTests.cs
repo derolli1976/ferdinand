@@ -195,29 +195,29 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void SqlServer_IsConfigured_NeedsConnectionAndArchive()
+    public void SqlServer_IsConfigured_NeedsOnlyConnection_ArchiveIsOptional()
     {
         var sql = new AppSettings { DatabaseKind = DatabaseKind.SqlServer };
         Assert.False(sql.IsConfigured);
-        Assert.False((sql with { SqlServerConnectionString = "Server=x;Database=y" }).IsConfigured); // keine Ablage
-        Assert.False((sql with { ArchiveDirectory = @"\\server\ablage" }).IsConfigured);              // keine Verbindung
-        Assert.True((sql with { SqlServerConnectionString = "Server=x;Database=y", ArchiveDirectory = @"\\server\ablage" }).IsConfigured);
-        // Ablage unter einem angegebenen Datenordner genügt auch
-        Assert.True((sql with { SqlServerConnectionString = "Server=x;Database=y", DataDirectory = @"\\server\daten" }).IsConfigured);
-        Assert.Equal("", sql.EffectiveArchiveDirectory);
+        Assert.False((sql with { ArchiveDirectory = @"\\server\ablage" }).IsConfigured); // keine Verbindung
+        Assert.True((sql with { SqlServerConnectionString = "Server=x;Database=y" }).IsConfigured); // Ablage optional („nur Datenbank“)
+        Assert.Equal(@"\\server\ablage", (sql with { ArchiveDirectory = @"\\server\ablage" }).EffectiveArchiveDirectory);
+        // ein (aus der SQLite-Zeit) gespeicherter Datenordner wirkt bei SQL Server nicht als Ablage
+        Assert.Equal("", (sql with { DataDirectory = @"\\server\daten" }).EffectiveArchiveDirectory);
+        Assert.Equal(@"\\server\daten\Ablage", new AppSettings { DataDirectory = @"\\server\daten" }.EffectiveArchiveDirectory);
     }
 
     [Fact]
     public void IncompleteSqlServerFile_KeepsDatabaseKind_ForTheDialog()
     {
-        // Vorgabe der IT mit Verbindung, aber ohne Ablage: der Dialog soll SQL Server zeigen, nicht SQLite
+        // Vorgabe der IT mit Datenbankart und Ablage, aber ohne Verbindung: der Dialog soll SQL Server zeigen, nicht SQLite
         var common = _temp.Create("common");
         File.WriteAllText(Path.Combine(common, SettingsStore.OverrideFileName),
-            """{ "DatabaseKind": "SqlServer", "SqlServerConnectionString": "Server=sql01;Database=Buchhaltung;Integrated Security=True" }""");
+            """{ "DatabaseKind": "SqlServer", "ArchiveDirectory": "\\\\server\\ablage" }""");
         var settings = Store().Load();
         Assert.False(settings.IsConfigured);
         Assert.Equal(DatabaseKind.SqlServer, settings.DatabaseKind);
-        Assert.Equal("Buchhaltung", settings.SqlServer!.Database);
+        Assert.Equal(@"\\server\ablage", settings.ArchiveDirectory);
 
         // eine vollständige Benutzerdatei hat weiterhin Vorrang vor einer unvollständigen Vorgabe
         Store().Save(new AppSettings { DataDirectory = @"\\server\user" });

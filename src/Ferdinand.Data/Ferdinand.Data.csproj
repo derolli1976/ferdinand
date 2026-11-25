@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Ferdinand.Data.Tests" />
+    <!-- LocalDB-Testdatenbanken mit dem Einrichtungsskript (SqlServerSchema.SetupScript) -->
+    <InternalsVisibleTo Include="Ferdinand.TestSupport" />
   </ItemGroup>
 
 </Project>

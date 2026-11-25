@@ -14,10 +14,18 @@ public sealed class AppServices
         Senders = new SenderRepository(Database);
         Recipients = new RecipientRepository(Database);
         Invoices = new InvoiceRepository(Database);
+        var settingsRepository = new SettingsRepository(Database);
+        PdfStorage = new PdfStorage(settingsRepository, Invoices.SupportsPdfStorage);
         Workflow = new InvoiceWorkflow(Invoices, Senders, settings.EffectiveArchiveDirectory,
-            new Ferdinand.Output.InvoiceDocumentGenerator { Demo = settings.IsDemo });
-        AdminLock = new AdminLock(new SettingsRepository(Database));
+            new Ferdinand.Output.InvoiceDocumentGenerator { Demo = settings.IsDemo })
+        {
+            StorageMode = () => PdfStorage.Mode,
+        };
+        AdminLock = new AdminLock(settingsRepository);
     }
+
+    /// <summary>PDF-Ablage (nur bei SQL Server wählbar, gilt für alle Benutzer).</summary>
+    public PdfStorage PdfStorage { get; }
 
     public AppSettings Settings { get; }
     public Database Database { get; }

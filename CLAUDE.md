@@ -20,8 +20,9 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - Review und Refactoring (Altlasten, Fehler, Struktur, Doku) sind abgeschlossen.
 - **Vor 1.0.0: Mehrbenutzerbetrieb mit SQL Server**, Phasen M1–M5 (Plan in `docs/KONZEPT.md` Kapitel 13).
   M1–M3 (Datenschicht, Mehrbenutzer-Logik) sind fertig, die M3-Fenster am 2026-11-25 mit zwei Instanzen auf
-  LocalDB am Bildschirm geprüft; M4a (Einstellungen, Verbindungstest, Startmeldung) ist fertig; M4b (PDF in der
-  Datenbank) wartet auf Freigabe. Offene M4-Punkte stehen im
+  LocalDB am Bildschirm geprüft; M4a (Einstellungen, Verbindungstest, Startmeldung) und M4b (PDF in der Datenbank,
+  PDF-Ablage, Wiederherstellen) sind fertig; M5 (Anleitungen, Installer, Bildschirmfotos, Terminal Server) wartet auf
+  Freigabe. Offene M4-Punkte stehen im
   Konzept, Kapitel 13.
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
@@ -53,7 +54,9 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
 - Integrationstests brauchen **Java 17+** und die Mustang-CLI: `tools/validator/get-mustang.ps1` (Jar nicht eingecheckt).
   Mustang meldet bei PDF/A-Fehlern trotzdem Gesamtstatus „valid“ → immer `isCompliant` und die Meldungen prüfen.
 - Data-Tests brauchen **SQL Server LocalDB 2019** (Einrichtung in `docs/ENTWICKLUNGSUMGEBUNG.md`, unter Windows 11
-  mit NVMe ggf. Registry-Fix + Neustart). Momentaufnahmen und Einrichtungsskript neu schreiben:
+  mit NVMe ggf. Registry-Fix + Neustart). Testdatenbanken liefert `tests/Ferdinand.TestSupport/LocalDb.cs` (auch für
+  Integrations- und App-Tests). Manipulationen an gesperrten Daten im Test nur mit kurz abgeschaltetem Sperr-Trigger
+  (Beispiel `PdfStorageTests.Tamper`). Momentaufnahmen und Einrichtungsskript neu schreiben:
   `dotnet test tests/Ferdinand.Data.Tests -e FERDINAND_UPDATE_SNAPSHOTS=1`.
 - Installer: Inno Setup 6, `installer/Ferdinand.iss`; Release läuft über `.github/workflows/release.yml` (Tag `v*`).
   Version für lokale Builds in `Directory.Build.props`. Probelauf ohne Release:

@@ -225,6 +225,9 @@ public sealed partial class InvoiceRepository(Database db)
         }, () => number);
     }
 
+    /// <summary>Die Datenbank kann Rechnungs-PDFs speichern (SQL Server; SQLite legt sie nur als Datei ab).</summary>
+    public bool SupportsPdfStorage => Sql.SupportsPdfStorage;
+
     /// <summary>In der Datenbank gespeichertes PDF der Rechnung oder <c>null</c> (keins gespeichert bzw. nicht unterstützt).</summary>
     public byte[]? GetPdf(long id)
     {

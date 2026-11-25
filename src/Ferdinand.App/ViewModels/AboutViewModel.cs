@@ -23,7 +23,11 @@ public sealed class AboutViewModel(AppSettings settings)
     public string SqlServer => settings.SqlServer?.Display ?? "(Verbindung ungültig)";
     /// <summary>Nur SQL Server: Verschlüsselungsstufe.</summary>
     public string Encryption => settings.SqlServer is { } s ? Data.SqlServerConnection.Describe(s.Encryption) : "";
-    public string ArchiveDirectory => settings.EffectiveArchiveDirectory;
+    public string ArchiveDirectory => ArchiveText(settings);
+
+    /// <summary>Ablageordner bzw. „keine (PDFs nur in der Datenbank)“, wenn bei SQL Server keiner eingestellt ist.</summary>
+    public static string ArchiveText(AppSettings settings) =>
+        settings.EffectiveArchiveDirectory is { Length: > 0 } archive ? archive : "keine (PDFs nur in der Datenbank)";
 
     public string Disclaimer =>
         "Für die Korrektheit, Vollständigkeit und rechtliche Zulässigkeit der erzeugten Rechnungen wird keine Garantie " +

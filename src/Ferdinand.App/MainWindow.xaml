@@ -37,6 +37,8 @@
                 <MenuItem Header="_Neue Rechnung" InputGestureText="Strg+N" Command="{Binding NewCommand}" />
                 <MenuItem Header="_Ablage öffnen" Command="{Binding OpenArchiveCommand}" />
                 <MenuItem Header="_Datenbank und Speicherorte…" Command="{Binding EditSettingsCommand}" />
+                <MenuItem Header="_PDF-Ablage (alle Benutzer)…" Command="{Binding EditPdfStorageCommand}"
+                          Visibility="{Binding CanChoosePdfStorage, Converter={StaticResource BoolToVis}}" />
                 <MenuItem Header="_Rechnungsliste">
                     <MenuItem Header="Als _Excel exportieren…" Command="{Binding ExportListExcelCommand}" />
                     <MenuItem Header="Als _PDF speichern…" Command="{Binding ExportListPdfCommand}" />
@@ -55,6 +57,8 @@
                 <Separator />
                 <MenuItem Header="Als _versendet markieren" Command="{Binding MarkSentCommand}" />
                 <MenuItem Header="_PDF öffnen" Command="{Binding OpenPdfCommand}" />
+                <MenuItem Header="Im _Explorer zeigen" Command="{Binding ShowPdfInExplorerCommand}" />
+                <MenuItem Header="PDF spei_chern unter…" Command="{Binding SavePdfAsCommand}" />
                 <MenuItem Header="_Drucken…" InputGestureText="Strg+P" Command="{Binding PrintCommand}" />
                 <MenuItem Header="_Unverändert prüfen" Command="{Binding VerifyCommand}" />
                 <Separator />
@@ -224,6 +228,8 @@
                         <MenuItem Header="Ö_ffnen" InputGestureText="Eingabe" Command="{Binding OpenCommand}" FontWeight="SemiBold" />
                         <MenuItem Header="_Duplizieren" Command="{Binding DuplicateCommand}" />
                         <MenuItem Header="_PDF öffnen" Command="{Binding OpenPdfCommand}" />
+                        <MenuItem Header="Im _Explorer zeigen" Command="{Binding ShowPdfInExplorerCommand}" />
+                        <MenuItem Header="PDF spei_chern unter…" Command="{Binding SavePdfAsCommand}" />
                         <MenuItem Header="_Drucken…" Command="{Binding PrintCommand}" />
                         <MenuItem Header="Als _versendet markieren" Command="{Binding MarkSentCommand}" />
                         <Separator />

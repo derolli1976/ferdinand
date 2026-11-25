@@ -1,14 +1,15 @@
 using Dapper;
+using Ferdinand.Data;
 using Microsoft.Data.SqlClient;
 
-namespace Ferdinand.Data.Tests;
+namespace Ferdinand.TestSupport;
 
 /// <summary>
 /// Testdatenbanken auf SQL Server LocalDB 2019 (Pflicht in der Entwicklungsumgebung, siehe
 /// <c>docs/ENTWICKLUNGSUMGEBUNG.md</c>). Jede Testdatenbank wird mit dem Einrichtungsskript angelegt und hat absichtlich
 /// eine binäre Standard-Sortierfolge, damit jede fehlende <c>COLLATE</c>-Angabe im Schema auffällt.
 /// </summary>
-internal static class LocalDb
+public static class LocalDb
 {
     /// <summary>Instanz: Standard <c>MSSQLLocalDB</c>, in CI eine eigene 2019-Instanz (Umgebungsvariable <c>FERDINAND_LOCALDB</c>).</summary>
     public static readonly string Server = @"(localdb)\" + (Environment.GetEnvironmentVariable("FERDINAND_LOCALDB") is { Length: > 0 } instance ? instance : "MSSQLLocalDB");
@@ -21,11 +22,37 @@ internal static class LocalDb
     private const int AdminCommandTimeoutSeconds = 300;
 
     /// <summary>
-    /// Anlegen und Löschen nacheinander: SQL Server serialisiert <c>CREATE</c>/<c>DROP DATABASE</c> ohnehin (Sperre auf
-    /// <c>model</c>); parallel gestartet warten sie nur gegenseitig bis zum Zeitlimit.
+    /// Anlegen und Löschen nacheinander – auch über Prozesse hinweg (Data-, Integrations- und App-Tests laufen bei
+    /// <c>dotnet test Ferdinand.slnx</c> parallel): SQL Server serialisiert <c>CREATE</c>/<c>DROP DATABASE</c> ohnehin
+    /// (Sperre auf <c>model</c>); parallel gestartet warten sie nur gegenseitig bis zum Zeitlimit.
     /// </summary>
-    private static readonly Lock AdminLock = new();
+    private const string AdminMutexName = @"Local\Ferdinand.Tests.LocalDb";
     private static bool _cleanedUp;
+
+    /// <summary>Prozessübergreifende Sperre für Anlegen und Löschen (benannter Mutex, threadgebunden: synchron verwenden).</summary>
+    private static IDisposable AdminGate()
+    {
+        var mutex = new Mutex(false, AdminMutexName);
+        try
+        {
+            mutex.WaitOne(TimeSpan.FromSeconds(AdminCommandTimeoutSeconds * 2));
+        }
+        catch (AbandonedMutexException)
+        {
+            // Testprozess abgebrochen, während er die Sperre hielt – sie gehört jetzt diesem Thread
+        }
+        return new Gate(mutex);
+    }
+
+    private sealed class Gate(Mutex mutex) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { mutex.ReleaseMutex(); }
+            catch (ApplicationException) { } // Zeitlimit abgelaufen, nie besessen
+            mutex.Dispose();
+        }
+    }
 
     public static string ConnectionString(string database, bool pooling = true) => new SqlConnectionStringBuilder
     {
@@ -41,7 +68,7 @@ internal static class LocalDb
     public static TestDatabase CreateDatabase(bool runSetupScript = true)
     {
         var name = Prefix + Guid.NewGuid().ToString("N");
-        lock (AdminLock)
+        using (AdminGate())
         {
             using var master = OpenMaster();
             if (!_cleanedUp)
@@ -55,6 +82,15 @@ internal static class LocalDb
         var database = new TestDatabase(name);
         if (runSetupScript) database.RunScript(SqlServerSchema.SetupScript());
         return database;
+    }
+
+    /// <summary>Nimmt eine Testdatenbank vom Netz bzw. wieder ans Netz (Ausfall im Betrieb nachstellen).</summary>
+    public static void SetOffline(string database, bool offline)
+    {
+        using var master = OpenMaster();
+        master.Execute($"ALTER DATABASE [{database}] SET {(offline ? "OFFLINE WITH ROLLBACK IMMEDIATE" : "ONLINE")};",
+                       commandTimeout: AdminCommandTimeoutSeconds);
+        if (!offline) SqlConnection.ClearAllPools();
     }
 
     private static SqlConnection OpenMaster()
@@ -118,7 +154,7 @@ internal static class LocalDb
         public void Dispose()
         {
             using (var connection = new SqlConnection(ConnectionString)) SqlConnection.ClearPool(connection);
-            lock (AdminLock)
+            using (AdminGate())
             {
                 using var master = OpenMaster();
                 Drop(master, Name);

@@ -21,11 +21,14 @@ public sealed record AppSettings
     /// <summary>Art der Datenbank; fehlt die Angabe in der Datei, gilt SQLite.</summary>
     public DatabaseKind DatabaseKind { get; init; } = DatabaseKind.Sqlite;
     /// <summary>
-    /// SQLite: Ordner der Datenbank (ferdinand.db) und der Sitzungssperre. Bei SQL Server ohne Bedeutung für die
-    /// Datenbank (optional; ist er gesetzt, liegt die Ablage standardmäßig darunter).
+    /// SQLite: Ordner der Datenbank (ferdinand.db) und der Sitzungssperre. Bei SQL Server ohne Wirkung (bleibt nach
+    /// einem Wechsel gespeichert, für einen Wechsel zurück).
     /// </summary>
     public string DataDirectory { get; init; } = "";
-    /// <summary>Ablage der finalisierten Rechnungen; leer = &lt;DataDirectory&gt;\Ablage.</summary>
+    /// <summary>
+    /// Ablage der Rechnungsdateien; leer = bei SQLite &lt;DataDirectory&gt;\Ablage, bei SQL Server keine (PDF-Ablage
+    /// „nur Datenbank“).
+    /// </summary>
     public string? ArchiveDirectory { get; init; }
     /// <summary>
     /// Nur SQL Server: Verbindungszeichenfolge, z. B. <c>Server=sql01;Database=Buchhaltung;Integrated Security=True</c>
@@ -58,20 +61,25 @@ public sealed record AppSettings
     [JsonIgnore]
     public string DatabasePath => Path.Combine(DataDirectory, "ferdinand.db");
 
-    /// <summary>Ablageordner; leer, wenn weder Ablage noch Datenordner angegeben sind.</summary>
+    /// <summary>
+    /// Ablageordner; bei SQLite ersatzweise <c>&lt;Datenordner&gt;\Ablage</c>. Bei SQL Server nur die angegebene Ablage
+    /// (ein noch gespeicherter Datenordner aus der SQLite-Zeit wirkt nicht); leer, wenn keine angegeben ist.
+    /// </summary>
     [JsonIgnore]
     public string EffectiveArchiveDirectory =>
         !string.IsNullOrWhiteSpace(ArchiveDirectory) ? ArchiveDirectory
-        : string.IsNullOrWhiteSpace(DataDirectory) ? "" : Path.Combine(DataDirectory, "Ablage");
+        : DatabaseKind == DatabaseKind.SqlServer || string.IsNullOrWhiteSpace(DataDirectory) ? ""
+        : Path.Combine(DataDirectory, "Ablage");
 
     /// <summary>
-    /// Vollständig: SQLite braucht den Datenordner; SQL Server die Verbindung und eine Ablage (Ablage- oder Datenordner),
-    /// weil finalisierte Rechnungen weiterhin als Datei abgelegt werden.
+    /// Vollständig: SQLite braucht den Datenordner, SQL Server die Verbindung. Die Ablage ist bei SQL Server optional –
+    /// ob Dateien geschrieben werden, steht erst nach dem Verbinden fest (PDF-Ablage in der Datenbank); ohne Ablage
+    /// meldet das Finalisieren bei „Datenbank und Datei“ einen Fehler.
     /// </summary>
     [JsonIgnore]
     public bool IsConfigured => DatabaseKind switch
     {
-        DatabaseKind.SqlServer => !string.IsNullOrWhiteSpace(SqlServerConnectionString) && EffectiveArchiveDirectory.Length > 0,
+        DatabaseKind.SqlServer => !string.IsNullOrWhiteSpace(SqlServerConnectionString),
         _ => !string.IsNullOrWhiteSpace(DataDirectory),
     };
 

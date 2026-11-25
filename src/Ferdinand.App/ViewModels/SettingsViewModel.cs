@@ -76,7 +76,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private bool _isBusy;
 
     public string ArchiveLabel => IsSqlServer
-        ? "Ablage der Rechnungen (für alle Benutzer derselbe Ordner, z. B. auf dem Netzlaufwerk)"
+        ? "Ablage der Rechnungsdateien (für alle Benutzer derselbe Ordner; leer bei PDF-Ablage „nur Datenbank“)"
         : "Ablage der Rechnungen (leer = Unterordner „Ablage“ im Datenordner)";
 
     /// <summary>Ergebnis nach erfolgreichem <see cref="AcceptAsync"/>; sonst die bisherigen Einstellungen.</summary>
@@ -112,12 +112,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (IsSqlServer)
         {
             if (ConnectionProblem() is { } problem) { ErrorText = problem; return false; }
-            if (archive.Length == 0) { ErrorText = "Bitte die Ablage der Rechnungen angeben."; return false; }
-            if (FolderProblem(archive) is { } folder) { ErrorText = $"Ordner „{archive}“ ist nicht beschreibbar: {folder}"; return false; }
+            // Ablage optional (PDF-Ablage „nur Datenbank“); leer heißt hier wirklich keine – nicht „unter dem Datenordner“
+            if (archive.Length > 0 && FolderProblem(archive) is { } folder) { ErrorText = $"Ordner „{archive}“ ist nicht beschreibbar: {folder}"; return false; }
             // Datenordner bleibt gespeichert (für einen späteren Wechsel zurück), wirkt bei SQL Server aber nicht
             result = _original with
             {
-                DatabaseKind = DatabaseKind.SqlServer, SqlServerConnectionString = BuildConnectionString(), ArchiveDirectory = archive,
+                DatabaseKind = DatabaseKind.SqlServer, SqlServerConnectionString = BuildConnectionString(),
+                ArchiveDirectory = archive.Length == 0 ? null : archive,
             };
         }
         else

@@ -41,6 +41,16 @@ internal sealed class FakeUi : IUiService
         OpenedFiles.Add(path);
     }
     public void OpenFolder(string path) { }
+    /// <summary>Im Explorer gezeigte Dateien (Inhalt gleich mitgelesen, Kopien liegen im Temp-Ordner).</summary>
+    public List<string> ShownInExplorer { get; } = [];
+    public void ShowInExplorer(string path) => ShownInExplorer.Add(path);
+    /// <summary>Antworten auf Auswahlfragen in Reihenfolge (Index); leer = letzte Schaltfläche (Abbrechen).</summary>
+    public Queue<int> ChoiceAnswers { get; } = new();
+    public int Choose(string title, string message, params string[] choices)
+    {
+        Messages.Add($"CHOOSE: {title}: {message} [{string.Join(" | ", choices)}]");
+        return ChoiceAnswers.Count > 0 ? ChoiceAnswers.Dequeue() : choices.Length - 1;
+    }
     public List<object> OpenedWindows { get; } = [];
     /// <summary>Ergebnis des Dialogs „Speicherorte“ (<c>null</c> = Abbrechen).</summary>
     public AppSettings? SettingsResult { get; set; }

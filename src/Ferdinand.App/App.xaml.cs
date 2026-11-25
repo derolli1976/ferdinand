@@ -87,6 +87,7 @@ public partial class App : System.Windows.Application
 
         // Vorschau-PDFs (Kundendaten) aus früheren Sitzungen entfernen – auch extern geöffnete; Fehler ignorieren
         PreviewFiles.DeleteOld(PreviewFiles.MaxAge);
+        PdfCopies.DeleteOld(PreviewFiles.MaxAge);
 
         if (e.Args.Any(a => string.Equals(a, DemoArgument, StringComparison.OrdinalIgnoreCase)))
         {

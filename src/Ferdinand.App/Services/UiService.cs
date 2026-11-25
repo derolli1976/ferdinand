@@ -89,6 +89,16 @@ public sealed class UiService : IUiService
     // Argumentauswertung scheitert z. B. an einem abschließenden „\“ vor dem Anführungszeichen)
     public void OpenFolder(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
+    // „/select,“ markiert die Datei; Pfade aus Ablage und Temp-Ordner enden nie auf „\“
+    public void ShowInExplorer(string path) => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\""));
+
+    public int Choose(string title, string message, params string[] choices)
+    {
+        var window = new ChoiceWindow(title, message, choices) { Owner = Owner, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        window.ShowDialog();
+        return window.Choice;
+    }
+
     private static MessageBoxResult Show(string message, MessageBoxButton buttons, MessageBoxImage image) =>
         Owner is { } owner
             ? MessageBox.Show(owner, message, Caption, buttons, image)

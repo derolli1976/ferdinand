@@ -86,7 +86,7 @@ public sealed class SettingsDialogTests : AppTestContext
     }
 
     [Fact]
-    public async Task SqlServer_NeedsServerDatabaseAndArchive()
+    public async Task SqlServer_NeedsServerAndDatabase_ArchiveIsOptional()
     {
         var vm = Dialog(new AppSettings { DatabaseKind = DatabaseKind.SqlServer });
         Assert.False(await vm.AcceptAsync());
@@ -95,13 +95,15 @@ public sealed class SettingsDialogTests : AppTestContext
         Assert.False(await vm.AcceptAsync());
         Assert.Contains("Datenbank", vm.ErrorText);
         vm.DatabaseName = "Buchhaltung";
-        Assert.False(await vm.AcceptAsync());
-        Assert.Contains("Ablage", vm.ErrorText);
-        vm.ArchiveDirectory = Path.Combine(Dir, "ablage");
-        Assert.True(await vm.AcceptAsync());
+        Assert.True(await vm.AcceptAsync()); // ohne Ablage (PDF-Ablage „nur Datenbank“)
         Assert.True(vm.Result.IsConfigured);
+        Assert.Null(vm.Result.ArchiveDirectory);
         Assert.Equal(SqlServerEncryption.Unverified, vm.Result.SqlServer!.Encryption);
         Assert.Empty(Ui.Messages); // noch nicht eingerichtet → kein Wechselhinweis
+
+        vm.ArchiveDirectory = Path.Combine(Dir, "ablage");
+        Assert.True(await vm.AcceptAsync());
+        Assert.Equal(Path.Combine(Dir, "ablage"), vm.Result.ArchiveDirectory);
     }
 
     [Fact]

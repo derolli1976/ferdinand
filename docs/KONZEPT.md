@@ -83,8 +83,8 @@ Git-Tag. Lizenz des Programms: MIT (`LICENSE`).
 
 `AppSettings`: Datenbankart (`DatabaseKind`, Standard SQLite), bei SQLite der Datenordner (`ferdinand.db`,
 Sitzungssperre), bei SQL Server die Verbindungszeichenfolge (`SqlServerConnectionString`), dazu der Ablageordner (leer
-= `<Datenordner>\Ablage`; bei SQL Server Pflicht und für alle Benutzer derselbe Ordner, weil `pdf_path` relativ zur
-Ablage gespeichert ist). Empfohlen ist ein Netzlaufwerk (zentrale Datensicherung). Beim Laden gilt die erste Datei
+= `<Datenordner>\Ablage`; bei SQL Server optional – nötig bei PDF-Ablage „Datenbank und Datei“ (7.2) – und für alle
+Benutzer derselbe Ordner, weil `pdf_path` relativ zur Ablage gespeichert ist). Empfohlen ist ein Netzlaufwerk (zentrale Datensicherung). Beim Laden gilt die erste Datei
 mit vollständigen Einstellungen:
 
 1. `ferdinand.settings.json` neben der EXE,
@@ -381,11 +381,19 @@ zurück oder mehr als 30 Tage voraus, Teilkorrektur an anderen Empfängernamen, 
    den Administrator.
 4. **Sperren** (`MarkFinalized`, `BEGIN IMMEDIATE`): Prüfsumme des Entwurfsstands (`Fingerprint`) vergleichen – nur
    der Stand, aus dem das PDF erzeugt wurde, wird gesperrt; bei Korrekturen die Betragsgrenze erneut prüfen;
-   relativen Pfad, Hash, Snapshot und Zeitpunkt speichern. Schlägt das fehl, wird die eben geschriebene Datei
-   entfernt – bei unklarem Commit nur, wenn die Rechnung sicher noch Entwurf ist.
+   relativen Pfad, Hash, Snapshot und Zeitpunkt speichern, bei SQL Server das PDF in `invoice_documents` (dieselbe
+   Transaktion). Schlägt das fehl, wird die eben geschriebene Datei entfernt – bei unklarem Commit nur, wenn die
+   Rechnung sicher noch Entwurf ist.
 
 Der Pfad wird **relativ** gespeichert, damit die Ablage umziehen kann. `ResolveArchivePath` liefert nur Pfade
 unterhalb der Ablage mit Endung `.pdf`; nur solche werden geöffnet oder gedruckt.
+
+**PDF-Ablage** (`PdfStorage`, Schlüssel `pdf_storage` in `settings`, gilt für alle Benutzer, „Datei → PDF-Ablage (alle
+Benutzer)…“ nur bei SQL Server sichtbar, Admin-PIN): SQLite immer **Datei**; SQL Server **Datenbank und Datei**
+(Vorgabe) oder **nur Datenbank**. Bei „nur Datenbank“ entfällt Schritt 3, der relative Pfad wird trotzdem gespeichert
+(eindeutige Dateinamen bleiben reserviert, eine spätere Datei landet an der richtigen Stelle); die Ablage ist dann in den
+Einstellungen optional. Bei „Datenbank und Datei“ ohne Ablage bricht das Finalisieren mit Hinweis ab. Bei SQL Server
+gilt nur die angegebene Ablage (kein Rückfall auf `<Datenordner>\Ablage`).
 
 **Abbruch zwischen Ablegen und Sperren:** Die ZUGFeRD-Erzeugung ist nicht deterministisch (Zeitstempel), die
 Übernahme bei gleichem Hash greift daher praktisch nie. Die Restdatei muss ein Administrator entfernen; danach erneut
@@ -393,9 +401,18 @@ finalisieren.
 
 ### 7.3 Nach dem Finalisieren
 
-- **Unverändert prüfen:** SHA-256 der Ablagedatei gegen den gespeicherten Hash.
-- **Drucken:** gedruckt wird eine Kopie (Vorschauordner), nur bei unverändertem Hash. „PDF öffnen“ prüft nur den
-  Pfad (7.2), nicht den Hash.
+- **Maßgebliches PDF** (`InvoiceWorkflow.LoadPdf`): das PDF in der Datenbank, sonst (SQLite, vor M4b finalisiert) die
+  Ablagedatei – jeweils nur bei unverändertem SHA-256. Ein verändertes PDF in der Datenbank wird nie verwendet, auch
+  wenn die Datei noch stimmt.
+- **PDF öffnen, Drucken:** aus der Datenbank als schreibgeschützte temporäre Kopie
+  (`%TEMP%\Ferdinand\Kopien\<zufällig>\<Nummer>.pdf`, nach 12 h beim Start entfernt), sonst die Ablagedatei; gedruckt
+  wird wie bisher eine weitere Kopie (Vorschauordner).
+- **Im Explorer zeigen** (zum Ziehen in eine E-Mail): die Ablagedatei, wenn sie unverändert ist, sonst eine temporäre
+  Kopie. **PDF speichern unter…** schreibt das maßgebliche PDF an einen gewählten Ort.
+- **Unverändert prüfen** (`CheckArchive`): PDF in der Datenbank und Datei getrennt (unverändert, verändert, fehlt,
+  Pfad ungültig, nicht vorgesehen). Fehlt die Datei oder wurde sie verändert und das PDF in der Datenbank ist
+  unverändert, wird „Datei wiederherstellen“ angeboten (`RestoreFile`): die Bytes aus der Datenbank, nichts wird neu
+  erzeugt; eine veränderte Datei wird vorher als `<Nummer>.abweichend-<JJJJMMTT-hhmmss>.pdf` beiseitegelegt.
 - **Als versendet markieren:** Datum vom Tag der Finalisierung bis heute; heute = aktueller Zeitpunkt, früherer Tag =
   12 Uhr, nie vor der Finalisierung.
 
@@ -527,7 +544,9 @@ das Netzlaufwerk. Eine Hash-Kette mit externem Kettenkopf wird bewusst nicht geb
 **Empfehlungen für den Betrieb** (nicht Teil des Programms):
 
 - NTFS-Rechte: Ablage für Benutzer nur Erstellen/Lesen; Datenordner nur für die Gruppe der Programmbenutzer;
-  Programmordner und Vorgabedateien nur lesend.
+  Programmordner und Vorgabedateien nur lesend. Mit diesen Rechten stellt „Datei wiederherstellen“ (7.3) eine
+  fehlende Datei wieder her; eine veränderte Datei kann es nicht beiseitelegen (Umbenennen braucht Löschrecht) – das
+  erledigt dann ein Administrator, die Meldung sagt es.
 - Versionierte Sicherung (Schattenkopien/Snapshots) von Datenbank und Ablage.
 - Server und WebView2-Runtime aktuell halten; nach WebView2-Updates die PDF-Anzeige ohne Skripte prüfen.
 - Vor jeder Auslieferung `dotnet list package --vulnerable --include-transitive`.
@@ -595,6 +614,12 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-25 | Verbindung nur über Felder (Server, Datenbank, Verschlüsselung), immer Windows-Anmeldung; freie Verbindungszeichenfolge nur über die Vorgabedatei | keine Fehleingaben im Dialog; Sonderfälle bleiben möglich |
 | 2026-11-25 | Vorgabe der PDF-Ablage bei SQL Server: Datenbank plus Datei | Versand per Outlook braucht Dateien |
 | 2026-11-25 | SQL Server beim Start nicht erreichbar → eigene Meldung mit „Erneut versuchen“, „Einstellungen ändern“, „Beenden“ | Ausfall verständlich und ohne allgemeine Startfehlermeldung |
+| 2026-11-25 | PDF-Ablage als eigener Menüpunkt (nur SQL Server, Admin-PIN, sofort wirksam), nicht im Dialog „Datenbank und Speicherorte“ | gilt für alle Benutzer, der Dialog pro Benutzer und erst nach Neustart |
+| 2026-11-25 | Ablage bei SQL Server optional; kein Rückfall auf `<Datenordner>\Ablage` | „nur Datenbank“ braucht kein Netzlaufwerk; ein alter Datenordner soll nicht unbemerkt als Ablage wirken |
+| 2026-11-25 | Versand über „Im Explorer zeigen“ (Datei bzw. temporäre Kopie) und „PDF speichern unter…“, keine Outlook-Anbindung | ohne Abhängigkeit von Outlook; Drag & Drop in die E-Mail |
+| 2026-11-25 | Datei fehlt/verändert → „Datei wiederherstellen“ aus dem PDF der Datenbank, veränderte Datei wird beiseitegelegt | eine Quelle der Wahrheit; nichts wird stillschweigend überschrieben |
+| 2026-11-25 | Rechnungen ohne PDF in der Datenbank: Rückfall auf die Datei, kein Nachimport | es gibt noch keinen SQL-Server-Bestand |
+| 2026-11-25 | Relativer Ablagepfad auch bei „nur Datenbank“ | Dateinamen bleiben eindeutig, spätere Dateien an der richtigen Stelle |
 
 ## 13. Offene Punkte und nächste Schritte
 
@@ -609,12 +634,17 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | M4b | PDF in der Datenbank: Wahl der Ablage (Vorgabe Datenbank plus Datei), PDF aus der Datenbank öffnen, drucken und für den Versand bereitstellen, Datei neu erzeugen |
 | M5 | Anleitungen, Konzept, Installer, Bildschirmfotos; Test auf dem Terminal Server |
 
-**Stand 2026-11-25:** M1, M2, M3 und M4a erledigt (Data-Tests gegen SQLite und LocalDB 2019, auch in der
-Release-Action). Für M4b offen:
-- Die Datenschicht kann Rechnungs-PDFs in `invoice_documents` speichern und lesen (`MarkFinalized(…, pdf:)`,
-  `GetPdf`), der Workflow nutzt das noch nicht; PDFs landen bisher nur in der Ablage.
+**Stand 2026-11-25:** M1 bis M4 (M4a, M4b) erledigt (Data-, Workflow- und Oberflächentests gegen SQLite und LocalDB
+2019; lokal grün). Als Nächstes M5.
+
+Offen:
+- Seit M4b brauchen auch Integrations- und App-Tests LocalDB (drei Testprozesse parallel, Anlegen/Löschen per
+  prozessübergreifendem Mutex nacheinander). In der Release-Action noch nicht gelaufen – Probelauf
+  `gh workflow run release.yml --ref master -R derolli1976/ferdinand` nach dem Push.
 
 Für M5 offen:
+- Anleitungen und Bildschirmfotos für PDF-Ablage, „Im Explorer zeigen“, „PDF speichern unter…“ und „Unverändert
+  prüfen“ mit Wiederherstellen.
 - Bildschirmfotos und Anleitungen für die neuen Fenster: Eingabe der Rechnungsnummer, Konfliktrückfragen (am
   Bildschirm geprüft 2026-11-25), Dialog „Datenbank und Speicherorte“, Startmeldung bei nicht erreichbarem SQL Server,
   Info-Fenster (am Bildschirm geprüft 2026-11-25). Die Anleitungen sprechen noch von „Speicherorte“.

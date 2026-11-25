@@ -17,6 +17,13 @@ public interface IUiService
     string? PickPdfFile();
     void OpenFile(string path);
     void OpenFolder(string path);
+    /// <summary>Öffnet den Ordner der Datei im Explorer und markiert sie (z. B. zum Ziehen in eine E-Mail).</summary>
+    void ShowInExplorer(string path);
+    /// <summary>
+    /// Meldung mit frei beschrifteten Schaltflächen; liefert den Index der gewählten. Die letzte Schaltfläche gilt auch
+    /// beim Schließen des Fensters (z. B. „Abbrechen“).
+    /// </summary>
+    int Choose(string title, string message, params string[] choices);
     /// <summary>Fenster „Absendefirmen“ (modal, fragt beim Schließen nach ungespeicherten Änderungen).</summary>
     void ShowSenders(ViewModels.SendersViewModel senders);
     /// <summary>Fenster „Empfänger“ (modal, fragt beim Schließen nach ungespeicherten Änderungen).</summary>

@@ -8,6 +8,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ferdinand.Data\Ferdinand.Data.csproj" />
     <ProjectReference Include="..\..\src\Ferdinand.Core\Ferdinand.Core.csproj" />
+    <!-- LocalDB-Testdatenbanken (gemeinsam mit den Integrations- und App-Tests) -->
+    <ProjectReference Include="..\Ferdinand.TestSupport\Ferdinand.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Ferdinand.TestSupport" />
   </ItemGroup>
 
 </Project>

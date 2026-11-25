@@ -39,7 +39,7 @@ public sealed partial class MainViewModel : ObservableObject
     internal string HelpDirectory { get; set; } = AppInfo.HelpDirectory;
 
     public string Location => _services.Settings.DatabaseKind == DatabaseKind.SqlServer
-        ? $"Datenbank: {_services.Settings.DatabaseDisplay}   ·   Ablage: {_services.Settings.EffectiveArchiveDirectory}"
+        ? $"Datenbank: {_services.Settings.DatabaseDisplay}   ·   Ablage: {AboutViewModel.ArchiveText(_services.Settings)}"
         : $"Daten: {_services.Settings.DataDirectory}   ·   Ablage: {_services.Settings.EffectiveArchiveDirectory}";
 
     public string VersionText => AppInfo.Title;
@@ -81,7 +81,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(DuplicateCommand), nameof(CorrectionCommand), nameof(CancelCommand),
-        nameof(MarkSentCommand), nameof(DeleteDraftCommand), nameof(OpenPdfCommand), nameof(VerifyCommand), nameof(PrintCommand))]
+        nameof(MarkSentCommand), nameof(DeleteDraftCommand), nameof(OpenPdfCommand), nameof(VerifyCommand), nameof(PrintCommand),
+        nameof(ShowPdfInExplorerCommand), nameof(SavePdfAsCommand))]
     public partial InvoiceRow? Selected { get; set; }
 
     partial void OnStatusFilterChanged(Option<InvoiceStatus?>? value) => LoadInvoices();
@@ -293,18 +294,11 @@ public sealed partial class MainViewModel : ObservableObject
         return noon < finalizedAt ? finalizedAt : noon;
     }
 
-    /// <summary>Druckt die abgelegte PDF – nur, wenn sie unverändert ist (SHA-256).</summary>
+    /// <summary>Druckt das PDF – nur, wenn es unverändert ist (SHA-256).</summary>
     [RelayCommand(CanExecute = nameof(SelectedHasArchivedPdf))]
     private void Print()
     {
-        if (Selected is null) return;
-        var (invoice, path) = SelectedArchive(Selected);
-        if (path is null || !File.Exists(path) || !_services.Workflow.VerifyArchive(invoice.Id))
-        {
-            _ui.Error($"Rechnung {Selected.Number}: Die abgelegte Datei fehlt oder wurde verändert – sie wird nicht gedruckt.");
-            return;
-        }
-        _ui.ShowPrint(path, $"Drucken – {CorrectionTexts.Title(invoice.Kind, invoice.IsCancellation)} {invoice.Number}");
+        if (SelectedInvoice() is { } invoice) Pdf.Print(invoice);
     }
 
     [RelayCommand(CanExecute = nameof(SelectedIsDraft))]
@@ -321,38 +315,91 @@ public sealed partial class MainViewModel : ObservableObject
         Refresh();
     }
 
+    /// <summary>Öffnet das PDF (aus der Datenbank bzw. der Ablage) – nur, wenn es unverändert ist.</summary>
     [RelayCommand(CanExecute = nameof(SelectedHasArchivedPdf))]
     private void OpenPdf()
     {
-        if (Selected is null) return;
-        var (_, path) = SelectedArchive(Selected);
-        if (path is null) { _ui.Error("Der gespeicherte Ablagepfad ist ungültig (liegt nicht in der Ablage oder ist keine PDF-Datei)."); return; }
-        if (!File.Exists(path)) { _ui.Error($"Die abgelegte Datei wurde nicht gefunden:\n{path}"); return; }
-        _ui.OpenFile(path);
+        if (SelectedInvoice() is { } invoice) Pdf.Open(invoice);
     }
 
-    /// <summary>Rechnung zur Zeile und Pfad ihrer abgelegten PDF (<c>null</c>: Ablagepfad ungültig).</summary>
-    private (Invoice Invoice, string? Path) SelectedArchive(InvoiceRow row)
+    /// <summary>Zeigt die Datei im Explorer, z. B. zum Ziehen in eine E-Mail (bei „nur Datenbank“ eine temporäre Kopie).</summary>
+    [RelayCommand(CanExecute = nameof(SelectedHasArchivedPdf))]
+    private void ShowPdfInExplorer()
     {
-        var invoice = _services.Invoices.Get(row.Summary.Id)!;
-        return (invoice, _services.Workflow.ResolveArchivePath(invoice));
+        if (SelectedInvoice() is { } invoice) Pdf.ShowInExplorer(invoice);
+    }
+
+    [RelayCommand(CanExecute = nameof(SelectedHasArchivedPdf))]
+    private void SavePdfAs()
+    {
+        if (SelectedInvoice() is { } invoice) Pdf.SaveAs(invoice);
     }
 
     [RelayCommand(CanExecute = nameof(SelectedHasArchivedPdf))]
     private void Verify()
     {
-        if (Selected is null) return;
-        if (_services.Workflow.VerifyArchive(Selected.Summary.Id))
-            _ui.Info($"Rechnung {Selected.Number}: Die abgelegte Datei ist unverändert (SHA-256 stimmt überein).");
-        else
-            _ui.Error($"Rechnung {Selected.Number}: Die abgelegte Datei fehlt oder wurde verändert!");
+        if (SelectedInvoice() is { } invoice) Pdf.Verify(invoice);
+    }
+
+    private InvoicePdfActions Pdf => new(_services, _ui);
+
+    /// <summary>Rechnung der markierten Zeile; <c>null</c> (nach Hinweis), wenn sie inzwischen gelöscht wurde.</summary>
+    private Invoice? SelectedInvoice()
+    {
+        if (Selected is null) return null;
+        if (_services.Invoices.Get(Selected.Summary.Id) is { } invoice) return invoice;
+        ReportDeleted(Selected);
+        return null;
     }
 
     [RelayCommand]
     private void OpenArchive()
     {
-        Directory.CreateDirectory(_services.Settings.EffectiveArchiveDirectory);
-        _ui.OpenFolder(_services.Settings.EffectiveArchiveDirectory);
+        var archive = _services.Settings.EffectiveArchiveDirectory;
+        if (archive.Length == 0)
+        {
+            _ui.Info("Es ist keine Ablage eingestellt – die Rechnungs-PDFs liegen nur in der Datenbank. Zum Versenden: Rechnung " +
+                     "markieren und „Im Explorer zeigen“ oder „PDF speichern unter…“ wählen.");
+            return;
+        }
+        Directory.CreateDirectory(archive);
+        _ui.OpenFolder(archive);
+    }
+
+    // ------------------------------------------------------------------ PDF-Ablage (SQL Server)
+
+    /// <summary>Die PDF-Ablage ist wählbar (SQL Server; Menüpunkt nur dann sichtbar).</summary>
+    public bool CanChoosePdfStorage => _services.PdfStorage.IsSelectable && !IsDemo;
+
+    /// <summary>
+    /// PDF-Ablage für alle Benutzer wählen: Datenbank und Datei oder nur Datenbank. Geschützt mit der Admin-PIN, wirksam
+    /// ab dem nächsten Finalisieren (auch in anderen Sitzungen).
+    /// </summary>
+    [RelayCommand]
+    private void EditPdfStorage()
+    {
+        if (!CanChoosePdfStorage) return;
+        if (!_services.AdminLock.IsUnlocked)
+        {
+            var pin = _ui.AskPin("PDF-Ablage", "Die PDF-Ablage gilt für alle Benutzer. Bitte die Admin-PIN eingeben.");
+            if (pin is null) return;
+            if (!_services.AdminLock.TryUnlock(pin)) { _ui.Error("Die PIN ist falsch."); return; }
+        }
+        var current = _services.PdfStorage.Mode;
+        var choice = _ui.Choose("PDF-Ablage (alle Benutzer)",
+            $"Wo sollen die PDFs finalisierter Rechnungen gespeichert werden? Derzeit: {PdfStorage.Describe(current)}.\n\n" +
+            "• Datenbank und Datei: zusätzlich als Datei in der Ablage, z. B. zum Anhängen an E-Mails (empfohlen).\n" +
+            "• Nur Datenbank: keine Dateien; zum Versenden „Im Explorer zeigen“ oder „PDF speichern unter…“.\n\n" +
+            "Die Einstellung gilt für alle Benutzer ab dem nächsten Finalisieren. Bereits finalisierte Rechnungen bleiben, " +
+            "wie sie sind.",
+            "Datenbank und Datei", "Nur Datenbank", "Abbrechen");
+        var mode = choice switch { 0 => PdfStorageMode.DatabaseAndFile, 1 => PdfStorageMode.DatabaseOnly, _ => (PdfStorageMode?)null };
+        if (mode is not { } selected || selected == current) return;
+        if (selected == PdfStorageMode.DatabaseAndFile && _services.Settings.EffectiveArchiveDirectory.Length == 0)
+            _ui.Info("Hinweis: In Ihren Einstellungen ist keine Ablage eingetragen. Ohne Ablage kann nicht finalisiert werden – " +
+                     "bitte unter „Datei → Datenbank und Speicherorte“ eine Ablage angeben (für alle Benutzer derselbe Ordner).");
+        _services.PdfStorage.Set(selected);
+        _ui.Info($"Die PDFs werden ab jetzt {PdfStorage.Describe(selected)} gespeichert.");
     }
     internal const string NoSenderHint = "Bitte zuerst unter „Stammdaten → Absendefirmen…“ mindestens eine Firma anlegen.";
 

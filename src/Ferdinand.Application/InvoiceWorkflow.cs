@@ -40,10 +40,22 @@ public sealed class InvoiceWorkflow
         _senders = senders;
         _generator = generator ?? new InvoiceDocumentGenerator();
         _time = time ?? TimeProvider.System;
-        ArchiveRoot = Path.GetFullPath(archiveRoot);
+        // leer erlaubt: bei SQL Server mit „nur Datenbank“ wird keine Ablage gebraucht
+        ArchiveRoot = string.IsNullOrWhiteSpace(archiveRoot) ? "" : Path.GetFullPath(archiveRoot);
+        StorageMode = () => invoices.SupportsPdfStorage ? PdfStorageMode.DatabaseAndFile : PdfStorageMode.File;
     }
 
+    /// <summary>Ablageordner; leer, wenn keiner eingestellt ist.</summary>
     public string ArchiveRoot { get; }
+
+    /// <summary>
+    /// PDF-Ablage beim Finalisieren (<see cref="PdfStorage.Mode"/>); Standard: Datenbank und Datei, wenn die Datenbank
+    /// PDFs speichern kann, sonst nur Datei.
+    /// </summary>
+    public Func<PdfStorageMode> StorageMode { get; init; }
+
+    /// <summary>Wirksame PDF-Ablage: ohne PDF-Speicher in der Datenbank immer Datei.</summary>
+    private PdfStorageMode EffectiveMode() => _invoices.SupportsPdfStorage ? StorageMode() : PdfStorageMode.File;
 
     /// <summary>Prüft eine (auch ungespeicherte) Rechnung inkl. Eindeutigkeit der Nummer.</summary>
     public IReadOnlyList<ValidationIssue> Check(Invoice invoice)
@@ -104,13 +116,31 @@ public sealed class InvoiceWorkflow
 
         if (CreateDocument(invoice, sender, original, out var doc) is { } renderFailure) return renderFailure;
 
+        // Der relative Pfad wird immer gespeichert (auch „nur Datenbank“): Dateinamen bleiben eindeutig reserviert, und
+        // eine spätere Datei (Wechsel der PDF-Ablage, Wiederherstellen) landet an der richtigen Stelle.
+        var mode = EffectiveMode();
         var relative = RelativeArchivePath(sender, invoice);
-        var path = Path.Combine(ArchiveRoot, relative);
-        if (Archive(sender, invoice, path, doc, out var written) is { } archiveFailure) return archiveFailure;
+        string? path = null;
+        var written = false;
+        if (mode == PdfStorageMode.DatabaseOnly)
+        {
+            if (ArchiveNameConflict(sender, invoice) is { } conflict) return FinalizeResult.Failed([conflict]);
+        }
+        else
+        {
+            if (ArchiveRoot.Length == 0) return FinalizeResult.Failed([NoArchive]);
+            path = Path.Combine(ArchiveRoot, relative);
+            if (Archive(sender, invoice, path, doc, out written) is { } archiveFailure) return archiveFailure;
+        }
 
-        if (Lock(invoice, sender, relative, path, doc, written) is { } lockFailure) return lockFailure;
+        if (Lock(invoice, sender, relative, path, doc, written, mode == PdfStorageMode.File ? null : doc.Pdf) is { } lockFailure)
+            return lockFailure;
         return new FinalizeResult(true, [], path, [.. checkWarnings, .. doc.Warnings]);
     }
+
+    private static readonly ValidationIssue NoArchive = new("Archive",
+        "Es ist keine Ablage für die Rechnungsdateien eingestellt. Bitte unter „Datei → Datenbank und Speicherorte“ eine " +
+        "Ablage angeben (oder bei SQL Server die PDF-Ablage „nur Datenbank“ wählen).");
 
     /// <summary>
     /// Finalisieren, Schritt „Rendern“: prüft den Briefbogen und erzeugt das PDF/A-3 mit XML. Liefert bei einem Fehler
@@ -176,24 +206,26 @@ public sealed class InvoiceWorkflow
     /// Rechnung – nur, wenn der Entwurf noch dem geprüften Stand entspricht. Schlägt das fehl, wird eine in diesem Lauf
     /// geschriebene Datei wieder entfernt.
     /// </summary>
-    private FinalizeResult? Lock(Invoice invoice, SenderCompany sender, string relative, string path, FinalDocument doc, bool written)
+    private FinalizeResult? Lock(Invoice invoice, SenderCompany sender, string relative, string? path, FinalDocument doc, bool written,
+        byte[]? pdfForDatabase)
     {
         try
         {
-            // relativ speichern: die Ablage darf später umziehen (anderes Laufwerk/Server)
-            _invoices.MarkFinalized(invoice.Id, sender, relative, doc.Sha256, _time.GetLocalNow(), InvoiceRepository.Fingerprint(invoice));
+            // relativ speichern: die Ablage darf später umziehen (anderes Laufwerk/Server); das PDF in derselben Transaktion
+            _invoices.MarkFinalized(invoice.Id, sender, relative, doc.Sha256, _time.GetLocalNow(), InvoiceRepository.Fingerprint(invoice),
+                                    pdfForDatabase);
             return null;
         }
         catch (Exception ex) when (ex is DuplicateInvoiceNumberException or DuplicatePdfPathException or FinalizeConflictException)
         {
             // Transaktion wurde nicht festgeschrieben
-            if (written) TryDelete(path);
+            if (written && path is not null) TryDelete(path);
             return FinalizeResult.Failed([new(ex is FinalizeConflictException ? "Status" : "Number", ex.Message)]);
         }
         catch (Exception)
         {
             // Unklar, ob das Commit noch erfolgt ist (z. B. Netzwerkabbruch): Datei nur löschen, wenn sicher noch Entwurf
-            if (written && StillDraft(invoice.Id)) TryDelete(path);
+            if (written && path is not null && StillDraft(invoice.Id)) TryDelete(path);
             throw;
         }
     }
@@ -234,14 +266,94 @@ public sealed class InvoiceWorkflow
         catch (Exception ex) when (ex is not OutOfMemoryException) { return false; } // im Zweifel Datei behalten
     }
 
-    /// <summary>Prüft, ob die abgelegte Datei unverändert ist (SHA-256).</summary>
-    public bool VerifyArchive(long invoiceId)
+    /// <summary>
+    /// Prüft, ob das maßgebliche PDF unverändert ist (SHA-256): das PDF in der Datenbank, sonst die abgelegte Datei.
+    /// </summary>
+    public bool VerifyArchive(long invoiceId) => CheckArchive(invoiceId).IsIntact;
+
+    /// <summary>Zustand von PDF in der Datenbank und Datei in der Ablage einer finalisierten Rechnung.</summary>
+    public ArchiveCheck CheckArchive(long invoiceId) => Inspect(GetInvoice(invoiceId)).Check;
+
+    /// <summary>
+    /// Inhalt des maßgeblichen, unveränderten PDFs zum Öffnen, Drucken oder Versenden: aus der Datenbank, sonst (z. B.
+    /// SQLite oder vor dem Speichern in der Datenbank finalisiert) aus der Ablage. <c>null</c>, wenn es fehlt oder
+    /// verändert wurde – <see cref="ArchiveCheck.Problem"/> nennt den Grund.
+    /// </summary>
+    public (byte[]? Pdf, ArchiveCheck Check) LoadPdf(long invoiceId)
     {
-        var invoice = _invoices.Get(invoiceId) ?? throw new KeyNotFoundException($"Rechnung {invoiceId} nicht gefunden.");
+        var (check, database, file) = Inspect(GetInvoice(invoiceId));
+        return (check.Database == PdfCopyState.Ok ? database
+              : check.Database == PdfCopyState.NotStored && check.File == PdfCopyState.Ok ? file
+              : null, check);
+    }
+
+    /// <summary>
+    /// Schreibt die Datei in der Ablage neu aus dem PDF der Datenbank (nichts wird neu erzeugt), wenn sie fehlt oder
+    /// verändert wurde. Eine veränderte Datei wird vorher als „…abweichend-&lt;Zeitpunkt&gt;.pdf“ beiseitegelegt.
+    /// Liefert den Pfad der wiederhergestellten Datei.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Wiederherstellen nicht möglich (siehe Meldung).</exception>
+    public string RestoreFile(long invoiceId)
+    {
+        var (check, database, _) = Inspect(GetInvoice(invoiceId));
+        if (check.Database != PdfCopyState.Ok || database is null)
+            throw new InvalidOperationException("Die Datei kann nicht wiederhergestellt werden: In der Datenbank liegt kein unverändertes PDF dieser Rechnung.");
+        if (check.FilePath is null)
+            throw new InvalidOperationException("Die Datei kann nicht wiederhergestellt werden: Es ist keine Ablage eingestellt oder der gespeicherte Ablagepfad ist ungültig.");
+        var path = check.FilePath;
+        if (check.File == PdfCopyState.Ok) return path;
+        if (File.Exists(path))
+        {
+            var aside = Path.Combine(Path.GetDirectoryName(path)!,
+                $"{Path.GetFileNameWithoutExtension(path)}.abweichend-{_time.GetLocalNow():yyyyMMdd-HHmmss}.pdf");
+            try
+            {
+                File.Move(path, aside); // auch schreibgeschützte Dateien lassen sich umbenennen
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                // empfohlene NTFS-Rechte der Ablage: nur Erstellen/Lesen – Umbenennen braucht Löschrecht
+                throw new InvalidOperationException(
+                    $"Die veränderte Datei kann nicht beiseitegelegt werden (keine Berechtigung zum Umbenennen in der Ablage): {path}. " +
+                    "Bitte einen Administrator die Datei umbenennen oder entfernen lassen und danach erneut prüfen.", ex);
+            }
+        }
+        try
+        {
+            WriteArchiveFile(path, database, HashOf(database));
+        }
+        catch (ArchiveFileException ex)
+        {
+            throw new InvalidOperationException(ex.Message, ex);
+        }
+        return path;
+    }
+
+    private Invoice GetInvoice(long invoiceId) =>
+        _invoices.Get(invoiceId) ?? throw new KeyNotFoundException($"Rechnung {invoiceId} nicht gefunden.");
+
+    private (ArchiveCheck Check, byte[]? Database, byte[]? File) Inspect(Invoice invoice)
+    {
+        var expected = invoice.PdfSha256;
+        var database = _invoices.GetPdf(invoice.Id);
+        var databaseState = database is null ? PdfCopyState.NotStored
+            : expected is not null && HashOf(database) == expected ? PdfCopyState.Ok : PdfCopyState.Modified;
+
+        byte[]? file = null;
         var path = ResolveArchivePath(invoice);
-        if (path is null || invoice.PdfSha256 is null || !File.Exists(path)) return false;
-        var hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
-        return hash == invoice.PdfSha256;
+        PdfCopyState fileState;
+        if (string.IsNullOrWhiteSpace(invoice.PdfPath) || ArchiveRoot.Length == 0) fileState = PdfCopyState.NotStored;
+        else if (path is null) fileState = PdfCopyState.InvalidPath;
+        else if (!File.Exists(path))
+            // „nur Datenbank“: eine fehlende Datei ist planmäßig
+            fileState = databaseState != PdfCopyState.NotStored && EffectiveMode() == PdfStorageMode.DatabaseOnly
+                ? PdfCopyState.NotStored : PdfCopyState.Missing;
+        else
+        {
+            file = File.ReadAllBytes(path);
+            fileState = expected is not null && HashOf(file) == expected ? PdfCopyState.Ok : PdfCopyState.Modified;
+        }
+        return (new ArchiveCheck(databaseState, fileState, path), database, file);
     }
 
     /// <summary>
@@ -251,7 +363,7 @@ public sealed class InvoiceWorkflow
     /// </summary>
     public string? ResolveArchivePath(Invoice invoice)
     {
-        if (string.IsNullOrWhiteSpace(invoice.PdfPath) || Path.IsPathRooted(invoice.PdfPath)) return null;
+        if (ArchiveRoot.Length == 0 || string.IsNullOrWhiteSpace(invoice.PdfPath) || Path.IsPathRooted(invoice.PdfPath)) return null;
         string full;
         try
         {
@@ -372,10 +484,12 @@ public sealed class InvoiceWorkflow
     /// diesem Lauf geschrieben wurde; <c>false</c>, wenn eine identische Datei (Rest eines abgebrochenen Laufs)
     /// weiterverwendet wird.
     /// </summary>
-    private static bool WriteArchiveFile(string path, FinalDocument doc)
+    private static bool WriteArchiveFile(string path, FinalDocument doc) => WriteArchiveFile(path, doc.Pdf, doc.Sha256);
+
+    private static bool WriteArchiveFile(string path, byte[] pdf, string sha256)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        if (File.Exists(path)) return ReuseExisting(path, doc.Sha256);
+        if (File.Exists(path)) return ReuseExisting(path, sha256);
 
         var temp = path + ".tmp";
         TryDelete(temp); // eigene Temp-Datei eines abgebrochenen Laufs
@@ -383,7 +497,7 @@ public sealed class InvoiceWorkflow
         {
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                stream.Write(doc.Pdf);
+                stream.Write(pdf);
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temp, path, overwrite: false);
@@ -391,7 +505,7 @@ public sealed class InvoiceWorkflow
         catch (IOException) when (File.Exists(path))
         {
             TryDelete(temp);
-            return ReuseExisting(path, doc.Sha256); // gleichzeitig entstanden
+            return ReuseExisting(path, sha256); // gleichzeitig entstanden
         }
         catch
         {
@@ -401,7 +515,7 @@ public sealed class InvoiceWorkflow
         File.SetAttributes(path, FileAttributes.ReadOnly);
 
         // Nachweis, dass die abgelegte Datei dem gespeicherten Hash entspricht (z. B. Abbruch auf dem Netzlaufwerk)
-        if (HashOf(path) != doc.Sha256)
+        if (HashOf(path) != sha256)
         {
             TryDelete(path);
             throw new ArchiveFileException("Archive",
@@ -425,7 +539,9 @@ public sealed class InvoiceWorkflow
             "erneut finalisieren.");
     }
 
-    private static string HashOf(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
+    private static string HashOf(string path) => HashOf(File.ReadAllBytes(path));
+
+    private static string HashOf(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
 
     private static void TryDelete(string path)
     {
@@ -437,5 +553,51 @@ public sealed class InvoiceWorkflow
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+    }
+}
+
+/// <summary>Zustand einer Kopie des Rechnungs-PDFs (in der Datenbank bzw. als Datei in der Ablage).</summary>
+public enum PdfCopyState
+{
+    /// <summary>Diese Kopie gibt es planmäßig nicht (z. B. SQLite: kein PDF in der Datenbank; „nur Datenbank“: keine Datei).</summary>
+    NotStored,
+    /// <summary>Vorhanden und unverändert (SHA-256 stimmt).</summary>
+    Ok,
+    /// <summary>Vorhanden, aber verändert.</summary>
+    Modified,
+    /// <summary>Die Datei fehlt in der Ablage.</summary>
+    Missing,
+    /// <summary>Der gespeicherte Ablagepfad ist ungültig (absolut, außerhalb der Ablage, keine PDF).</summary>
+    InvalidPath,
+}
+
+/// <summary>Ergebnis von <see cref="InvoiceWorkflow.CheckArchive"/>: PDF in der Datenbank und Datei in der Ablage.</summary>
+/// <param name="FilePath">Absoluter Pfad der Datei; <c>null</c> ohne Ablage oder bei ungültigem Pfad.</param>
+public sealed record ArchiveCheck(PdfCopyState Database, PdfCopyState File, string? FilePath)
+{
+    /// <summary>Das maßgebliche PDF ist unverändert: das in der Datenbank, sonst die Datei.</summary>
+    public bool IsIntact => Database == PdfCopyState.Ok || (Database == PdfCopyState.NotStored && File == PdfCopyState.Ok);
+
+    /// <summary>Die Datei lässt sich aus der Datenbank wiederherstellen (fehlt oder wurde verändert).</summary>
+    public bool CanRestoreFile => Database == PdfCopyState.Ok && FilePath is not null && File is PdfCopyState.Missing or PdfCopyState.Modified;
+
+    /// <summary>Beschreibung des Zustands für Meldungen (ein Satz je vorhandener oder erwarteter Kopie).</summary>
+    public string Describe()
+    {
+        var parts = new List<string>();
+        if (Database != PdfCopyState.NotStored)
+            parts.Add(Database == PdfCopyState.Ok
+                ? "Das PDF in der Datenbank ist unverändert (SHA-256 stimmt überein)."
+                : "Das PDF in der Datenbank wurde verändert!");
+        parts.Add(File switch
+        {
+            PdfCopyState.Ok => $"Die Datei in der Ablage ist unverändert:\n{FilePath}",
+            PdfCopyState.Modified => $"Die Datei in der Ablage wurde verändert!\n{FilePath}",
+            PdfCopyState.Missing => $"Die Datei in der Ablage fehlt:\n{FilePath}",
+            PdfCopyState.InvalidPath => "Der gespeicherte Ablagepfad ist ungültig (liegt nicht in der Ablage oder ist keine PDF-Datei).",
+            _ => Database == PdfCopyState.NotStored ? "Es ist weder ein PDF in der Datenbank noch eine Datei in der Ablage vorhanden."
+                : "Eine Datei in der Ablage ist nicht vorgesehen (PDF-Ablage „nur Datenbank“ oder keine Ablage eingestellt).",
+        });
+        return string.Join("\n\n", parts);
     }
 }

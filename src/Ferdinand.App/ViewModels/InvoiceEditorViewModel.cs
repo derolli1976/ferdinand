@@ -352,15 +352,23 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private void ShowFinalized(FinalizeResult result)
     {
         var warnings = result.Warnings.Count > 0 ? "\n\nHinweise:\n• " + string.Join("\n• ", result.Warnings) : "";
-        if (_ui.Confirm($"Finalisiert und abgelegt:\n{result.PdfPath}{warnings}\n\nPDF jetzt öffnen?"))
+        // „nur Datenbank“: keine Datei in der Ablage (PdfPath leer)
+        var where = result.PdfPath is { } path ? $"Finalisiert und abgelegt:\n{path}" : "Finalisiert – das PDF ist in der Datenbank gespeichert.";
+        try
         {
-            try { _ui.OpenFile(result.PdfPath!); }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                _ui.Error($"Die PDF-Datei konnte nicht geöffnet werden: {ex.Message}\n\nSie liegt in der Ablage:\n{result.PdfPath}");
-            }
+            if (_ui.Confirm($"{where}{warnings}\n\nPDF jetzt öffnen?") && InvoiceId is long id && _services.Invoices.Get(id) is { } invoice)
+                new InvoicePdfActions(_services, _ui).Open(invoice);
         }
-        CloseRequested?.Invoke(this, true);
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // z. B. SQL Server direkt nach dem Finalisieren nicht erreichbar – die Rechnung ist finalisiert, die Maske schließt
+            _ui.Error($"Die Rechnung ist finalisiert, das PDF konnte aber nicht geöffnet werden: {ex.Message}\n\n" +
+                      "Es lässt sich später über die Rechnungsliste öffnen.");
+        }
+        finally
+        {
+            CloseRequested?.Invoke(this, true);
+        }
     }
 
     // ------------------------------------------------------------------ Positionen
