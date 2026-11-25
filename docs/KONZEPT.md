@@ -627,8 +627,25 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-25 | Relativer Ablagepfad auch bei „nur Datenbank“ | Dateinamen bleiben eindeutig, spätere Dateien an der richtigen Stelle |
 | 2026-11-25 | Sichtbarer Programmname „FERDInAND“, technische Namen bleiben „Ferdinand“; alte Verknüpfung „Ferdinand“ wird beim Update ersetzt | Akronym-Schreibweise; Updates finden die Installation, Einstellungen und IT-Skripte bleiben gültig |
 | 2026-11-25 | SQL-Einrichtungsskript im Installer (`SQL\`) und als Datei im Release; SQL-Server-Kapitel in der Anleitung „Einrichtung“ | die IT findet es ohne Repo; ein Dokument weniger |
+| 2026-11-26 | Bearbeitungsprotokoll: eine Tabelle `audit_log`, keine neuen Spalten an den Datentabellen; Eintrag in derselben Transaktion wie die Änderung | GoBD-Trigger der Rechnungen bleiben unberührt; keine Änderung ohne Eintrag |
+| 2026-11-26 | Protokolliert werden nur ändernde Aktionen, feldgenau (alt → neu); auch im Einzelplatzbetrieb | nachvollziehbar ohne Aufblähen; ein Code für beide Datenbanken |
+| 2026-11-26 | Benutzer bei SQL Server serverseitig (`SUSER_SNAME()`), bei SQLite Windows-Anmeldename und Rechner | nicht vom Programm fälschbar |
+| 2026-11-26 | Protokoll per Trigger unveränderbar, ohne Löschfrist; Gesamtprotokoll „Datei → Protokoll“ mit Excel-Export; Spalte „Zuletzt bearbeitet von“ in der Liste | Nachvollziehbarkeit auch gelöschter Entwürfe; Datenmenge bei 5 Benutzern gering |
 
 ## 13. Offene Punkte und nächste Schritte
+
+**Geplant vor 1.0.0: Bearbeitungsprotokoll** (Entscheidungen 2026-11-26 in Kapitel 12; Schätzung 8–11,5 Personentage inkl.
+Gesamtprotokoll). Wer wann was geändert hat, an jeder Rechnung, jedem Stammdatensatz und jeder ändernden Aktion
+(Rechnungen: angelegt/dupliziert/Storno/Korrektur, gespeichert, gelöscht, finalisiert, versendet, Datei
+wiederhergestellt; Absendefirmen inkl. Briefbogen und Layout; Empfänger inkl. Kundennummer; Admin-PIN, PDF-Ablage).
+Rechnungen, die vor der Einführung entstanden sind, haben keine Historie.
+
+| Phase | Inhalt |
+|---|---|
+| L1 | Datenmodell: `audit_log` mit Sperr-Triggern in beiden Datenbanken; SQLite Schema 6 mit Migration 5 → 6 (Sicherung vorher), SQL Server Schema 2 mit erstem Update-Skript für die IT; Momentaufnahmen, Tests |
+| L2 | Protokollierung in allen ändernden Abläufen (Repositories, Workflow) in derselben Transaktion; feldgenaue Unterschiede mit deutschen Feldnamen; Benutzerermittlung; Tests inkl. Mehrbenutzer |
+| L3 | Oberfläche: Rechnungsmaske („Zuletzt bearbeitet von …“, aufklappbare Bearbeitungshistorie), Absendefirmen und Empfänger ebenso, Spalte „Zuletzt bearbeitet von“ in der Liste, Fenster „Datei → Protokoll“ mit Filtern und Excel-Export |
+| L4 | Anleitungen, Bildschirmfotos, Konzept, Version 0.7.0, Prüfliste für den Terminal Server |
 
 **Geplant: Mehrbenutzerbetrieb mit SQL Server** (Entscheidungen in Kapitel 12; Schätzung 17–28 Personentage inkl. PDF-Ablage in der Datenbank):
 
@@ -644,8 +661,9 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 **Stand 2026-11-25:** M1 bis M4 erledigt; von M5 Anleitungen (SQL-Server-Kapitel in „Einrichtung“, „Mit mehreren
 Personen arbeiten“ in „Bedienung“), Bildschirmfotos (`screenshots.ps1` erzeugt die SQL-Server-Bilder mit einer
 temporären LocalDB-Datenbank), Installer (Einrichtungsskript unter `SQL\`, auch im Release) und Programmname
-„FERDInAND“ erledigt. Offen: **Test auf dem Terminal Server** mit v0.6.0 nach `docs/TESTPLAN-SQLSERVER.md` (danach
-Ergebnisse hier eintragen und die Prüfliste entfernen); 1.0.0 bei Auslieferung.
+„FERDInAND“ erledigt. **Test auf dem Terminal Server** mit v0.6.0 nach `docs/TESTPLAN-SQLSERVER.md` am 2026-11-26
+ohne Auffälligkeiten abgeschlossen; damit ist M5 erledigt (die Prüfliste kann entfernt werden). 1.0.0 bei
+Auslieferung, nach dem Bearbeitungsprotokoll (L1–L4).
 
 Release-Probelauf mit M4b grün (2026-11-25, Tests 13:49 min). Danach Testlaufzeit verkürzt (Pool von
 Testdatenbanken, Mustang-JIT): lokal 8 min → 1,5 min, auf dem Runner 13:49 → 3:37 min (gesamte Action 17:23 → 6:41 min).
