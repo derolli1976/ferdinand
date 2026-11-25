@@ -100,5 +100,10 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
 
 ## Git
 
-- Commit nur auf Wunsch des Nutzers; Push nur zum Remote `github`.
+- Commit nur auf Wunsch des Nutzers. Push zu `github` (derolli1976/ferdinand) **und** `digicreate`
+  (mwgroup-digicreate/FERDiNAND, GitHub Enterprise Cloud der Firma, Repo `internal`) – zusätzlich, bis feststeht,
+  welches Repo führend ist. `origin` (wohldamm) nur auf ausdrücklichen Wunsch.
+- Tags immer ausdrücklich pushen (`git push <remote> vX.Y.Z`); jeder `v*`-Tag startet dort die Release-Action.
+- `gh` kennt zwei Konten (`gh auth switch`): `derolli1976` für `github`, `ostock_mwgroup` (Admin am Repo, nicht an der
+  Organisation) für `digicreate`.
 - Einrichtung eines neuen Rechners: `docs/ENTWICKLUNGSUMGEBUNG.md`.
