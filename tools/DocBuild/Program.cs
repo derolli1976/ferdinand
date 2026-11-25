@@ -44,7 +44,7 @@ static (string Name, string Title) Target(string mdPath, string? heading)
     {
         "bedienung" => ("Ferdinand-Bedienung", "Ferdinand – Bedienungsanleitung"),
         "einrichtung" => ("Ferdinand-Einrichtung", "Ferdinand – Einrichtung"),
-        _ => ("Ferdinand-" + char.ToUpperInvariant(stem[0]) + stem[1..], heading ?? "Ferdinand"),
+        _ => ("Ferdinand-" + char.ToUpperInvariant(stem[0]) + stem[1..], heading ?? "FERDInAND"),
     };
 }
 

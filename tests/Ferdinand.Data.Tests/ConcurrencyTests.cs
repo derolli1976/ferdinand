@@ -212,7 +212,7 @@ public abstract class ConcurrencyTests : IDisposable
         Assert.Equal((DataLevel.Current + 1).ToString(), new SettingsRepository(_db).Get(DataLevel.Key));
 
         var ex = Assert.Throws<IncompatibleDatabaseException>(() => DataLevel.Ensure(_db)); // ältere wird abgelehnt
-        Assert.Contains("Bitte Ferdinand aktualisieren", ex.Message);
+        Assert.Contains("Bitte FERDInAND aktualisieren", ex.Message);
         Assert.Equal(_db.Location, ex.Location);
         Assert.Equal((DataLevel.Current + 1).ToString(), new SettingsRepository(_db).Get(DataLevel.Key));
     }

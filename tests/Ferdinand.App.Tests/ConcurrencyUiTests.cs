@@ -379,7 +379,7 @@ public sealed class ConcurrencyUiTests : AppTestContext
         DataLevel.Ensure(_other.Database, DataLevel.Current + 1); // eine neuere Version hat die Datenbank genutzt
 
         var ex = Assert.Throws<IncompatibleDatabaseException>(() => new AppServices(new AppSettings { DataDirectory = Dir }));
-        Assert.Contains("Bitte Ferdinand aktualisieren", ex.Message);
+        Assert.Contains("Bitte FERDInAND aktualisieren", ex.Message);
         Assert.IsAssignableFrom<IOException>(ex); // auch der Demo-Start fängt sie ab und meldet sie
     }
 }

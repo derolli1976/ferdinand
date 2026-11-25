@@ -48,7 +48,7 @@ public static class InvoicePdfRenderer
         var doc = new PdfDocument();
         doc.Info.Title = $"{Title(inv)} {inv.Number}".Trim();
         doc.Info.Author = request.Sender.Address.Name;
-        doc.Info.Creator = "Ferdinand";
+        doc.Info.Creator = "FERDInAND";
 
         PdfPage page;
         if (request.TemplatePdf is { Length: > 0 } template)

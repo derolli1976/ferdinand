@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>Ferdinand</AssemblyName>
     <RootNamespace>Ferdinand.App</RootNamespace>
-    <Product>Ferdinand</Product>
+    <Product>FERDInAND</Product>
     <ApplicationIcon>Assets\Ferdinand.ico</ApplicationIcon>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>

@@ -14,10 +14,10 @@ public sealed class AppInfoAndHelpTests : AppTestContext
     // ------------------------------------------------------------------ Name, Version, Symbol
 
     [Fact]
-    public void AppInfo_NameIsFerdinand()
+    public void AppInfo_NameIsFerdinand_InAcronymSpelling()
     {
-        Assert.Equal("Ferdinand", AppInfo.Name);
-        Assert.Equal($"Ferdinand {AppInfo.Version}", AppInfo.Title);
+        Assert.Equal("FERDInAND", AppInfo.Name);
+        Assert.Equal($"FERDInAND {AppInfo.Version}", AppInfo.Title);
         Assert.Equal("E-Rechnungen für kleine Firmengruppen", AppInfo.Subtitle);
         Assert.Equal("Ferdinand", typeof(AppInfo).Assembly.GetName().Name);   // Ferdinand.exe (Vertrag mit dem Installer)
         Assert.EndsWith(Path.Combine("Hilfe"), AppInfo.HelpDirectory);
@@ -97,7 +97,7 @@ public sealed class AppInfoAndHelpTests : AppTestContext
     {
         Main().AboutCommand.Execute(null);
         var about = Assert.IsType<AboutViewModel>(Assert.Single(Ui.OpenedWindows));
-        Assert.Equal("Ferdinand", about.Name);
+        Assert.Equal("FERDInAND", about.Name);
         Assert.Contains(AppInfo.Version, about.Version);
         Assert.Equal(Services.Settings.DataDirectory, about.DataDirectory);
         Assert.Equal(Services.Settings.EffectiveArchiveDirectory, about.ArchiveDirectory);

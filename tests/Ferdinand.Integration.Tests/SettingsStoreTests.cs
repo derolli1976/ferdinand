@@ -243,6 +243,6 @@ public sealed class SettingsStoreTests : IDisposable
 
         DataLevel.Ensure(db, DataLevel.Current + 1);
         var ex = Assert.Throws<IncompatibleDatabaseException>(settings.OpenDatabase);
-        Assert.Contains("Bitte Ferdinand aktualisieren", ex.Message);
+        Assert.Contains("Bitte FERDInAND aktualisieren", ex.Message);
     }
 }

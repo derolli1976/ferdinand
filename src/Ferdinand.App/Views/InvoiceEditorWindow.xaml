@@ -35,7 +35,8 @@
                                    Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,0,0" />
 
                         <TextBlock Grid.Row="1" Text="Rechnungsnummer" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Number, UpdateSourceTrigger=PropertyChanged}" FontWeight="SemiBold" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Number, UpdateSourceTrigger=PropertyChanged}" FontWeight="SemiBold"
+                                 AutomationProperties.Name="Rechnungsnummer" />
                         <TextBlock Grid.Row="1" Grid.Column="2" Text="Rechnungsdatum" Style="{StaticResource FieldLabel}" />
                         <DatePicker Grid.Row="1" Grid.Column="3" SelectedDate="{Binding InvoiceDate}" />
 
@@ -160,7 +161,8 @@
                         <TextBlock Grid.Row="1" Grid.Column="2" Text="bis" Style="{StaticResource FieldLabel}" Visibility="{Binding UseServicePeriod, Converter={StaticResource BoolToVis}}" />
                         <DatePicker Grid.Row="1" Grid.Column="3" SelectedDate="{Binding ServicePeriodEnd}" Visibility="{Binding UseServicePeriod, Converter={StaticResource BoolToVis}}" />
                         <TextBlock Grid.Row="2" Text="Bestellnr. / Referenz" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding OrderNumber, UpdateSourceTrigger=PropertyChanged}" ToolTip="Bestellnummer des Kunden" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding OrderNumber, UpdateSourceTrigger=PropertyChanged}" ToolTip="Bestellnummer des Kunden"
+                                 AutomationProperties.Name="Bestellnummer" />
                         <TextBox Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="2" Text="{Binding BuyerReference, UpdateSourceTrigger=PropertyChanged}" ToolTip="Referenz des Kunden (Ihre Referenz)" />
                     </Grid>
                 </GroupBox>

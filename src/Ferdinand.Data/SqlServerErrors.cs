@@ -62,7 +62,7 @@ public static class SqlServerErrors
             return $"Die Datenbank „{database}“ gibt es auf dem Server nicht, oder Ihr Windows-Konto hat keinen Zugang. " +
                    "Bitte den Namen prüfen bzw. die IT um Berechtigung bitten.";
         if (Has(ex, LoginFailed))
-            return "Der Server lehnt die Anmeldung mit Ihrem Windows-Konto ab. Bitte die IT bitten, Sie für Ferdinand zu berechtigen.";
+            return "Der Server lehnt die Anmeldung mit Ihrem Windows-Konto ab. Bitte die IT bitten, Sie für FERDInAND zu berechtigen.";
         if (Has(ex, -2))
             return "Der Server antwortet nicht rechtzeitig. Bitte den Servernamen und die Netzwerkverbindung prüfen.";
         if (IsConnectionNumber(ex) || ex.Class >= 20)
@@ -112,12 +112,12 @@ public static class SqlServerErrors
                 .ToList();
             if (missing.Count > 0)
                 return ConnectionCheck.Fail(
-                    $"Ihr Windows-Konto darf im Schema „{SqlServerSchema.Name}“ nicht alles, was Ferdinand braucht " +
+                    $"Ihr Windows-Konto darf im Schema „{SqlServerSchema.Name}“ nicht alles, was FERDInAND braucht " +
                     $"(fehlt: {string.Join(", ", missing)}). Bitte die IT bitten, Sie der Rolle ferdinand_benutzer hinzuzufügen.");
             var level = c.ExecuteScalar<string?>($"SELECT value FROM {db.Sql.Settings} WHERE \"key\" = @key;", new { key = DataLevel.Key });
             if (int.TryParse(level, out var stored) && stored > DataLevel.Current)
                 return ConnectionCheck.Fail(
-                    $"Die Datenbank wird bereits von einer neueren Ferdinand-Version genutzt (Datenstand {stored}). Bitte Ferdinand aktualisieren.");
+                    $"Die Datenbank wird bereits von einer neueren FERDInAND-Version genutzt (Datenstand {stored}). Bitte FERDInAND aktualisieren.");
             return ConnectionCheck.Ok($"Die Verbindung zu {db.Location} funktioniert. Das Schema „{SqlServerSchema.Name}“ ist " +
                                       $"eingerichtet (Version {SqlServerSchema.Version}), die Rechte reichen aus.");
         }

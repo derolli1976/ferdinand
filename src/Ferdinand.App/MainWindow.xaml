@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Ferdinand.App.ViewModels"
         Style="{StaticResource FerdinandWindow}"
-        Title="Ferdinand" Width="1240" Height="780" MinWidth="900" MinHeight="500"
+        Title="FERDInAND" Width="1240" Height="780" MinWidth="900" MinHeight="500"
         WindowStartupLocation="CenterScreen">
     <Window.InputBindings>
         <KeyBinding Key="N" Modifiers="Control" Command="{Binding NewCommand}" />
@@ -75,7 +75,7 @@
                 <MenuItem Header="_Bedienungsanleitung" InputGestureText="F1" Command="{Binding OpenManualCommand}" />
                 <MenuItem Header="_Einrichtung" Command="{Binding OpenSetupGuideCommand}" />
                 <Separator />
-                <MenuItem Header="_Über Ferdinand…" Command="{Binding AboutCommand}" />
+                <MenuItem Header="_Über FERDInAND…" Command="{Binding AboutCommand}" />
             </MenuItem>
         </Menu>
 

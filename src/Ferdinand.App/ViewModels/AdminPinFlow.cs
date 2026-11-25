@@ -10,7 +10,7 @@ namespace Ferdinand.App.ViewModels;
 internal sealed class AdminPinFlow(AdminLock adminLock, IUiService ui)
 {
     internal const string PinResetHint =
-        "Bei vergessener PIN: im Datenordner eine leere Datei „pin-reset“ anlegen und Ferdinand neu starten – die PIN wird dann entfernt.";
+        "Bei vergessener PIN: im Datenordner eine leere Datei „pin-reset“ anlegen und FERDInAND neu starten – die PIN wird dann entfernt.";
 
     public void Run()
     {

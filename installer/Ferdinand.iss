@@ -41,7 +41,10 @@
   #define AppGuid "DB586F0B-18B9-46BD-A846-622444EF8982"
 #endif
 
-#define AppName "Ferdinand"
+; Sichtbarer Name (Apps, Startmenü, Verknüpfungen) in Akronym-Schreibweise; technische Namen (Programmordner,
+; Setup-Datei, EXE) bleiben „Ferdinand“, damit Updates die vorhandene Installation finden.
+#define AppName "FERDInAND"
+#define AppDirName "Ferdinand"
 #define AppExe "Ferdinand.exe"
 
 ; Frühe, verständliche Fehlermeldung statt eines Installers mit toten Verknüpfungen.
@@ -67,7 +70,7 @@ VersionInfoDescription={#AppName} Setup
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog commandline
 UsePreviousPrivileges=yes
-DefaultDirName={autopf}\{#AppName}
+DefaultDirName={autopf}\{#AppDirName}
 ; Zielordner nur bei einer Neuinstallation abfragen (bei einem Update gilt der bisherige)
 DisableDirPage=auto
 UsePreviousAppDir=yes
@@ -80,7 +83,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 
 OutputDir=..\artifacts\installer
-OutputBaseFilename={#AppName}-Setup-{#AppVersion}
+OutputBaseFilename={#AppDirName}-Setup-{#AppVersion}
 SetupIconFile={#IconFile}
 Compression=lzma2/max
 SolidCompression=yes
@@ -102,8 +105,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; Bibliotheken einer älteren Version entfernen (self-contained: neue Laufzeit, ggf. andere Dateinamen).
 ; ferdinand.settings.json bleibt erhalten.
 Type: files; Name: "{app}\*.dll"
-; Anleitungen werden jedes Mal neu installiert
+; Anleitungen und SQL-Skripte werden jedes Mal neu installiert
 Type: files; Name: "{app}\Hilfe\*.pdf"
+Type: files; Name: "{app}\SQL\*.sql"
+; Verknüpfungen älterer Versionen („Ferdinand“) entfernen: Windows unterscheidet bei Dateinamen nicht zwischen Groß-
+; und Kleinschreibung, ohne Löschen bliebe die alte Schreibweise stehen. Danach legt [Icons] „FERDInAND“ neu an.
+Type: files; Name: "{autoprograms}\Ferdinand.lnk"
+Type: files; Name: "{autodesktop}\Ferdinand.lnk"
 
 [Files]
 ; Einstellungsdateien aus dem Build-Ordner (z. B. vom Bildschirmfoto-Skript) nie mitliefern – sie hätten Vorrang vor
@@ -111,6 +119,8 @@ Type: files; Name: "{app}\Hilfe\*.pdf"
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "ferdinand.settings.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#HelpDir}\Ferdinand-Bedienung.pdf"; DestDir: "{app}\Hilfe"; Flags: ignoreversion
 Source: "{#HelpDir}\Ferdinand-Einrichtung.pdf"; DestDir: "{app}\Hilfe"; Flags: ignoreversion
+; Einrichtungsskript für den Mehrbenutzerbetrieb mit SQL Server (führt die IT aus, siehe Anleitung „Einrichtung“)
+Source: "sqlserver\ferdinand-einrichtung.sql"; DestDir: "{app}\SQL"; Flags: ignoreversion
 ; Lizenz (MIT) – muss jeder Weitergabe des Programms beiliegen
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
@@ -165,17 +175,17 @@ begin
   if HasAll then
     Details := Details + DescribeInstall('Für alle Benutzer', AllLocation, AllVersion, IsAdminInstallMode) + #13#10;
   Details := Details + 'Datenbank, Ablage und Einstellungen liegen außerhalb des Programmordners und bleiben erhalten. ' +
-    'Bitte Ferdinand vorher auf allen Arbeitsplätzen beenden.';
+    'Bitte FERDInAND vorher auf allen Arbeitsplätzen beenden.';
 
   CurrentFound := (IsAdminInstallMode and HasAll) or ((not IsAdminInstallMode) and HasUser);
   if CurrentFound then
   begin
-    Caption := 'Ferdinand ist auf diesem Rechner bereits installiert.';
+    Caption := 'FERDInAND ist auf diesem Rechner bereits installiert.';
     Description := 'Setup führt ein Update der vorhandenen Installation durch. Gefundene Installationen:';
   end
   else
   begin
-    Caption := 'Ferdinand ist bereits in einem anderen Installationsmodus installiert.';
+    Caption := 'FERDInAND ist bereits in einem anderen Installationsmodus installiert.';
     Description := 'Setup legt eine zusätzliche Installation an; die vorhandene bleibt unverändert. Gefundene Installationen:';
   end;
   CreateOutputMsgMemoPage(wpWelcome, 'Update', Caption, Description, Details);

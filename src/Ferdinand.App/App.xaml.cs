@@ -23,7 +23,7 @@ public partial class App : System.Windows.Application
     public const string DemoArgument = "--demo";
 
     public const string DemoStartMessage =
-        "Ferdinand läuft im Demo-Modus mit fiktiven Beispieldaten.\n\n" +
+        "FERDInAND läuft im Demo-Modus mit fiktiven Beispieldaten.\n\n" +
         "Sie können alles ausprobieren – Rechnungen schreiben, finalisieren, stornieren, korrigieren und exportieren. " +
         "Ihre echten Daten und Einstellungen werden dabei nicht verwendet.\n\n" +
         "Alle Änderungen werden beim Beenden verworfen. Erzeugte PDFs tragen das Wasserzeichen „DEMO“.";

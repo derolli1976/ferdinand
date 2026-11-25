@@ -1,4 +1,4 @@
-# Ferdinand – Konzept
+# FERDInAND – Konzept
 
 FERDInAND („Fakturierung Elektronischer Rechnungen Durch Integrierte Ausgabe Nach DIN EN 16931“) erfasst einfache
 Rechnungen kleiner Firmengruppen und gibt sie als ZUGFeRD-Rechnung aus: PDF/A-3 mit eingebettetem XML im Profil
@@ -12,7 +12,8 @@ Bedienung und Einrichtung stehen in `docs/anleitung/bedienung.md` und `docs/anle
 
 | Thema | Festlegung |
 |---|---|
-| Einsatz | Einzelplatz auf einem Windows Terminal Server (Windows Server 2022), Daten auf einem Netzlaufwerk |
+| Einsatz | Windows Terminal Server (Windows Server 2022): Einzelplatz mit SQLite auf einem Netzlaufwerk oder Mehrbenutzerbetrieb (bis 5) mit SQL Server ab 2019 |
+| Name | sichtbar immer „FERDInAND“ (Fenster, Meldungen, Installer, Verknüpfungen, Anleitungen, PDF-Ersteller); technische Namen bleiben „Ferdinand“ (`Ferdinand.exe`, Programm- und Datenordner, Setup- und Hilfe-Dateinamen, Namespaces, SQL-Schema `ferdinand`) |
 | Format | ZUGFeRD 2.3, Profil EN 16931 (Comfort), Syntax CII, PDF/A-3 |
 | Belege | Rechnung (Typ 380); Rechnungskorrektur und Storno eigener Rechnungen (Typ 381) |
 | Umfang | höchstens 3 Positionen (Bezeichnung + mehrzeilige Beschreibung), einseitige Rechnungen |
@@ -624,6 +625,8 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-25 | Datei fehlt/verändert → „Datei wiederherstellen“ aus dem PDF der Datenbank, veränderte Datei wird beiseitegelegt | eine Quelle der Wahrheit; nichts wird stillschweigend überschrieben |
 | 2026-11-25 | Rechnungen ohne PDF in der Datenbank: Rückfall auf die Datei, kein Nachimport | es gibt noch keinen SQL-Server-Bestand |
 | 2026-11-25 | Relativer Ablagepfad auch bei „nur Datenbank“ | Dateinamen bleiben eindeutig, spätere Dateien an der richtigen Stelle |
+| 2026-11-25 | Sichtbarer Programmname „FERDInAND“, technische Namen bleiben „Ferdinand“; alte Verknüpfung „Ferdinand“ wird beim Update ersetzt | Akronym-Schreibweise; Updates finden die Installation, Einstellungen und IT-Skripte bleiben gültig |
+| 2026-11-25 | SQL-Einrichtungsskript im Installer (`SQL\`) und als Datei im Release; SQL-Server-Kapitel in der Anleitung „Einrichtung“ | die IT findet es ohne Repo; ein Dokument weniger |
 
 ## 13. Offene Punkte und nächste Schritte
 
@@ -638,19 +641,17 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | M4b | PDF in der Datenbank: Wahl der Ablage (Vorgabe Datenbank plus Datei), PDF aus der Datenbank öffnen, drucken und für den Versand bereitstellen, Datei neu erzeugen |
 | M5 | Anleitungen, Konzept, Installer, Bildschirmfotos; Test auf dem Terminal Server |
 
-**Stand 2026-11-25:** M1 bis M4 (M4a, M4b) erledigt (Data-, Workflow- und Oberflächentests gegen SQLite und LocalDB
-2019; lokal grün). Als Nächstes M5.
+**Stand 2026-11-25:** M1 bis M4 erledigt; von M5 Anleitungen (SQL-Server-Kapitel in „Einrichtung“, „Mit mehreren
+Personen arbeiten“ in „Bedienung“), Bildschirmfotos (`screenshots.ps1` erzeugt die SQL-Server-Bilder mit einer
+temporären LocalDB-Datenbank), Installer (Einrichtungsskript unter `SQL\`, auch im Release) und Programmname
+„FERDInAND“ erledigt. Offen: **Test auf dem Terminal Server** mit v0.6.0 nach `docs/TESTPLAN-SQLSERVER.md` (danach
+Ergebnisse hier eintragen und die Prüfliste entfernen); 1.0.0 bei Auslieferung.
 
 Release-Probelauf mit M4b grün (2026-11-25, Tests 13:49 min). Danach Testlaufzeit verkürzt (Pool von
-Testdatenbanken, Mustang-JIT): lokal 8 min → 1,5 min; Messung auf dem Runner steht aus.
+Testdatenbanken, Mustang-JIT): lokal 8 min → 1,5 min, auf dem Runner 13:49 → 3:37 min (gesamte Action 17:23 → 6:41 min).
 
-Für M5 offen:
-- Anleitungen und Bildschirmfotos für PDF-Ablage, „Im Explorer zeigen“, „PDF speichern unter…“ und „Unverändert
-  prüfen“ mit Wiederherstellen.
-- Bildschirmfotos und Anleitungen für die neuen Fenster: Eingabe der Rechnungsnummer, Konfliktrückfragen (am
-  Bildschirm geprüft 2026-11-25), Dialog „Datenbank und Speicherorte“, Startmeldung bei nicht erreichbarem SQL Server,
-  Info-Fenster (am Bildschirm geprüft 2026-11-25). Die Anleitungen sprechen noch von „Speicherorte“.
-- Einrichtungsanleitung: Vorgabedatei für SQL Server in `%ProgramData%` empfehlen (eine Ablage für alle Benutzer).
+Hinweis: Die Bildschirmfotos zeigen noch „Ferdinand“ in den Fenstertiteln (vor der Umbenennung erzeugt; laut Nutzer
+nicht nötig zu erneuern). Beim nächsten Lauf von `screenshots.ps1` werden sie aktualisiert.
 
 **Fachlich mit der Steuerberatung zu bestätigen:**
 

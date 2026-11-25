@@ -1,10 +1,10 @@
-# Ferdinand
+# FERDInAND
 
 **E-Rechnungen (ZUGFeRD) für kleine Firmengruppen**
 
 *FERDInAND – Fakturierung Elektronischer Rechnungen Durch Integrierte Ausgabe Nach DIN EN 16931*
 
-Ferdinand ist ein Windows-Desktop-Programm zum Schreiben einfacher Rechnungen als **E-Rechnung im ZUGFeRD-Format**
+FERDInAND ist ein Windows-Desktop-Programm zum Schreiben einfacher Rechnungen als **E-Rechnung im ZUGFeRD-Format**
 (Profil EN 16931 / Comfort): eine PDF/A-3-Datei mit eingebetteten XML-Rechnungsdaten. Gedacht für kleine
 Firmengruppen mit mehreren Absendefirmen, einseitige Rechnungen mit höchstens drei Positionen und – je Absendefirma
 einstellbar – Brutto- oder Nettoeinzelpreisen.
@@ -96,7 +96,7 @@ aus (inkl. Mustang), erzeugt die Anleitungen als PDF (`tools/DocBuild`) und dara
 `Ferdinand-Setup-<Version>.exe` mit SHA-256-Datei (`Ferdinand-Setup-<Version>.exe.sha256`).
 
 - **Release:** Tag pushen, z. B. `git tag v1.0.0 && git push github v1.0.0`. Der Installer steht danach als Artefakt
-  des Laufs und als Anhang des GitHub-Release „Ferdinand 1.0.0“ bereit. Tags mit Zusatz (`v1.0.0-rc1`) werden
+  des Laufs und als Anhang des GitHub-Release „FERDInAND 1.0.0“ bereit. Tags mit Zusatz (`v1.0.0-rc1`) werden
   Vorabversionen.
 - **Probelauf:** unter „Actions → Release → Run workflow“; dann nur Artefakt, Version `0.0.0-dev.<Laufnummer>`.
 
@@ -165,7 +165,7 @@ eigenen Schnittstelle (`IEInvoiceWriter`) gekapselt (siehe [Konzept](docs/KONZEP
 
 ## Lizenz
 
-Ferdinand steht unter der [MIT-Lizenz](LICENSE). Die Lizenz schließt – wie der Haftungsausschluss oben – jede
+FERDInAND steht unter der [MIT-Lizenz](LICENSE). Die Lizenz schließt – wie der Haftungsausschluss oben – jede
 Gewährleistung und Haftung aus. Für die verwendeten Bibliotheken gelten deren eigene Lizenzen (siehe „Verwendete
 Bibliotheken“); der Installer legt die Lizenz als `LICENSE.txt` in den Programmordner.
 

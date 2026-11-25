@@ -1,14 +1,14 @@
-# Ferdinand – Bedienungsanleitung
+# FERDInAND – Bedienungsanleitung
 
-Mit **Ferdinand** schreiben Sie Rechnungen Ihrer Firmen als **E-Rechnung im ZUGFeRD-Format** (Profil EN 16931).
+Mit **FERDInAND** schreiben Sie Rechnungen Ihrer Firmen als **E-Rechnung im ZUGFeRD-Format** (Profil EN 16931).
 Jede Rechnung ist eine normale PDF-Datei, die Ihre Kunden wie gewohnt lesen und drucken können. In die PDF sind
 zusätzlich die Rechnungsdaten in maschinenlesbarer Form (XML) eingebettet. Damit erfüllt die Rechnung die Pflicht
 zur E-Rechnung im Geschäftsverkehr. Das Programm rechnet, prüft die Pflichtangaben und legt jede fertige Rechnung
 unveränderlich ab. Der Name ist Programm: **FERDInAND** steht für „**F**akturierung **E**lektronischer
 **R**echnungen **D**urch **I**ntegrierte **A**usgabe **N**ach **D**IN EN 16931“.
 
-Diese Anleitung richtet sich an alle, die Rechnungen schreiben. Wie das Programm eingerichtet wird (Speicherorte,
-Absendefirmen, Briefbogen, Layout), steht in der Anleitung **„Ferdinand – Einrichtung“**. Beide Anleitungen öffnen
+Diese Anleitung richtet sich an alle, die Rechnungen schreiben. Wie das Programm eingerichtet wird (Datenbank und
+Speicherorte, Absendefirmen, Briefbogen, Layout), steht in der Anleitung **„FERDInAND – Einrichtung“**. Beide Anleitungen öffnen
 Sie auch im Programm über das Menü **Hilfe**.
 
 Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
@@ -28,18 +28,20 @@ Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
 
 ### Programmstart
 
-Starten Sie **Ferdinand** über das Startmenü. Während das Programm die Daten öffnet, zeigt es kurz ein Startbild
-mit der **Versionsnummer**; sie steht auch in der Titelleiste (z. B. „Ferdinand 0.4.0“) und unter
-**Hilfe → Über Ferdinand…**. Geben Sie sie bei Rückfragen bitte mit an. Beim ersten Start fragt das Programm
-einmalig nach den Speicherorten; das erledigt in der Regel die Einrichtung.
+Starten Sie **FERDInAND** über das Startmenü. Während das Programm die Daten öffnet, zeigt es kurz ein Startbild
+mit der **Versionsnummer**; sie steht auch in der Titelleiste (z. B. „FERDInAND 0.4.0“) und unter
+**Hilfe → Über FERDInAND…**. Geben Sie sie bei Rückfragen bitte mit an. Beim ersten Start fragt das Programm
+einmalig nach Datenbank und Speicherorten; das erledigt in der Regel die Einrichtung.
 
 > **Erst einmal ausprobieren?** Mit dem **Demo-Modus** arbeiten Sie gefahrlos mit erfundenen Beispieldaten – siehe
 > Kapitel „Ausprobieren im Demo-Modus“.
 
-> **Es arbeitet immer nur eine Person gleichzeitig.** Ist das Programm schon bei jemand anderem geöffnet, erscheint
-> „Der Datenbestand wird gerade von … verwendet“. Bitten Sie die Kollegin oder den Kollegen, das Programm zu
-> schließen, und wählen Sie dann „Ja“ (erneut versuchen). Auf dem Terminal Server reicht es nicht, die Sitzung nur
-> zu trennen – das Programm muss beendet bzw. die Sitzung abgemeldet werden.
+> **Einzelplatz oder mehrere Personen?** Im **Einzelplatzbetrieb** (Datenordner) arbeitet immer nur eine Person
+> gleichzeitig. Ist das Programm schon bei jemand anderem geöffnet, erscheint „Der Datenbestand wird gerade von …
+> verwendet“. Bitten Sie die Kollegin oder den Kollegen, das Programm zu schließen, und wählen Sie dann „Ja“ (erneut
+> versuchen). Auf dem Terminal Server reicht es nicht, die Sitzung nur zu trennen – das Programm muss beendet bzw. die
+> Sitzung abgemeldet werden. Im **Mehrbenutzerbetrieb** (SQL Server) arbeiten mehrere Personen gleichzeitig – siehe
+> „Mit mehreren Personen arbeiten“. Welche Betriebsart eingerichtet ist, zeigt die Statusleiste.
 
 ## Das Hauptfenster
 
@@ -64,14 +66,16 @@ Ein Klick auf eine Spaltenüberschrift sortiert die Liste danach, ein zweiter Kl
 Aktionen, die für diese Rechnung möglich sind.
 
 Die **Statusleiste** zeigt die Anzahl der angezeigten Rechnungen, die Summe der **offenen** Rechnungen (finalisiert,
-aber noch nicht versendet; Stornos und Korrekturen sind abgezogen), die Speicherorte und die Version.
+aber noch nicht versendet; Stornos und Korrekturen sind abgezogen), die Datenbank („Daten: <Datenordner>“ bzw.
+„Datenbank: SQL Server …“), die Ablage und die Version.
 
 ### Filter und Suche
 
 Mit **Status** und **Firma** schränken Sie die Liste ein, z. B. auf alle noch nicht versendeten Rechnungen. Im
 Suchfeld finden Sie Rechnungen über die Rechnungsnummer, den Namen des Empfängers oder seine Kundennummer; das **×**
 leert die Suche.
-Mit **F5** laden Sie die Liste neu.
+Mit **F5** laden Sie die Liste neu; außerdem lädt sie sich selbst neu, sobald Sie aus einem anderen Programm zu
+FERDInAND zurückkehren.
 
 ### Werkzeugleiste und Menü
 
@@ -82,7 +86,8 @@ markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen au�
 |---|---|---|
 | Datei | Neue Rechnung (Strg+N) | Öffnet eine leere Rechnungsmaske. |
 | | Ablage öffnen | Öffnet den Ordner mit allen abgelegten Rechnungen im Explorer. |
-| | Speicherorte… | Datenordner und Ablage ändern (siehe Anleitung „Einrichtung“). |
+| | Datenbank und Speicherorte… | Datenbank (Datenordner oder SQL Server) und Ablage ändern (siehe Anleitung „Einrichtung“). |
+| | PDF-Ablage (alle Benutzer)… | Nur im Mehrbenutzerbetrieb, für die Einrichtung: PDFs in Datenbank und Datei oder nur in der Datenbank. |
 | | Rechnungsliste ▸ Als Excel exportieren… / Als PDF speichern… / Drucken… | Die Rechnungsliste exportieren oder drucken (siehe „Rechnungsliste exportieren und drucken“). |
 | | Beenden | Schließt das Programm. |
 | Rechnung | Öffnen (Eingabe) | Entwurf bearbeiten bzw. bei finalisierten Rechnungen die PDF anzeigen. |
@@ -91,15 +96,17 @@ markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen au�
 | | Rechnungskorrektur | Erstattet einen Teil einer finalisierten Rechnung. |
 | | Korrektur Altrechnung… | Korrektur zu einer Rechnung, die nicht mit diesem Programm geschrieben wurde. |
 | | Als versendet markieren | Vermerkt, dass die Rechnung verschickt wurde – mit Versanddatum (vorgeschlagen: heute). |
-| | PDF öffnen | Zeigt die abgelegte PDF einer finalisierten Rechnung. |
-| | Drucken… (Strg+P) | Druckt die abgelegte PDF einer finalisierten Rechnung über den Windows-Druckdialog. |
-| | Unverändert prüfen | Prüft, ob die abgelegte PDF noch genau der finalisierten Fassung entspricht. |
+| | PDF öffnen | Zeigt die PDF einer finalisierten Rechnung. |
+| | Im Explorer zeigen | Zeigt die PDF-Datei im Explorer markiert – zum Ziehen in eine E-Mail. |
+| | PDF speichern unter… | Speichert eine Kopie der PDF an einem frei gewählten Ort. |
+| | Drucken… (Strg+P) | Druckt die PDF einer finalisierten Rechnung über den Windows-Druckdialog. |
+| | Unverändert prüfen | Prüft, ob die PDF noch genau der finalisierten Fassung entspricht. |
 | | Entwurf löschen (Entf) | Löscht einen Entwurf. Finalisierte Rechnungen lassen sich nicht löschen. |
 | | Aktualisieren (F5) | Lädt die Liste neu. |
 | Stammdaten | Absendefirmen… / Empfänger… | Öffnet die Stammdaten in einem eigenen Fenster. Absendefirmen sind ggf. durch die Admin-PIN gesperrt (siehe Anleitung „Einrichtung“). |
 | | Admin-PIN… | Nur für die Einrichtung: PIN festlegen, ändern oder entfernen. |
 | Hilfe | Bedienungsanleitung (F1) / Einrichtung | Öffnet die Anleitungen als PDF. |
-| | Über Ferdinand… | Version, Speicherorte, Haftungsausschluss und verwendete Bibliotheken. |
+| | Über FERDInAND… | Version, Datenbank und Speicherorte, Haftungsausschluss und verwendete Bibliotheken. |
 
 Aktionen, die für die markierte Rechnung nicht passen, sind ausgegraut – z. B. „Stornieren“ bei einem Entwurf.
 
@@ -297,7 +304,8 @@ Rückfrage – prüfen Sie sie, bevor Sie mit „Ja“ bestätigen. Das Programm
 
 1. speichert die Rechnung und prüft sie ein letztes Mal,
 2. erzeugt die E-Rechnung (PDF/A-3 mit eingebettetem ZUGFeRD-XML),
-3. legt sie schreibgeschützt in der Ablage ab, z. B. `Ablage\Etiketten\2026\RE-2026-0105.pdf`,
+3. legt sie schreibgeschützt in der Ablage ab, z. B. `Ablage\Etiketten\2026\RE-2026-0105.pdf` – im
+   Mehrbenutzerbetrieb zusätzlich bzw. nur in der Datenbank (je nach Einrichtung),
 4. sperrt die Rechnung gegen jede Änderung.
 
 > **Finalisieren ist endgültig.** Eine finalisierte Rechnung lässt sich weder ändern noch löschen
@@ -355,7 +363,7 @@ Was in der Liste steht, bestimmen **Status**, **Firma** und **Suche** – genau 
 Begrenzung der Anzahl. Die Reihenfolge entspricht der Sortierung der Liste (Klick auf einen Spaltenkopf). Spalten:
 Nummer, Art, Datum, Firma, Kundennummer, Empfänger, **Netto**, **USt**, **Brutto**, Status, Korrektur und Versanddatum.
 **Korrekturen und Stornos stehen mit negativem Betrag** in der Liste, damit die Summe stimmt. Nach dem Speichern
-fragt Ferdinand, ob die Datei gleich geöffnet werden soll.
+fragt FERDInAND, ob die Datei gleich geöffnet werden soll.
 
 Netto und USt werden aus den Positionen berechnet. **Brutto** ist immer der Zahlbetrag – bei Rechnungen mit
 Nettopreisen also Netto + USt. Bei Rechnungen mit Bruttopreisen und Rundungsdifferenz (siehe „Wie gerechnet wird“)
@@ -363,11 +371,12 @@ weicht Netto + USt um wenige Cent vom Brutto ab.
 
 ## Nach dem Finalisieren
 
-- **Versenden**: Mit **PDF öffnen** die Rechnung anzeigen oder über **Datei → Ablage öffnen** die Datei im Explorer suchen und
-  per E-Mail verschicken. Es wird **nur die PDF** verschickt – die XML-Daten stecken darin.
-- **Drucken** (Strg+P): Für den Postversand die finalisierte Rechnung drucken. Ferdinand zeigt sie in einem eigenen
-  Fenster und öffnet den Windows-Druckdialog; **Drucken…** im Fenster druckt erneut. Gedruckt wird nur, wenn die
-  abgelegte Datei unverändert ist (wie bei „Unverändert prüfen“).
+- **Versenden**: **Rechnung → Im Explorer zeigen** öffnet den Ordner mit der markierten PDF – von dort ziehen Sie
+  sie in die E-Mail. Alternativ speichert **PDF speichern unter…** eine Kopie an einem beliebigen Ort. Es wird **nur
+  die PDF** verschickt – die XML-Daten stecken darin.
+- **PDF öffnen** und **Drucken** (Strg+P): Für den Postversand die finalisierte Rechnung drucken. FERDInAND zeigt sie
+  in einem eigenen Fenster und öffnet den Windows-Druckdialog; **Drucken…** im Fenster druckt erneut. Geöffnet und
+  gedruckt wird nur eine **unveränderte** PDF (wie bei „Unverändert prüfen“).
 - **Als versendet markieren**: Fragt nach dem **Versanddatum** – vorgeschlagen ist heute; wurde die Rechnung schon
   früher verschickt und nur das Markieren vergessen, wählen Sie den richtigen Tag (frühestens der Tag der
   Finalisierung). Danach steht in der Liste „Versendet“ mit diesem Datum. So sehen Sie jederzeit, welche
@@ -375,8 +384,10 @@ weicht Netto + USt um wenige Cent vom Brutto ab.
   nicht mehr ändern.
 - **Duplizieren**: Für wiederkehrende Rechnungen die letzte Rechnung duplizieren, neue Nummer und Leistungsdatum
   eintragen, finalisieren.
-- **Rechnung → Unverändert prüfen**: Prüft per digitalem Fingerabdruck (SHA-256), ob die abgelegte Datei noch genau die finalisierte
-  ist. Meldet das Programm eine Abweichung, wurde die Datei verändert oder gelöscht – bitte die Einrichtung informieren.
+- **Rechnung → Unverändert prüfen**: Prüft per digitalem Fingerabdruck (SHA-256), ob die PDF noch genau die
+  finalisierte ist. Meldet das Programm eine Abweichung, wurde die Datei verändert oder gelöscht – bitte die
+  Einrichtung informieren. Im Mehrbenutzerbetrieb lässt sich eine fehlende oder veränderte Datei aus der Datenbank
+  wiederherstellen (siehe „Mit mehreren Personen arbeiten“).
 
 ## Storno und Rechnungskorrektur
 
@@ -456,12 +467,12 @@ sorgfältig mit der Altrechnung abgleichen.
 
 ## Ausprobieren im Demo-Modus
 
-Im Demo-Modus lässt sich Ferdinand gefahrlos kennenlernen oder vorführen. Er startet mit erfundenen Beispieldaten –
+Im Demo-Modus lässt sich FERDInAND gefahrlos kennenlernen oder vorführen. Er startet mit erfundenen Beispieldaten –
 genau denen aus den Bildern dieser Anleitung: die Muster Etiketten GmbH (Bruttopreise) und die Muster Service GmbH
 (Nettopreise) mit Briefbogen, drei Kunden und Rechnungen in allen Zuständen (Entwürfe, finalisiert, versendet, ein
 Storno, eine Teilkorrektur).
 
-**Starten:** Ferdinand mit dem Zusatz `--demo` aufrufen, z. B. über **Windows-Taste + R**:
+**Starten:** FERDInAND mit dem Zusatz `--demo` aufrufen, z. B. über **Windows-Taste + R**:
 
 ```
 "%LOCALAPPDATA%\Programs\Ferdinand\Ferdinand.exe" --demo
@@ -484,11 +495,50 @@ Was im Demo-Modus gilt:
   Dateien, die Sie selbst speichern (z. B. eine exportierte Rechnungsliste), bleiben natürlich erhalten; Vorschau- und
   Druckkopien entfernt das Programm wie üblich nach einiger Zeit.
 - **Ihre echten Daten und Einstellungen werden nicht berührt.** Der Demo-Modus läuft auch, während jemand anderes
-  mit dem echten Datenbestand arbeitet. **Datei → Speicherorte…** ist gesperrt.
+  mit dem echten Datenbestand arbeitet. **Datei → Datenbank und Speicherorte…** ist gesperrt.
 - Alle erzeugten PDFs – Vorschau, finalisierte Rechnungen, Ausdrucke, die Rechnungsliste – tragen das Wasserzeichen
   **„DEMO“**; die exportierte Excel-Liste heißt „Rechnungsliste – DEMO (fiktive Daten)“. Eine Demo-Rechnung lässt sich
   so nicht mit einer echten verwechseln.
 - Eine Admin-PIN ist nicht gesetzt. Wer im Demo-Modus eine festlegt, legt sie nur für diese Demo fest.
+
+## Mit mehreren Personen arbeiten
+
+Im **Mehrbenutzerbetrieb** (SQL Server, von der Einrichtung festgelegt) arbeiten mehrere Personen gleichzeitig mit
+denselben Rechnungen, Firmen und Empfängern. Damit niemand versehentlich die Arbeit eines anderen überschreibt, prüft
+FERDInAND beim Speichern, ob der Datensatz inzwischen woanders geändert wurde.
+
+- **Die Liste ist aktuell**: Sie lädt sich neu, sobald Sie zu FERDInAND zurückkehren, und mit **F5**.
+- **Jemand hat denselben Entwurf (oder dieselbe Firma, denselben Empfänger) inzwischen geändert**: Beim Speichern
+  erscheint eine Rückfrage, gespeichert wird **nichts**. **Ja** lädt den aktuellen Stand (Ihre Änderungen werden
+  verworfen), **Nein** lässt Ihre Eingaben stehen – z. B. um sie abzuschreiben, nachdem Sie den aktuellen Stand
+  angesehen haben.
+
+![Konfliktrückfrage](bilder/b15-konflikt.png)
+*Abb. 14: Der Entwurf wurde inzwischen in einer anderen Sitzung geändert*{.bild}
+
+- **Der Entwurf wurde woanders gelöscht**: FERDInAND bietet an, Ihre Eingaben als neuen Entwurf zu speichern.
+- **Der Entwurf wurde woanders finalisiert**: Ein Hinweis erscheint, die Maske schließt sich; die fertige Rechnung
+  steht in der Liste.
+- **Die Rechnungsnummer wurde inzwischen woanders vergeben**: Beim Finalisieren fragt FERDInAND nach einer neuen
+  Nummer und schlägt die nächste freie vor (die Ziffern am Ende hochgezählt). Mit **OK** wird die Rechnung mit dieser
+  Nummer finalisiert, mit **Abbrechen** bleibt sie Entwurf.
+
+![Rechnungsnummer vergeben](bilder/b16-rechnungsnummer.png)
+*Abb. 15: Die Rechnungsnummer ist schon vergeben – Vorschlag der nächsten freien Nummer*{.bild}
+
+**PDFs im Mehrbenutzerbetrieb.** Die PDF jeder finalisierten Rechnung liegt in der Datenbank; je nach Einrichtung
+zusätzlich als Datei in der Ablage. **PDF öffnen**, **Drucken** und **Im Explorer zeigen** funktionieren in beiden
+Fällen gleich – liegt keine Datei in der Ablage, legt FERDInAND eine vorübergehende Kopie an, die nach einiger Zeit
+wieder verschwindet. **Unverändert prüfen** meldet PDF in der Datenbank und Datei getrennt. Fehlt die Datei in der
+Ablage oder wurde sie verändert, bietet FERDInAND an, sie aus der Datenbank wiederherzustellen.
+
+![Datei wiederherstellen](bilder/b14-wiederherstellen.png)
+*Abb. 16: Die Datei fehlt in der Ablage – Wiederherstellen aus der Datenbank*{.bild}
+
+**Wenn der Server nicht erreichbar ist**, meldet FERDInAND beim Start die Ursache und bietet „Erneut versuchen“,
+„Einstellungen ändern“ und „Beenden“ an; während der Arbeit erscheint „Die Datenbank … ist gerade nicht erreichbar.
+Die Aktion wurde nicht ausgeführt.“ Wiederholen Sie die Aktion nach einem Moment; hält die Störung an, bitte die IT
+verständigen.
 
 ## Häufige Meldungen
 
@@ -519,5 +569,11 @@ Was im Demo-Modus gilt:
 | Der Briefbogen der Absendefirma ist für PDF/A-3 nicht geeignet. | Die Einrichtung muss den Briefbogen austauschen (siehe Anleitung „Einrichtung“). |
 | Der Datenbestand wird gerade von … verwendet. | Jemand anderes arbeitet mit dem Programm. Warten bzw. bitten, das Programm zu schließen, dann „Ja“. |
 | Der Datenordner ist nicht erreichbar. | Netzlaufwerk prüfen (VPN, Anmeldung). Mit „Ja“ lassen sich die Speicherorte neu wählen – im Zweifel die Einrichtung fragen. |
+| Die Datenbank (SQL Server …) ist nicht erreichbar. | Netzwerk bzw. VPN prüfen und „Erneut versuchen“. Hält es an, die IT verständigen; die Ursache steht in der Meldung. |
+| Die Datenbank … ist gerade nicht erreichbar. Die Aktion wurde nicht ausgeführt. | Kurz warten und die Aktion wiederholen. Eingaben in einer offenen Rechnungsmaske bleiben erhalten. |
+| … wurde inzwischen in einer anderen Sitzung geändert. … nicht gespeichert. | Siehe „Mit mehreren Personen arbeiten“: „Ja“ lädt den aktuellen Stand, „Nein“ lässt Ihre Eingaben stehen. |
+| Die Rechnungsnummer „…“ ist für diese Absendefirma bereits vergeben (z. B. inzwischen in einer anderen Sitzung finalisiert). | Vorgeschlagene Nummer übernehmen oder eine andere eingeben. |
+| Das PDF fehlt oder wurde verändert – es wird nicht geöffnet / gedruckt. | **Unverändert prüfen** zeigt die Einzelheiten; die Einrichtung informieren. |
+| Bitte FERDInAND aktualisieren. | Eine neuere Version hat die Datenbank schon genutzt – die aktuelle Version installieren. |
 | Die Datenbank … kann mit dieser Programmversion nicht geöffnet werden. | Meist ist Ihr Programm veraltet – die aktuelle Version installieren (die Einrichtung hat den Installer). Hilft das nicht, den Support verständigen. |
 | Die eingebettete Vorschau ist auf diesem Rechner nicht verfügbar. | **Vorschau extern öffnen** verwenden; alles andere funktioniert normal. |

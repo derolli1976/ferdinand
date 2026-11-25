@@ -149,10 +149,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private static string SwitchWarning(DatabaseKind target) => target == DatabaseKind.SqlServer
         ? "Sie wechseln von der SQLite-Datenbank im Datenordner zu SQL Server.\n\nDie bisherigen Rechnungen, Firmen und " +
-          "Empfänger werden nicht übernommen – nach dem Neustart arbeitet Ferdinand mit dem Bestand in SQL Server (bei " +
+          "Empfänger werden nicht übernommen – nach dem Neustart arbeitet FERDInAND mit dem Bestand in SQL Server (bei " +
           "einer neu eingerichteten Datenbank: leer). Die SQLite-Datenbank bleibt unverändert im Datenordner.\n\nWechseln?"
         : "Sie wechseln von SQL Server zur SQLite-Datenbank im Datenordner (Einzelplatz).\n\nDie Daten in SQL Server werden " +
-          "nicht übernommen – nach dem Neustart arbeitet Ferdinand mit dem Bestand im Datenordner. Die Daten in SQL Server " +
+          "nicht übernommen – nach dem Neustart arbeitet FERDInAND mit dem Bestand im Datenordner. Die Daten in SQL Server " +
           "bleiben unverändert.\n\nWechseln?";
 
     private string? ConnectionProblem() =>

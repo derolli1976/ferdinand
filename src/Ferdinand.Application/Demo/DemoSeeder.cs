@@ -68,11 +68,22 @@ public static class DemoSeeder
     /// <exception cref="InvalidOperationException">Es existiert schon eine Datenbank oder eine Rechnung ließ sich nicht finalisieren.</exception>
     public static Result Seed(AppSettings settings, DateOnly today)
     {
-        if (File.Exists(settings.DatabasePath))
-            throw new InvalidOperationException($"Im Ordner existiert bereits eine Datenbank: {settings.DatabasePath}");
-
-        var db = new SqliteDatabase(settings.DatabasePath);
-        db.EnsureCreated();
+        Database db;
+        if (settings.DatabaseKind == DatabaseKind.SqlServer)
+        {
+            // SQL Server (Bildschirmfotos): eingerichtete, leere Datenbank (Einrichtungsskript); PDFs in Datenbank und Ablage
+            db = settings.CreateDatabase();
+            db.EnsureCreated();
+            if (new SenderRepository(db).List().Count > 0)
+                throw new InvalidOperationException($"Die Datenbank {db.Location} enthält bereits Daten.");
+        }
+        else
+        {
+            if (File.Exists(settings.DatabasePath))
+                throw new InvalidOperationException($"Im Ordner existiert bereits eine Datenbank: {settings.DatabasePath}");
+            db = new SqliteDatabase(settings.DatabasePath);
+            db.EnsureCreated();
+        }
         var senders = new SenderRepository(db);
         var recipients = new RecipientRepository(db);
         var invoices = new InvoiceRepository(db);

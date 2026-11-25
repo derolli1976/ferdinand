@@ -34,8 +34,8 @@ public static class DataLevel
         var storedLevel = int.TryParse(stored, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
         if (storedLevel > level)
             throw new IncompatibleDatabaseException(db.Location,
-                $"Sie wird bereits von einer neueren Ferdinand-Version genutzt (Datenstand {storedLevel}, dieses Programm kennt {level}). " +
-                "Bitte Ferdinand aktualisieren.");
+                $"Sie wird bereits von einer neueren FERDInAND-Version genutzt (Datenstand {storedLevel}, dieses Programm kennt {level}). " +
+                "Bitte FERDInAND aktualisieren.");
         if (storedLevel < level)
             c.Execute(db.Sql.UpsertSetting, new { key = Key, value = level.ToString(CultureInfo.InvariantCulture) }, tx);
         tx.Commit();

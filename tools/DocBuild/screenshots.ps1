@@ -1,7 +1,8 @@
 ﻿<#
   Erzeugt die Bildschirmfotos der Anleitungen (docs/anleitung/bilder) mit fiktiven Demodaten.
   Voraussetzungen: veröffentlichte App unter artifacts/app (siehe docs/anleitung/README.md),
-  Windows PowerShell 5.1, Bildschirm nicht gesperrt. Das Skript startet und beendet die App selbst.
+  Windows PowerShell 5.1, Bildschirm nicht gesperrt, SQL Server LocalDB (für die Bilder zum Mehrbenutzerbetrieb; die
+  Datenbank „ferdinand_anleitung“ wird angelegt und am Ende gelöscht). Das Skript startet und beendet die App selbst.
   Aufruf:  powershell -NoProfile -ExecutionPolicy Bypass -File tools/DocBuild/screenshots.ps1
 #>
 param([string]$Repo = (Resolve-Path "$PSScriptRoot\..\.."), [switch]$Publish)
@@ -101,21 +102,27 @@ function SelectRow($main, $cellText) {
 }
 # Rückfrage (MessageBox) mit der Vorgabe „Ja“ bestätigen – die Schaltflächen sind per UIA nicht erreichbar
 function ConfirmYes($main) {
-    $box = Find $main 'Ferdinand' $CT::Window
+    $box = Find $main 'FERDInAND' $CT::Window
     [Native]::SetForegroundWindow([IntPtr]$box.Current.NativeWindowHandle) | Out-Null
     Start-Sleep -Milliseconds 400
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
 }
-# Hauptfenster am Titel „Ferdinand <Version>“ erkennen (Stammdaten-Fenster gehören zum selben Prozess)
+# Hauptfenster am Titel „FERDInAND <Version>“ erkennen (Stammdaten-Fenster gehören zum selben Prozess)
 function MainWindow() {
     $p = Get-Process Ferdinand
     $c = New-Object System.Windows.Automation.AndCondition((Cond $A::ProcessIdProperty $p.Id), (Cond $A::ControlTypeProperty $CT::Window))
-    $A::RootElement.FindAll($T::Children, $c) | Where-Object { $_.Current.Name -match '^Ferdinand \d' } | Select-Object -First 1
+    $A::RootElement.FindAll($T::Children, $c) | Where-Object { $_.Current.Name -match '^FERDInAND \d' } | Select-Object -First 1
 }
 function StopApp() { Get-Process Ferdinand -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 1 }
 
 # Rechnungsnummern der Demodaten enthalten das aktuelle Jahr (DemoSeeder)
 $y = (Get-Date).Year
+
+# SQL-Server-Bilder: temporäre Datenbank auf LocalDB (Pflicht in der Entwicklungsumgebung), wird am Ende gelöscht
+$sqlServer = '(localdb)\MSSQLLocalDB'
+$sqlDatabase = 'ferdinand_anleitung'
+$sqlArchive = Join-Path $Repo 'artifacts\demo-anleitung-sql\Ablage'
+$sqlCreated = $false
 
 # ---------------------------------------------------------------- Vorbereitung
 StopApp
@@ -142,8 +149,8 @@ try {
 # ---------------------------------------------------------------- Einrichtung: Startdialog
 Write-Host "Bildschirmfotos:"
 Start-Process $exe
-$dlg = Find $A::RootElement 'Ferdinand – Speicherorte' $CT::Window 30
-Shot $dlg 'e01-speicherorte.png'
+$dlg = Find $A::RootElement 'FERDInAND – Datenbank und Speicherorte' $CT::Window 30
+Shot $dlg 'e01-datenbank-speicherorte.png'
 StopApp
 Set-Content $settingsFile (@{ DataDirectory = $data } | ConvertTo-Json) -Encoding UTF8
 
@@ -174,8 +181,8 @@ Shot $layout 'e03-layout-editor.png'
 CloseWin $layout
 CloseWin $senders
 
-Menu $main 'Hilfe' 'Über Ferdinand…'
-$about = Find $A::RootElement 'Über Ferdinand' $CT::Window
+Menu $main 'Hilfe' 'Über FERDInAND…'
+$about = Find $A::RootElement 'Über FERDInAND' $CT::Window
 Shot $about 'e04-ueber.png'
 CloseWin $about
 
@@ -259,7 +266,7 @@ StopApp
 Start-Process $exe -ArgumentList '--demo'
 Start-Sleep -Seconds 6
 $main = MainWindow
-$box = Find $main 'Ferdinand (Demo)' $CT::Window
+$box = Find $main 'FERDInAND (Demo)' $CT::Window
 [Native]::SetForegroundWindow([IntPtr]$box.Current.NativeWindowHandle) | Out-Null
 Start-Sleep -Milliseconds 400
 [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')     # Starthinweis bestätigen
@@ -267,9 +274,81 @@ Resize $main 1800 1100
 Shot $main 'b13-demo-modus.png'
 CloseWin $main                         # regulär beenden: der Demo-Ordner wird gelöscht
 Start-Sleep -Seconds 2
+
+# ---------------------------------------------------------------- Mehrbenutzerbetrieb: SQL Server (temporäre LocalDB-Datenbank)
+Write-Host "Demodaten in SQL Server (LocalDB) …"
+& dotnet run --project (Join-Path $Repo 'tools\DemoData') -- --sqlserver $sqlServer $sqlDatabase $sqlArchive | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Demodaten für SQL Server konnten nicht angelegt werden (LocalDB eingerichtet? docs/ENTWICKLUNGSUMGEBUNG.md)." }
+$sqlCreated = $true
+$cs = "Data Source=$sqlServer;Initial Catalog=$sqlDatabase;Integrated Security=True;Encrypt=False"
+Set-Content $settingsFile (@{ DatabaseKind = 'SqlServer'; SqlServerConnectionString = $cs; ArchiveDirectory = $sqlArchive } | ConvertTo-Json) -Encoding UTF8
+
+Start-Process $exe
+Start-Sleep -Seconds 6
+$main = MainWindow
+Resize $main 1800 1100
+
+Menu $main 'Datei' 'Datenbank und Speicherorte…'
+$dlg = Find $A::RootElement 'FERDInAND – Datenbank und Speicherorte' $CT::Window
+Shot $dlg 'e07-sqlserver.png'
+CloseWin $dlg
+
+Menu $main 'Datei' 'PDF-Ablage (alle Benutzer)…'
+$choice = Find $A::RootElement 'PDF-Ablage (alle Benutzer)' $CT::Window
+Shot $choice 'e08-pdf-ablage.png'
+CloseWin $choice
+
+# „Unverändert prüfen“ mit fehlender Datei → Angebot „Datei wiederherstellen“
+$file = Get-ChildItem -Recurse $sqlArchive -Filter "RE-$y-0101.pdf" | Select-Object -First 1
+Set-ItemProperty $file.FullName -Name IsReadOnly -Value $false
+Remove-Item $file.FullName
+SelectRow $main "RE-$y-0101"
+Menu $main 'Rechnung' 'Unverändert prüfen'
+$box = Find $main 'FERDInAND' $CT::Window
+Shot $box 'b14-wiederherstellen.png'
+ConfirmYes $main                       # wiederherstellen
+Start-Sleep -Milliseconds 800
+ConfirmYes $main                       # „Die Datei wurde wiederhergestellt“
+
+# Konfliktrückfrage: Entwurf wird während der Bearbeitung in einer „anderen Sitzung“ geändert
+SelectRow $main "RE-$y-0105"
+Click $main 'Öffnen'
+$editor = Find $A::RootElement "Rechnung RE-$y-0105 (Entwurf)" $CT::Window
+Resize $editor 1900 1250
+Start-Sleep -Seconds 4
+& dotnet run --project (Join-Path $Repo 'tools\DemoData') -- --sqlserver-touch $sqlServer $sqlDatabase "RE-$y-0105" | Out-Null
+(Find $editor 'Bestellnummer' $CT::Edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('BEST-4712')
+Click $editor 'Speichern'
+$box = Find $editor 'FERDInAND' $CT::Window
+Shot $box 'b15-konflikt.png'
+ConfirmYes $main                       # neu laden
+Start-Sleep -Seconds 2
+CloseWin $editor
+
+# Rechnungsnummer beim Finalisieren schon vergeben
+SelectRow $main "RE-$y-0103"
+Click $main 'Öffnen'
+$editor = Find $A::RootElement "Rechnung RE-$y-0103 (Entwurf)" $CT::Window
+Start-Sleep -Seconds 4
+(Find $editor 'Rechnungsnummer' $CT::Edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("RE-$y-0101")
+Click $editor 'Finalisieren…'
+$ask = Find $A::RootElement 'Rechnungsnummer vergeben' $CT::Window
+Shot $ask 'b16-rechnungsnummer.png'
+CloseWin $ask
+Start-Sleep -Seconds 1
+StopApp
+
+# Startmeldung, wenn SQL Server nicht erreichbar ist (Instanz gibt es nicht)
+Set-Content $settingsFile (@{ DatabaseKind = 'SqlServer'; ArchiveDirectory = $sqlArchive
+    SqlServerConnectionString = "Data Source=(localdb)\nicht_vorhanden;Initial Catalog=Buchhaltung;Integrated Security=True;Encrypt=False;Connect Timeout=5" } | ConvertTo-Json) -Encoding UTF8
+Start-Process $exe
+$fail = Find $A::RootElement 'FERDInAND' $CT::Window 60
+Shot $fail 'e09-sqlserver-nicht-erreichbar.png'
+StopApp
 }
 finally {
     StopApp
+    if ($sqlCreated) { & dotnet run --project (Join-Path $Repo 'tools\DemoData') -- --sqlserver-drop $sqlServer $sqlDatabase | Out-Null }
     # Vorgabe der Speicherorte für diesen Lauf wieder entfernen – sie darf nie in einen Installer gelangen
     if (Test-Path $settingsFile) { Remove-Item $settingsFile }
     if (Test-Path $userSettings) { Remove-Item $userSettings }   # vom Startdialog-Lauf angelegt

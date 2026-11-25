@@ -40,7 +40,7 @@ public static class InvoiceListPdf
 
         using var doc = new PdfDocument();
         doc.Info.Title = info.Heading;
-        doc.Info.Creator = "Ferdinand";
+        doc.Info.Creator = "FERDInAND";
 
         var index = 0;
         for (var p = 1; p <= pages; p++)

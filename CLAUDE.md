@@ -1,4 +1,4 @@
-# CLAUDE.md – Ferdinand (ZUGFeRD-Rechnungstool)
+# CLAUDE.md – FERDInAND (ZUGFeRD-Rechnungstool)
 
 Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbeitet wird.
 
@@ -8,6 +8,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - Arbeit in **Phasen**: nach jeder Phase kurzer Bericht, dann auf ausdrückliche Freigabe („Phase X starten“) warten.
 - Vor einer Phase oder bei offenen Entscheidungen: **nummerierte Rückfragen, jeweils mit eigener Empfehlung**.
   Der Nutzer antwortet knapp per Nummer („1. … 2. …“).
+- Programmname: sichtbar immer **„FERDInAND“** (Texte, Fenstertitel, Installer, Verknüpfungen, Anleitungen); technische
+  Namen bleiben „Ferdinand“ (EXE, Ordner, Setup-/Hilfe-Dateinamen, Namespaces, SQL-Schema). Siehe Konzept, Kapitel 1.
 - Fachlicher Rahmen: Firmengruppe, Windows Terminal Server (Windows Server 2022); bisher Einzelplatz mit SQLite auf
   dem Netzlaufwerk, künftig wahlweise Mehrbenutzerbetrieb (bis 5 Benutzer) mit SQL Server 2019 ohne Zertifikat.
   Brutto- oder Nettopreise je Absendefirma (Standard brutto), Einheit „1000 Stück“, max. 3 Positionen, einseitige
@@ -21,9 +23,9 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - **Vor 1.0.0: Mehrbenutzerbetrieb mit SQL Server**, Phasen M1–M5 (Plan in `docs/KONZEPT.md` Kapitel 13).
   M1–M3 (Datenschicht, Mehrbenutzer-Logik) sind fertig, die M3-Fenster am 2026-11-25 mit zwei Instanzen auf
   LocalDB am Bildschirm geprüft; M4a (Einstellungen, Verbindungstest, Startmeldung) und M4b (PDF in der Datenbank,
-  PDF-Ablage, Wiederherstellen) sind fertig; M5 (Anleitungen, Installer, Bildschirmfotos, Terminal Server) wartet auf
-  Freigabe. Offene M4-Punkte stehen im
-  Konzept, Kapitel 13.
+  PDF-Ablage, Wiederherstellen) sind fertig; von M5 sind Anleitungen, Installer, Bildschirmfotos und der Name
+  „FERDInAND“ fertig. Offen: Test auf dem Terminal Server mit v0.6.0 nach `docs/TESTPLAN-SQLSERVER.md` (Konzept,
+  Kapitel 13).
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
   `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt). Eine LocalDB-Instanz ohne
