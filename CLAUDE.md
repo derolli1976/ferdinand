@@ -26,7 +26,7 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   getestet (2026-11-26, Update von 0.6.0 mit SQLite und SQL Server, Protokoll mit zwei Benutzern, ohne Auffälligkeiten).
   Präsentation am 2026-11-27, danach Entscheidung über 1.0.0.
 - **Geplant vor 1.0.0** (Konzept Kapitel 13, noch nicht freigegeben): S1 globale Suche, S2 Spaltenauswahl je Benutzer
-  in der Datenbank, S3 Auswertungssichten (SQL Server), S4 Schema SQLite 7 / SQL Server 3, Doku, 0.8.0.
+  in der Datenbank, S3 Auswertungssichten (SQL Server), S1 auch Filter Empfänger; S4 gemeinsame Schemaversion 7 (SQLite 6 → 7, SQL Server 2 → 7), Doku, 0.8.0.
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
   `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt). Eine LocalDB-Instanz ohne

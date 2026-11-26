@@ -702,19 +702,21 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-26 | Eindeutige Zwischendatei je Schreibvorgang in der Ablage, fremde nie löschen; kein eigenes Bugfix-Release (kommt mit 0.7.0) | Hinweis aus statischer Prüfung (Codex): gleichzeitiges Finalisieren auf denselben Zielpfad teilte sich `<Ziel>.tmp`; nur irreführende Meldungen, keine Datenschäden |
 | 2026-11-26 | Auswertung über Sichten mit deutschen Spaltennamen und echten Typen (Variante A) statt Umbau der Tabellen; Umbau (Variante B) erst nach Bedarf | sofort nutzbare Schnittstelle für Auswertung/zentrale Anwendung ohne Risiko für GoBD-Sperren und Bestandsdaten vor 1.0.0 |
 | 2026-11-26 | Globale Suche: alle Textfelder der Kopfdaten und Positionen, Datum gegen alle drei Datumsfelder, alle Suchwörter müssen zutreffen, keine Trefferstelle | „irgendwas vom 26.11.“ finden; treffsicher bei mehreren Wörtern; ohne Schemaänderung |
+| 2026-11-26 | Eine gemeinsame Schemaversion für SQLite und SQL Server, ab 7 (SQL Server springt von 2 auf 7) | getrennte Zählung (SQLite 6, SQL Server 2) führt zu Verwechslungen bei IT, Support und Update-Skripten |
+| 2026-11-26 | Filter Empfänger in der Rechnungsliste (Auswahlliste „Kundennummer – Name“) | häufigster Einstieg „alle Rechnungen von Kunde X“ |
 | 2026-11-26 | Spaltenauswahl und -reihenfolge je Benutzer in der Datenbank (ersetzt `ui.json`) | gleiche Ansicht an jedem Arbeitsplatz des Terminal Servers bzw. nach Neuanmeldung |
 
 ## 13. Offene Punkte und nächste Schritte
 
 **Geplant vor 1.0.0: Suche, Spaltenauswahl, Auswertungssichten** (Entscheidungen 2026-11-26 in Kapitel 12; Schätzung
-5,5–8 Personentage). Möglichst vor der Präsentation; die Entscheidung über 1.0.0 fällt danach.
+6,5–9 Personentage). Möglichst vor der Präsentation; die Entscheidung über 1.0.0 fällt danach.
 
 | Phase | Inhalt | Aufwand |
 |---|---|---|
-| S1 | **Globale Suche** in der Rechnungsliste (ohne Schemaänderung): zusätzlich Bestellnummer, Ihre Referenz, Ansprechpartner, Freitext, Zahlungsbedingungen, Bezug der Korrektur, Straße/Ort des Empfängers, Name der Lieferadresse, Bezeichnung und Beschreibung der Positionen (`EXISTS`); Datumseingaben (`TT.MM.JJJJ`, `MM.JJJJ`, `JJJJ`) gegen Rechnungs-, Leistungs- und Fälligkeitsdatum; Beträge (`348,75`) gegen den Gesamtbetrag; mehrere Suchwörter müssen alle zutreffen; keine Anzeige, wo der Treffer lag; Tests für beide Datenbanken | 1–1,5 PT |
+| S1 | **Globale Suche** in der Rechnungsliste (ohne Schemaänderung): zusätzlich Bestellnummer, Ihre Referenz, Ansprechpartner, Freitext, Zahlungsbedingungen, Bezug der Korrektur, Straße/Ort des Empfängers, Name der Lieferadresse, Bezeichnung und Beschreibung der Positionen (`EXISTS`); Datumseingaben (`TT.MM.JJJJ`, `MM.JJJJ`, `JJJJ`) gegen Rechnungs-, Leistungs- und Fälligkeitsdatum; Beträge (`348,75`) gegen den Gesamtbetrag; mehrere Suchwörter müssen alle zutreffen; keine Anzeige, wo der Treffer lag. **Filter Empfänger** als Auswahlliste neben Status und Absendefirma („Kundennummer – Name“, sortiert nach Name, mit Eingabe zum Suchen), filtert über `recipient_id`; Tests für beide Datenbanken | 1,5–2 PT |
 | S2 | **Spaltenauswahl der Liste je Benutzer in der Datenbank**: alle Kopfdaten einer Rechnung einblendbar, Reihenfolge änderbar (Dialog mit Liste zum An-/Abhaken und Verschieben, zusätzlich Ziehen der Spaltenköpfe), Vorgabe wie heute; neue Tabelle `user_settings` (Benutzer, Schlüssel, Wert) – Benutzer bei SQL Server serverseitig (`ORIGINAL_LOGIN()`), bei SQLite der Windows-Anmeldename; `ui.json` wird beim ersten Start übernommen; Listenabfrage liefert die zusätzlichen Kopfdaten | 2,5–3,5 PT |
 | S3 | **Auswertungssichten** (nur SQL Server, Variante A): `ferdinand.v_rechnungen`, `v_positionen`, `v_empfaenger`, `v_absendefirmen` mit deutschen Spaltennamen und echten Typen (`date`, `datetimeoffset`, `decimal`) über `JSON_VALUE`/`TRY_CONVERT`; Leserecht für eine eigene Rolle (z. B. `ferdinand_auswertung`) | 1–1,5 PT |
-| S4 | Schemaversion SQLite 7 / SQL Server 3 (Tabelle aus S2, Sichten aus S3) mit Migration bzw. Update-Skript `ferdinand-update-v3.sql`; Momentaufnahmen; Anleitungen, Bildschirmfotos, Version 0.8.0, Prüfliste Terminal Server | 1–1,5 PT |
+| S4 | **Gemeinsame Schemaversion 7** für beide Datenbanken (Tabelle aus S2, Sichten aus S3): SQLite 6 → 7 (Migration mit Sicherung), SQL Server 2 → 7 (Update-Skript `ferdinand-update-v7.sql`, prüft auf Version 2); ab dann erhöht jede Schemaänderung die Version beider Datenbanken (ggf. Migration ohne Strukturänderung). Momentaufnahmen und Dateinamen nach der gemeinsamen Nummer; Anleitungen, Bildschirmfotos, Version 0.8.0, Prüfliste Terminal Server | 1,5–2 PT |
 
 Offen nach der Präsentation: **Variante B** – Stammdaten und Rechnungskopien als einzelne Spalten statt JSON, echte
 Datums- und Zahlentypen in den Tabellen (7–10 PT, Eingriff in Sperr-Trigger, Konflikterkennung und Bestandsdaten;
