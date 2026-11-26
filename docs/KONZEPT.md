@@ -148,6 +148,7 @@ Daten dauerhaft an (Bildschirmfotos).
 | `settings` | Schlüssel/Wert für alle Benutzer: `admin_pin` (PBKDF2-Hash), `recipients.highest_customer_number` |
 | `invoices` | Kopf, Status, Art, Preisart, Empfänger-Stand (JSON), Lieferanschrift, Bezug einer Korrektur, Zahlbetrag, Zeitstempel, `pdf_path` (relativ), `pdf_sha256`, `sender_snapshot` |
 | `invoice_lines` | Position 1–3: Bezeichnung, Beschreibung, Menge, Einheit, Einzelpreis, Steuerkategorie, Satz, Befreiungsgrund |
+| `audit_log` | Bearbeitungsprotokoll (ab Schema 6): Zeitpunkt, Benutzer, Rechner, Art (`invoice`, `sender`, `recipient`, `setting`), Id, Bezeichnung zum Zeitpunkt der Aktion, Aktion, Änderungen (JSON); unveränderbar und nicht löschbar (Trigger, Meldung `audit_log_locked`) |
 
 - Beträge, Preise, Mengen als **TEXT in invarianter Kultur** (SQLite würde DECIMAL in `double` wandeln); Datumswerte
   als ISO-Text, Zeitpunkte ISO 8601 mit Offset, sortiert über `julianday`.
@@ -168,22 +169,25 @@ CHECK-Regeln verlangen für Nicht-Entwürfe Nummer, Snapshot, `finalized_at` und
 
 - **Kein WAL** (Standard-Journal) – WAL ist auf Netzlaufwerken und umgeleiteten Profilen unzuverlässig. Jede
   Verbindung: `synchronous=FULL`, `busy_timeout=5000`, Fremdschlüssel an, kein Pooling.
-- **Schemaversion 5** (`PRAGMA user_version`). `SqliteDatabase.EnsureCreated` legt eine neue Datei in einem Schritt an,
-  öffnet Version 5 und stellt eine Datenbank mit Version 4 (Ferdinand 0.3.0) nach einer Sicherungskopie
-  `ferdinand.db.v4.bak` auf Version 5 um (Spalte `price_mode`, alle Rechnungen brutto). Jede andere Version sowie
-  den WAL-Modus lehnt sie mit `IncompatibleDatabaseException` ab (Meldung, Programmende).
-- `SchemaCompatibilityTests` vergleicht eine neu angelegte und eine von Version 4 umgestellte Datenbank
-  (`schema-v4.db`, mit dem SQL von 0.3.0 erzeugt) mit der Momentaufnahme
-  `tests/Ferdinand.Data.Tests/schema-v5.txt`. Sie stammt aus einer mit 0.4.0 angelegten Datenbank; 0.4.0 legte auch
-  neue Dateien über dieselbe Kette Version 1 → Migrationen 2–5 an, die bestehende Datenbanken durchlaufen haben. So
-  bleibt die Datenbank auf dem Terminal Server ohne Umstellung nutzbar.
+- **Schemaversion 6** (`PRAGMA user_version`, ab 0.7.0). `SqliteDatabase.EnsureCreated` legt eine neue Datei in einem
+  Schritt an, öffnet Version 6 und stellt ältere Datenbanken nach einer Sicherungskopie `ferdinand.db.v<alt>.bak` um:
+  Version 5 (0.5.1–0.6.x) durch Anlegen von `audit_log`, Version 4 (0.3.0) zusätzlich vorher durch Spalte
+  `price_mode` (alle Rechnungen brutto). Vorhandene Daten bekommen keine nachträglichen Protokolleinträge. Jede andere
+  Version sowie den WAL-Modus lehnt sie mit `IncompatibleDatabaseException` ab (Meldung, Programmende).
+- `SchemaCompatibilityTests` vergleicht eine neu angelegte und je eine von Version 4 (`schema-v4.db`, SQL von 0.3.0)
+  und 5 (`schema-v5.db`, von 0.6.0 angelegt, mit Daten) umgestellte Datenbank mit der Momentaufnahme
+  `tests/Ferdinand.Data.Tests/schema-v6.txt`. Version 5 stimmte mit den Datenbanken überein, die 0.4.0 über die Kette
+  Version 1 → Migrationen 2–5 angelegt hatte; so bleibt die Datenbank auf dem Terminal Server umstellbar.
 - **Regel für künftige Änderungen:** Strukturänderung nur mit neuer Schemaversion, Migration von der Vorversion und
   neuer Momentaufnahme. Ältere Programme lehnen die Datenbank danach ab – alle Benutzer gleichzeitig aktualisieren.
 
 ### 3.4 SQL Server (`SqlServerSchema.cs`)
 
-Für den Mehrbenutzerbetrieb (bis 5 Benutzer, SQL Server ab 2019, Kompatibilitätsgrad 150). Noch nicht in der
-Oberfläche wählbar (Phase M4).
+Für den Mehrbenutzerbetrieb (bis 5 Benutzer, SQL Server ab 2019, Kompatibilitätsgrad 150). Schemaversion 2 (ab
+0.7.0, Bearbeitungsprotokoll); Version 1 (0.6.x) stellt die IT mit `installer/sqlserver/ferdinand-update-v2.sql` um
+(aus `SqlServerSchema.UpdateScriptV2`; prüft die Version, `XACT_ABORT`, setzt sie nur bei Erfolg, sonst vollständig
+zurückgenommen; getestet gegen das eingefrorene Einrichtungsskript `tests/Ferdinand.Data.Tests/ferdinand-einrichtung-v1.sql`).
+Installer (`SQL\`) und Release liefern alle Skripte aus.
 
 - **Eigenes Schema `ferdinand`** in einer beliebigen, auch geteilten Datenbank; alle Abfragen nennen es ausdrücklich
   (`SqlDialect.Table`). Tabellen und Spalten wie bei SQLite, Beträge und Zeitpunkte als Text.
@@ -208,8 +212,13 @@ Oberfläche wählbar (Phase M4).
 - Fehler: eindeutige Indizes über Fehler 2601/2627 und den Indexnamen (Meldungstext hängt von der Serversprache ab).
 - Neue Id über `SCOPE_IDENTITY()` (`OUTPUT` ohne `INTO` ist bei Tabellen mit Triggern verboten); höchste Kundennummer
   mit `TRY_CAST`; Dezimaltexte ohne `RTRIM` mit Zeichenliste (erst ab 2022).
-- Momentaufnahme der Struktur: `tests/Ferdinand.Data.Tests/sqlserver-schema-v1.txt`. Neu schreiben (auch das
-  Einrichtungsskript) mit Umgebungsvariable `FERDINAND_UPDATE_SNAPSHOTS=1`.
+- **Bearbeitungsprotokoll** `audit_log`: Zeitpunkt (`SYSDATETIMEOFFSET`, UTC-Text), Benutzer (`ORIGINAL_LOGIN()`,
+  auch unter `EXECUTE AS` der echte Login) und Rechner (`HOST_NAME()`) setzt der Server als Vorgabewert; ein Trigger
+  lehnt Einträge mit anderem Benutzer ab (`THROW 50002, 'audit_log_locked'`), ein zweiter Ändern und Löschen. Die
+  Rolle darf nur lesen und anfügen (`DENY UPDATE, DELETE`).
+- Momentaufnahmen der Struktur: `tests/Ferdinand.Data.Tests/sqlserver-schema-v1.txt` (Stand 0.6.x, für den
+  Update-Test) und `…-v2.txt`. Neu schreiben (auch Einrichtungs- und Update-Skript) mit Umgebungsvariable
+  `FERDINAND_UPDATE_SNAPSHOTS=1`.
 
 ### 3.5 Mehrbenutzerbetrieb
 
@@ -632,7 +641,7 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-25 | SQL-Einrichtungsskript im Installer (`SQL\`) und als Datei im Release; SQL-Server-Kapitel in der Anleitung „Einrichtung“ | die IT findet es ohne Repo; ein Dokument weniger |
 | 2026-11-26 | Bearbeitungsprotokoll: eine Tabelle `audit_log`, keine neuen Spalten an den Datentabellen; Eintrag in derselben Transaktion wie die Änderung | GoBD-Trigger der Rechnungen bleiben unberührt; keine Änderung ohne Eintrag |
 | 2026-11-26 | Protokolliert werden nur ändernde Aktionen, feldgenau (alt → neu); auch im Einzelplatzbetrieb | nachvollziehbar ohne Aufblähen; ein Code für beide Datenbanken |
-| 2026-11-26 | Benutzer bei SQL Server serverseitig (`SUSER_SNAME()`), bei SQLite Windows-Anmeldename und Rechner | nicht vom Programm fälschbar |
+| 2026-11-26 | Benutzer, Zeitpunkt und Rechner bei SQL Server serverseitig (Vorgabewerte; Benutzer `ORIGINAL_LOGIN()` statt `SUSER_SNAME()`, per Trigger erzwungen), bei SQLite Windows-Anmeldename und Rechner | nicht vom Programm fälschbar; `ORIGINAL_LOGIN()` bleibt auch unter `EXECUTE AS` der echte Login |
 | 2026-11-26 | Protokoll per Trigger unveränderbar, ohne Löschfrist; Gesamtprotokoll „Datei → Protokoll“ mit Excel-Export; Spalte „Zuletzt bearbeitet von“ in der Liste | Nachvollziehbarkeit auch gelöschter Entwürfe; Datenmenge bei 5 Benutzern gering |
 | 2026-11-26 | Eindeutige Zwischendatei je Schreibvorgang in der Ablage, fremde nie löschen; kein eigenes Bugfix-Release (kommt mit 0.7.0) | Hinweis aus statischer Prüfung (Codex): gleichzeitiges Finalisieren auf denselben Zielpfad teilte sich `<Ziel>.tmp`; nur irreführende Meldungen, keine Datenschäden |
 
@@ -650,6 +659,9 @@ Rechnungen, die vor der Einführung entstanden sind, haben keine Historie.
 | L2 | Protokollierung in allen ändernden Abläufen (Repositories, Workflow) in derselben Transaktion; feldgenaue Unterschiede mit deutschen Feldnamen; Benutzerermittlung; Tests inkl. Mehrbenutzer |
 | L3 | Oberfläche: Rechnungsmaske („Zuletzt bearbeitet von …“, aufklappbare Bearbeitungshistorie), Absendefirmen und Empfänger ebenso, Spalte „Zuletzt bearbeitet von“ in der Liste, Fenster „Datei → Protokoll“ mit Filtern und Excel-Export |
 | L4 | Anleitungen, Bildschirmfotos, Konzept, Version 0.7.0, Prüfliste für den Terminal Server |
+
+**Stand 2026-11-26:** L1 erledigt (Schema 6 bzw. 2 mit `audit_log`, Migration SQLite 5 → 6, Update-Skript SQL Server
+1 → 2, Tests). Noch schreibt kein Ablauf ins Protokoll (L2).
 
 **Geplant: Mehrbenutzerbetrieb mit SQL Server** (Entscheidungen in Kapitel 12; Schätzung 17–28 Personentage inkl. PDF-Ablage in der Datenbank):
 

@@ -14,7 +14,37 @@ namespace Ferdinand.Data;
 internal static class SqliteSchema
 {
     /// <summary>Schemaversion (<c>PRAGMA user_version</c>).</summary>
-    public const int Version = 5;
+    public const int Version = 6;
+
+    /// <summary>
+    /// Bearbeitungsprotokoll (ab Schema 6): eine Zeile je ändernder Aktion, in derselben Transaktion wie die Änderung
+    /// geschrieben. Benutzer und Rechner setzt bei SQLite das Programm (Windows-Anmeldung). Einträge sind per Trigger
+    /// unveränderbar und nicht löschbar.
+    /// </summary>
+    private static string AuditLog() => $"""
+        CREATE TABLE audit_log (
+            id         INTEGER PRIMARY KEY,
+            at         TEXT NOT NULL,                   -- Zeitpunkt, ISO 8601 mit Offset
+            user_name  TEXT NOT NULL,                   -- DOMÄNE\Benutzer
+            machine    TEXT,                            -- Rechner bzw. Terminal-Server-Client
+            entity     TEXT NOT NULL CHECK (entity IN ('invoice', 'sender', 'recipient', 'setting')),
+            entity_id  INTEGER,                         -- Id des Datensatzes (bei Einstellungen leer)
+            label      TEXT,                            -- Bezeichnung zum Zeitpunkt der Aktion, z. B. Rechnungsnummer
+            action     TEXT NOT NULL,
+            changes    TEXT                             -- JSON: geänderte Felder (alt → neu)
+        );
+        CREATE INDEX ix_audit_log_entity ON audit_log(entity, entity_id, id);
+        CREATE INDEX ix_audit_log_at ON audit_log(at);
+
+        CREATE TRIGGER trg_audit_log_no_update BEFORE UPDATE ON audit_log
+        BEGIN SELECT RAISE(ABORT, '{SqlDialect.AuditLockedMessage}'); END;
+
+        CREATE TRIGGER trg_audit_log_no_delete BEFORE DELETE ON audit_log
+        BEGIN SELECT RAISE(ABORT, '{SqlDialect.AuditLockedMessage}'); END;
+        """;
+
+    /// <summary>Umstellung von Schema 5 (FERDInAND 0.5.1–0.6.x) auf 6: Bearbeitungsprotokoll.</summary>
+    public static string MigrateFrom5() => AuditLog();
 
     private static string LockTrigger()
     {
@@ -36,7 +66,7 @@ internal static class SqliteSchema
         ALTER TABLE invoices ADD COLUMN price_mode TEXT NOT NULL DEFAULT 'Gross' CHECK (price_mode IN ('Gross', 'Net'));
         DROP TRIGGER trg_invoices_locked;
         {LockTrigger()}
-        """;
+        """ + MigrateFrom5();
 
     public static string Create()
     {
@@ -139,6 +169,7 @@ internal static class SqliteSchema
         CREATE TRIGGER trg_lines_delete_locked BEFORE DELETE ON invoice_lines
         WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) <> 'Draft'
         BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
-        """;
+
+        """ + AuditLog();
     }
 }

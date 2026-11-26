@@ -1,4 +1,15 @@
-user_version=5
+user_version=6
+TABLE audit_log
+  col id|INTEGER|0||1
+  col at|TEXT|1||0
+  col user_name|TEXT|1||0
+  col machine|TEXT|0||0
+  col entity|TEXT|1||0
+  col entity_id|INTEGER|0||0
+  col label|TEXT|0||0
+  col action|TEXT|1||0
+  col changes|TEXT|0||0
+  CHECK (entity IN ('invoice', 'sender', 'recipient', 'setting'))
 TABLE invoice_lines
   col invoice_id|INTEGER|1||1
   col position|INTEGER|1||2
@@ -68,12 +79,16 @@ TABLE senders
 TABLE settings
   col key|TEXT|0||1
   col value|TEXT|1||0
+INDEX ix_audit_log_at: CREATE INDEX ix_audit_log_at ON audit_log(at)
+INDEX ix_audit_log_entity: CREATE INDEX ix_audit_log_entity ON audit_log(entity, entity_id, id)
 INDEX ix_invoices_corrected: CREATE INDEX ix_invoices_corrected ON invoices(corrected_invoice_id) WHERE corrected_invoice_id IS NOT NULL
 INDEX ix_invoices_status: CREATE INDEX ix_invoices_status ON invoices(status)
 INDEX ix_recipients_name: CREATE INDEX ix_recipients_name ON recipients(name COLLATE NOCASE)
 INDEX ux_invoices_pdf_path: CREATE UNIQUE INDEX ux_invoices_pdf_path ON invoices(pdf_path COLLATE NOCASE) WHERE status <> 'Draft'
 INDEX ux_invoices_sender_number: CREATE UNIQUE INDEX ux_invoices_sender_number ON invoices(sender_id, number) WHERE status <> 'Draft'
 INDEX ux_recipients_customer_number: CREATE UNIQUE INDEX ux_recipients_customer_number ON recipients(customer_number COLLATE NOCASE) WHERE customer_number IS NOT NULL
+TRIGGER trg_audit_log_no_delete: CREATE TRIGGER trg_audit_log_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log_locked'); END
+TRIGGER trg_audit_log_no_update: CREATE TRIGGER trg_audit_log_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log_locked'); END
 TRIGGER trg_invoices_locked: CREATE TRIGGER trg_invoices_locked BEFORE UPDATE ON invoices WHEN OLD.status <> 'Draft' AND NOT (OLD.status = 'Finalized' AND NEW.status = 'Sent' AND NEW.sent_at IS NOT NULL AND NEW.id IS OLD.id AND NEW.kind IS OLD.kind AND NEW.sender_id IS OLD.sender_id AND NEW.sender_snapshot IS OLD.sender_snapshot AND NEW.recipient_id IS OLD.recipient_id AND NEW.recipient IS OLD.recipient AND NEW.delivery_address IS OLD.delivery_address AND NEW.number IS OLD.number AND NEW.invoice_date IS OLD.invoice_date AND NEW.service_date IS OLD.service_date AND NEW.service_period_start IS OLD.service_period_start AND NEW.service_period_end IS OLD.service_period_end AND NEW.order_number IS OLD.order_number AND NEW.buyer_reference IS OLD.buyer_reference AND NEW.contact_person IS OLD.contact_person AND NEW.corrected_invoice_number IS OLD.corrected_invoice_number AND NEW.corrected_invoice_date IS OLD.corrected_invoice_date AND NEW.payment_terms IS OLD.payment_terms AND NEW.due_date IS OLD.due_date AND NEW.free_text IS OLD.free_text AND NEW.gross_total IS OLD.gross_total AND NEW.created_at IS OLD.created_at AND NEW.finalized_at IS OLD.finalized_at AND NEW.pdf_path IS OLD.pdf_path AND NEW.pdf_sha256 IS OLD.pdf_sha256 AND NEW.corrected_invoice_id IS OLD.corrected_invoice_id AND NEW.is_cancellation IS OLD.is_cancellation AND NEW.price_mode IS OLD.price_mode) BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END
 TRIGGER trg_invoices_no_delete: CREATE TRIGGER trg_invoices_no_delete BEFORE DELETE ON invoices WHEN OLD.status <> 'Draft' BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END
 TRIGGER trg_lines_delete_locked: CREATE TRIGGER trg_lines_delete_locked BEFORE DELETE ON invoice_lines WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) <> 'Draft' BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END

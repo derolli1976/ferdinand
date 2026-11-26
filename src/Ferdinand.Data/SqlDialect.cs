@@ -11,6 +11,9 @@ internal abstract class SqlDialect
     /// <summary>Meldung der Sperr-Trigger für finalisierte Rechnungen (im Schema jeder Datenbank).</summary>
     public const string LockedMessage = "invoice_locked";
 
+    /// <summary>Meldung der Sperr-Trigger des Bearbeitungsprotokolls (Einträge sind unveränderbar).</summary>
+    public const string AuditLockedMessage = "audit_log_locked";
+
     /// <summary>Tabellenname, wie er in Abfragen steht (ggf. mit Datenbankschema).</summary>
     protected abstract string Table(string name);
 
@@ -20,6 +23,7 @@ internal abstract class SqlDialect
     public string Invoices => Table("invoices");
     public string InvoiceLines => Table("invoice_lines");
     public string InvoiceDocuments => Table("invoice_documents");
+    public string AuditLog => Table("audit_log");
 
     /// <summary>
     /// Ausdruck für die chronologische Sortierung eines gespeicherten Zeitstempels (<see cref="DbText.Time(DateTimeOffset?)"/>,

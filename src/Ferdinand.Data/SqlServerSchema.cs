@@ -23,8 +23,11 @@ internal static class SqlServerSchema
     /// <summary>Datenbankrolle der Programmbenutzer (Lesen und Schreiben im Schema, keine DDL).</summary>
     public const string Role = "ferdinand_benutzer";
 
-    /// <summary>Schemaversion (Tabelle <c>schema_info</c>).</summary>
-    public const int Version = 1;
+    /// <summary>Schemaversion (Tabelle <c>schema_info</c>). 1 = FERDInAND 0.6.x; 2 = Bearbeitungsprotokoll.</summary>
+    public const int Version = 2;
+
+    /// <summary>Fehlernummer der Sperr-Trigger des Bearbeitungsprotokolls (Meldung <see cref="SqlDialect.AuditLockedMessage"/>).</summary>
+    public const int AuditLockedErrorNumber = 50002;
 
     public const string CaseInsensitive = "Latin1_General_100_CI_AS";
     public const string CaseSensitive = "Latin1_General_100_CS_AS";
@@ -182,13 +185,58 @@ internal static class SqlServerSchema
             {Locked}
         END
         """,
+        .. AuditLogBatches(),
         $"""
         CREATE ROLE {Role} AUTHORIZATION dbo;
         GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::{Name} TO {Role};
         DENY INSERT, UPDATE, DELETE ON {Name}.schema_info TO {Role};
+        {AuditLogRights}
         INSERT INTO {Name}.schema_info (version) VALUES ({Version});
         """,
     ];
+
+    /// <summary>
+    /// Bearbeitungsprotokoll (ab Schema 2): eine Zeile je ändernder Aktion, in derselben Transaktion wie die Änderung.
+    /// Zeitpunkt, Benutzer und Rechner setzt der Server (Vorgabewerte); ein Trigger lehnt Einträge ab, deren Benutzer
+    /// nicht dem tatsächlichen Login entspricht (<c>ORIGINAL_LOGIN()</c>, auch unter <c>EXECUTE AS</c>). Einträge sind
+    /// unveränderbar und nicht löschbar.
+    /// </summary>
+    private static IReadOnlyList<string> AuditLogBatches() =>
+    [
+        $"""
+        CREATE TABLE {Name}.audit_log (
+            id         bigint IDENTITY(1, 1) NOT NULL CONSTRAINT pk_audit_log PRIMARY KEY,
+            at         nvarchar(40) {Cs} NOT NULL CONSTRAINT df_audit_log_at DEFAULT CONVERT(nvarchar(40), SYSDATETIMEOFFSET(), 127),
+            user_name  nvarchar(256) {Cs} NOT NULL CONSTRAINT df_audit_log_user DEFAULT ORIGINAL_LOGIN(),
+            machine    nvarchar(256) {Cs} NULL CONSTRAINT df_audit_log_machine DEFAULT HOST_NAME(),
+            entity     nvarchar(20) {Cs} NOT NULL CONSTRAINT ck_audit_log_entity CHECK (entity IN ('invoice', 'sender', 'recipient', 'setting')),
+            entity_id  bigint NULL,
+            label      nvarchar(400) {Cs} NULL,
+            action     nvarchar(50) {Cs} NOT NULL,
+            changes    nvarchar(max) {Cs} NULL                 -- JSON: geänderte Felder (alt → neu)
+        );
+        CREATE INDEX ix_audit_log_entity ON {Name}.audit_log(entity, entity_id, id);
+        CREATE INDEX ix_audit_log_at ON {Name}.audit_log(at);
+        """,
+        $"""
+        CREATE TRIGGER {Name}.trg_audit_log_user ON {Name}.audit_log AFTER INSERT AS
+        BEGIN
+            SET NOCOUNT ON;
+            IF EXISTS (SELECT 1 FROM inserted WHERE user_name <> ORIGINAL_LOGIN() {Cs})
+                THROW {AuditLockedErrorNumber}, N'{SqlDialect.AuditLockedMessage}', 1;
+        END
+        """,
+        $"""
+        CREATE TRIGGER {Name}.trg_audit_log_locked ON {Name}.audit_log AFTER UPDATE, DELETE AS
+        BEGIN
+            SET NOCOUNT ON;
+            THROW {AuditLockedErrorNumber}, N'{SqlDialect.AuditLockedMessage}', 1;
+        END
+        """,
+    ];
+
+    /// <summary>Protokoll: lesen und anfügen, nie ändern oder löschen (zusätzlich zu den Sperr-Triggern).</summary>
+    private static string AuditLogRights => $"DENY UPDATE, DELETE ON {Name}.audit_log TO {Role};";
 
     /// <summary>
     /// Einrichtungsskript für die IT (SQL Server Management Studio oder <c>sqlcmd</c>), Batches durch <c>GO</c> getrennt.
@@ -211,6 +259,59 @@ internal static class SqlServerSchema
         batches.Add("SET NOEXEC OFF;");
         return Header + string.Join("\nGO\n\n", batches) + "\nGO\n" + Footer;
     }
+
+    /// <summary>
+    /// Update-Skript von Schemaversion 1 (FERDInAND 0.6.x) auf 2 für die IT: legt das Bearbeitungsprotokoll an und
+    /// setzt die Version. Bricht ohne Änderung ab, wenn die Datenbank nicht auf Version 1 steht.
+    /// </summary>
+    public static string UpdateScriptV2()
+    {
+        var batches = new List<string>
+        {
+            // XACT_ABORT: jeder Fehler nimmt die ganze Transaktion zurück (auch wenn sqlcmd ohne -b weiterläuft)
+            "SET ANSI_NULLS ON;\nSET QUOTED_IDENTIFIER ON;\nSET XACT_ABORT ON;",
+            $"""
+            IF OBJECT_ID(N'{Name}.schema_info', N'U') IS NULL OR (SELECT MAX(version) FROM {Name}.schema_info) <> 1
+            BEGIN
+                RAISERROR(N'Die Datenbank steht nicht auf Schemaversion 1 – das Update-Skript wurde nicht ausgeführt.', 16, 1);
+                SET NOEXEC ON;
+            END
+            """,
+            "BEGIN TRANSACTION;",
+        };
+        batches.AddRange(AuditLogBatches());
+        // Version nur setzen, wenn alles geklappt hat (Transaktion offen, Tabelle vorhanden) – sonst zurücknehmen
+        batches.Add($"""
+            IF @@TRANCOUNT = 1 AND OBJECT_ID(N'{Name}.audit_log', N'U') IS NOT NULL
+            BEGIN
+                {AuditLogRights}
+                UPDATE {Name}.schema_info SET version = 2;
+                COMMIT TRANSACTION;
+                PRINT N'Update auf Schemaversion 2 abgeschlossen.';
+            END
+            ELSE
+            BEGIN
+                IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+                RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldungen oben).', 16, 1);
+            END
+            """);
+        batches.Add("SET NOEXEC OFF;");
+        return UpdateHeader + string.Join("\nGO\n\n", batches) + "\nGO\n";
+    }
+
+    private const string UpdateHeader = $"""
+        -- FERDInAND: Update der Datenbank auf SQL Server von Schemaversion 1 (FERDInAND 0.6.x) auf 2 (ab 0.7.0)
+        --
+        -- Legt im Schema {Name} das Bearbeitungsprotokoll (Tabelle audit_log mit Sperr-Triggern) an. Vorhandene Daten
+        -- bleiben unverändert. Vorher alle Benutzer FERDInAND beenden lassen und die Datenbank sichern; danach FERDInAND
+        -- auf allen Arbeitsplätzen auf die neue Version aktualisieren. Mit einem Konto mit db_owner-Rechten ausführen:
+        --   sqlcmd -S <Server> -d <Datenbank> -E -i ferdinand-update-v2.sql
+        -- Bricht ohne Änderung ab, wenn die Datenbank nicht auf Schemaversion 1 steht.
+        --
+        -- Dieses Skript wird aus dem Programmcode erzeugt (SqlServerSchema.UpdateScriptV2) – nicht von Hand ändern.
+
+
+        """;
 
     private const string Header = $"""
         -- Ferdinand: Einrichtung der Datenbank auf SQL Server (ab 2019)

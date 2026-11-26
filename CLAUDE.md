@@ -20,12 +20,10 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - Funktional vollständig für den ersten Einsatz; auf dem Terminal Server getestet. Noch **nicht an Kunden
   ausgeliefert**. Releases v0.1.0–v0.5.1 gibt es auf GitHub; 1.0.0 bei Auslieferung.
 - Review und Refactoring (Altlasten, Fehler, Struktur, Doku) sind abgeschlossen.
-- **Vor 1.0.0: Mehrbenutzerbetrieb mit SQL Server**, Phasen M1–M5 (Plan in `docs/KONZEPT.md` Kapitel 13).
-  M1–M3 (Datenschicht, Mehrbenutzer-Logik) sind fertig, die M3-Fenster am 2026-11-25 mit zwei Instanzen auf
-  LocalDB am Bildschirm geprüft; M4a (Einstellungen, Verbindungstest, Startmeldung) und M4b (PDF in der Datenbank,
-  PDF-Ablage, Wiederherstellen) sind fertig; von M5 sind Anleitungen, Installer, Bildschirmfotos und der Name
-  „FERDInAND“ fertig. Offen: Test auf dem Terminal Server mit v0.6.0 nach `docs/TESTPLAN-SQLSERVER.md` (Konzept,
-  Kapitel 13).
+- **Mehrbenutzerbetrieb mit SQL Server** (M1–M5) ist fertig und mit v0.6.0 auf dem Terminal Server getestet
+  (2026-11-26, ohne Auffälligkeiten).
+- **Vor 1.0.0: Bearbeitungsprotokoll**, Phasen L1–L4 (Plan in `docs/KONZEPT.md` Kapitel 13). L1 (Datenmodell) ist
+  fertig; L2 (Protokollierung in allen ändernden Abläufen) wartet auf Freigabe. Danach 0.7.0.
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
   `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt). Eine LocalDB-Instanz ohne
@@ -68,15 +66,22 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
 
 ## Fallstricke
 
-- **Datenbankschema:** Schemaversion 5 ist im Einsatz. Die Struktur einer neuen Datenbank ist per
-  `SchemaCompatibilityTests` gegen `tests/Ferdinand.Data.Tests/schema-v5.txt` fixiert. Jede Schemaänderung braucht eine
-  neue Version, eine Migration in `SqliteDatabase.EnsureCreated` und eine neue Momentaufnahme. Einzige vorhandene
-  Migration: Schema 4 (0.3.0) → 5, getestet mit `schema-v4.db`. Nie Migrationen entfernen, solange eine Datenbank
-  dieses Standes im Einsatz sein kann – vorher beim Nutzer nachfragen.
+- **Datenbankschema (SQLite):** Schemaversion 6 (ab 0.7.0, Bearbeitungsprotokoll); im Einsatz ist noch 5 (0.5.1–0.6.x).
+  Die Struktur einer neuen Datenbank ist per `SchemaCompatibilityTests` gegen
+  `tests/Ferdinand.Data.Tests/schema-v6.txt` fixiert. Jede Schemaänderung braucht eine neue Version, eine Migration in
+  `SqliteDatabase.EnsureCreated` (vorher Sicherung `ferdinand.db.v<alt>.bak`) und eine neue Momentaufnahme.
+  Migrationen: 4 (0.3.0) → 5 → 6, getestet mit `schema-v4.db`; 5 → 6, getestet mit `schema-v5.db` (von 0.6.0 angelegt).
+  Nie Migrationen entfernen, solange eine Datenbank dieses Standes im Einsatz sein kann – vorher beim Nutzer nachfragen.
 - **SQL Server** (Schema `ferdinand`, Version in `schema_info`, Kapitel 3.4 im Konzept): Das Programm führt keine DDL
-  aus. Strukturänderungen brauchen eine neue `SqlServerSchema.Version`, ein Update-Skript für die IT und neue
-  Momentaufnahmen (`sqlserver-schema-v*.txt`, `installer/sqlserver/ferdinand-einrichtung.sql`). Nur Sprachmittel von
-  SQL Server 2019 verwenden (kein `IS DISTINCT FROM`, kein `RTRIM` mit Zeichenliste).
+  aus. Strukturänderungen brauchen eine neue `SqlServerSchema.Version`, ein Update-Skript für die IT
+  (`installer/sqlserver/ferdinand-update-v<neu>.sql`, aus `SqlServerSchema.UpdateScriptV…` erzeugt, mit `XACT_ABORT`
+  und Versionsprüfung) und neue Momentaufnahmen (`sqlserver-schema-v*.txt`, Einrichtungsskript). Getestet wird das
+  Update gegen das eingefrorene alte Einrichtungsskript (`tests/Ferdinand.Data.Tests/ferdinand-einrichtung-v1.sql`).
+  Version 2 = Bearbeitungsprotokoll (ab 0.7.0), im Einsatz ist noch 1. Nur Sprachmittel von SQL Server 2019 verwenden
+  (kein `IS DISTINCT FROM`, kein `RTRIM` mit Zeichenliste).
+- Momentaufnahmen nicht parallel zu anderen Schematests neu schreiben: Mit `FERDINAND_UPDATE_SNAPSHOTS=1` können
+  Migrationstests fehlschlagen, weil die Datei gerade geschrieben wird – danach normal wiederholen.
+- Ohne Internetverbindung dauern die Integrationstests (Mustang) statt ~1,5 min bis zu 30 min (beobachtet 2026-11-26).
 - SQL-Server-Testdatenbanken haben absichtlich die Sortierfolge `Latin1_General_100_BIN2`: Textspalten brauchen ein
   ausdrückliches `COLLATE`, und Abfragen auf Systemsichten (`sys.*`, teils `…_CI_AS_KS_WS`) in `CONCAT` o. Ä. ein
   `COLLATE DATABASE_DEFAULT`, sonst „Cannot resolve collation conflict“.

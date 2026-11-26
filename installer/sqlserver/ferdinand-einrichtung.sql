@@ -153,10 +153,41 @@ BEGIN
 END
 GO
 
+CREATE TABLE ferdinand.audit_log (
+    id         bigint IDENTITY(1, 1) NOT NULL CONSTRAINT pk_audit_log PRIMARY KEY,
+    at         nvarchar(40) COLLATE Latin1_General_100_CS_AS NOT NULL CONSTRAINT df_audit_log_at DEFAULT CONVERT(nvarchar(40), SYSDATETIMEOFFSET(), 127),
+    user_name  nvarchar(256) COLLATE Latin1_General_100_CS_AS NOT NULL CONSTRAINT df_audit_log_user DEFAULT ORIGINAL_LOGIN(),
+    machine    nvarchar(256) COLLATE Latin1_General_100_CS_AS NULL CONSTRAINT df_audit_log_machine DEFAULT HOST_NAME(),
+    entity     nvarchar(20) COLLATE Latin1_General_100_CS_AS NOT NULL CONSTRAINT ck_audit_log_entity CHECK (entity IN ('invoice', 'sender', 'recipient', 'setting')),
+    entity_id  bigint NULL,
+    label      nvarchar(400) COLLATE Latin1_General_100_CS_AS NULL,
+    action     nvarchar(50) COLLATE Latin1_General_100_CS_AS NOT NULL,
+    changes    nvarchar(max) COLLATE Latin1_General_100_CS_AS NULL                 -- JSON: geänderte Felder (alt → neu)
+);
+CREATE INDEX ix_audit_log_entity ON ferdinand.audit_log(entity, entity_id, id);
+CREATE INDEX ix_audit_log_at ON ferdinand.audit_log(at);
+GO
+
+CREATE TRIGGER ferdinand.trg_audit_log_user ON ferdinand.audit_log AFTER INSERT AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted WHERE user_name <> ORIGINAL_LOGIN() COLLATE Latin1_General_100_CS_AS)
+        THROW 50002, N'audit_log_locked', 1;
+END
+GO
+
+CREATE TRIGGER ferdinand.trg_audit_log_locked ON ferdinand.audit_log AFTER UPDATE, DELETE AS
+BEGIN
+    SET NOCOUNT ON;
+    THROW 50002, N'audit_log_locked', 1;
+END
+GO
+
 CREATE ROLE ferdinand_benutzer AUTHORIZATION dbo;
 GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::ferdinand TO ferdinand_benutzer;
 DENY INSERT, UPDATE, DELETE ON ferdinand.schema_info TO ferdinand_benutzer;
-INSERT INTO ferdinand.schema_info (version) VALUES (1);
+DENY UPDATE, DELETE ON ferdinand.audit_log TO ferdinand_benutzer;
+INSERT INTO ferdinand.schema_info (version) VALUES (2);
 GO
 
 SET NOEXEC OFF;

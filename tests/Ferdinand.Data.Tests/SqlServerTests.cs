@@ -115,6 +115,94 @@ public sealed class SqlServerTests
         Assert.Equal(0, c.ExecuteScalar<int>("SELECT COUNT(*) FROM sys.objects WHERE is_ms_shipped = 0 AND schema_id <> SCHEMA_ID('ferdinand');"));
     }
 
+    // ------------------------------------------------------------------ Update 1 → 2 (Bearbeitungsprotokoll)
+
+    [Fact]
+    public void UpdateScriptV2_MatchesCheckedInFile() =>
+        MatchesSnapshot(SqlServerSchema.UpdateScriptV2(), RepoFile("installer", "sqlserver", "ferdinand-update-v2.sql"));
+
+    /// <summary>Datenbank wie von FERDInAND 0.6.x eingerichtet (eingefrorenes Einrichtungsskript der Schemaversion 1).</summary>
+    private static LocalDb.TestDatabase Version1Database()
+    {
+        var db = LocalDb.CreateDatabase(runSetupScript: false);
+        db.RunScript(File.ReadAllText(RepoFile("tests", "Ferdinand.Data.Tests", "ferdinand-einrichtung-v1.sql")));
+        return db;
+    }
+
+    [Fact]
+    public void UpdateScriptV2_TurnsVersion1_IntoExactlyANewVersion2Database_KeepingData()
+    {
+        using var db = Version1Database();
+        Assert.Equal(File.ReadAllText(RepoFile("tests", "Ferdinand.Data.Tests", "sqlserver-schema-v1.txt")).Replace("\r\n", "\n"),
+                     Dump(db.ConnectionString));
+        // Bestand aus 0.6.x (direkt per SQL: das Programm kennt nur noch Schema 2)
+        db.RunScript("""
+            INSERT INTO ferdinand.senders (short_name, data, updated_at) VALUES (N'F', N'{}', N'2026-11-20T10:00:00.0000000+01:00');
+            INSERT INTO ferdinand.settings ("key", value) VALUES (N'admin_pin', N'prüfwert');
+            """);
+        Assert.Contains("Update-Skript", Assert.Throws<IncompatibleDatabaseException>(db.Db.EnsureCreated).Message);
+
+        db.RunScript(SqlServerSchema.UpdateScriptV2());
+
+        db.Db.EnsureCreated();
+        MatchesSnapshot(Dump(db.ConnectionString), RepoFile("tests", "Ferdinand.Data.Tests", $"sqlserver-schema-v{SqlServerSchema.Version}.txt"));
+        using var c = new SqlConnection(db.ConnectionString);
+        Assert.Equal([2], c.Query<int>("SELECT version FROM ferdinand.schema_info;"));
+        Assert.Equal("prüfwert", c.ExecuteScalar<string>("SELECT value FROM ferdinand.settings WHERE \"key\" = N'admin_pin';"));
+        Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM ferdinand.senders;"));
+    }
+
+    [Fact]
+    public void UpdateScriptV2_OnOtherVersion_ChangesNothing()
+    {
+        using var db = LocalDb.CreateDatabase(); // schon Version 2
+        var before = Dump(db.ConnectionString);
+        var ex = Assert.Throws<SqlException>(() => db.RunScript(SqlServerSchema.UpdateScriptV2()));
+        Assert.Contains("nicht auf Schemaversion 1", ex.Message);
+        Assert.Equal(before, Dump(db.ConnectionString));
+    }
+
+    // ------------------------------------------------------------------ Bearbeitungsprotokoll
+
+    /// <summary>Datenbank mit einem Programmbenutzer ohne Login (Rolle ferdinand_benutzer), Zugriff per EXECUTE AS.</summary>
+    private static (LocalDb.TestDatabase Db, SqlServerDatabase User) WithProgramUser()
+    {
+        var db = LocalDb.CreateDatabase();
+        db.RunScript("CREATE USER ferdinand_test_user WITHOUT LOGIN;\nALTER ROLE ferdinand_benutzer ADD MEMBER ferdinand_test_user;");
+        var user = new SqlServerDatabase(LocalDb.ConnectionString(db.Name, pooling: false))
+        {
+            SessionSetup = "EXECUTE AS USER = N'ferdinand_test_user';",
+        };
+        return (db, user);
+    }
+
+    [Fact]
+    public void AuditLog_ServerSetsTimeUserAndMachine_RoleCanOnlyAppend()
+    {
+        var (db, user) = WithProgramUser();
+        using var _ = db;
+        using var c = user.Open();
+        var login = c.ExecuteScalar<string>("SELECT ORIGINAL_LOGIN();");
+        c.Execute("INSERT INTO ferdinand.audit_log (entity, entity_id, label, action) VALUES (N'invoice', 1, N'RE-1', N'created');");
+
+        var row = c.QuerySingle("SELECT at, user_name, machine FROM ferdinand.audit_log;");
+        Assert.Equal(login, (string)row.user_name);                       // der echte Login, nicht der EXECUTE-AS-Benutzer
+        Assert.False(string.IsNullOrEmpty((string)row.machine));
+        var at = DateTimeOffset.Parse((string)row.at, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(at, DateTimeOffset.Now.AddMinutes(-5), DateTimeOffset.Now.AddMinutes(5));
+
+        // anderer Benutzer vorgetäuscht: abgelehnt
+        Assert.Equal(SqlServerSchema.AuditLockedErrorNumber, Assert.Throws<SqlException>(() => c.Execute(
+            "INSERT INTO ferdinand.audit_log (user_name, entity, action) VALUES (N'DOMAENE\\jemand', N'invoice', N'created');")).Number);
+        // ändern und löschen: schon die Rolle darf es nicht (DENY), als Besitzer greift der Sperr-Trigger
+        const int PermissionDenied = 229;
+        Assert.Equal(PermissionDenied, Assert.Throws<SqlException>(() => c.Execute("UPDATE ferdinand.audit_log SET label = N'x';")).Number);
+        Assert.Equal(PermissionDenied, Assert.Throws<SqlException>(() => c.Execute("DELETE FROM ferdinand.audit_log;")).Number);
+        Assert.Equal(SqlServerSchema.AuditLockedErrorNumber, Assert.Throws<SqlException>(() => db.RunScript("UPDATE ferdinand.audit_log SET label = N'x';")).Number);
+        Assert.Equal(SqlServerSchema.AuditLockedErrorNumber, Assert.Throws<SqlException>(() => db.RunScript("DELETE FROM ferdinand.audit_log;")).Number);
+        Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM ferdinand.audit_log;"));
+    }
+
     /// <summary>Struktur des Schemas als Text: Spalten mit Typ und Sortierfolge, Indizes, Schlüssel, Prüfungen, Trigger, Rechte.</summary>
     private static string Dump(string connectionString)
     {

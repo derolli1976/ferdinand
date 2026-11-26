@@ -5,13 +5,16 @@ using Microsoft.Data.Sqlite;
 namespace Ferdinand.Data.Tests;
 
 /// <summary>
-/// Eine neu angelegte Datenbank muss genau die Struktur der bereits im Einsatz befindlichen Datenbanken mit der
-/// aktuellen Schemaversion haben (Spalten, Fremdschlüssel, CHECK-Regeln, Indizes, Sperr-Trigger). Die Momentaufnahme
-/// <c>schema-v5.txt</c> stammt aus einer Datenbank, die das ausgelieferte Programm angelegt hat. Ändert sich das Schema,
-/// braucht es eine neue Schemaversion samt Migration – und eine neue Momentaufnahme.
+/// Eine neu angelegte Datenbank muss genau die Struktur haben, auf die ältere Datenbanken umgestellt werden (Spalten,
+/// Fremdschlüssel, CHECK-Regeln, Indizes, Sperr-Trigger) – festgehalten in der Momentaufnahme
+/// <c>schema-v6.txt</c>. Ändert sich das Schema, braucht es eine neue Schemaversion samt Migration – und eine neue
+/// Momentaufnahme (Umgebungsvariable <c>FERDINAND_UPDATE_SNAPSHOTS=1</c>). Umgestellt werden Datenbanken mit Schema 4
+/// (<c>schema-v4.db</c>, Ferdinand 0.3.0) und 5 (<c>schema-v5.db</c>, FERDInAND 0.6.0).
 /// </summary>
 public sealed partial class SchemaCompatibilityTests : IDisposable
 {
+    private static readonly bool UpdateSnapshots = Environment.GetEnvironmentVariable("FERDINAND_UPDATE_SNAPSHOTS") == "1";
+
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "ferdinand-tests", Guid.NewGuid().ToString("N"));
 
     public SchemaCompatibilityTests() => Directory.CreateDirectory(_dir);
@@ -22,15 +25,82 @@ public sealed partial class SchemaCompatibilityTests : IDisposable
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
+    private static string SnapshotPath => RepoPaths.File(Path.Combine("tests", "Ferdinand.Data.Tests", $"schema-v{SqliteSchema.Version}.txt"));
+
+    private static string Expected() => File.ReadAllText(SnapshotPath).ReplaceLineEndings("\n");
+
     [Fact]
-    public void NewDatabase_MatchesSnapshotOfDeployedSchema()
+    public void NewDatabase_MatchesSnapshot()
     {
-        Assert.Equal(5, SqliteSchema.Version);
+        Assert.Equal(6, SqliteSchema.Version);
         var db = new SqliteDatabase(Path.Combine(_dir, "neu.db"));
         db.EnsureCreated();
 
-        var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema-v5.txt")).ReplaceLineEndings("\n");
-        Assert.Equal(expected, Dump(db));
+        if (UpdateSnapshots) File.WriteAllText(SnapshotPath, Dump(db));
+        Assert.Equal(Expected(), Dump(db));
+    }
+
+    /// <summary>
+    /// Kopie von <c>schema-v5.db</c>: angelegt von FERDInAND 0.6.0 (Schema 5) mit Absendefirma, Kunde 10001, einer
+    /// finalisierten Rechnung RE-2026-0001, einem Entwurf RE-2026-0002 und einer Admin-PIN.
+    /// </summary>
+    private SqliteDatabase CopyOfVersion5()
+    {
+        var path = Path.Combine(_dir, "ferdinand.db");
+        File.Copy(RepoPaths.File(Path.Combine("tests", "Ferdinand.Data.Tests", "schema-v5.db")), path);
+        return new SqliteDatabase(path);
+    }
+
+    [Fact]
+    public void Version5_IsMigrated_ToExactlyTheSnapshotStructure_WithBackup_KeepingAllData()
+    {
+        var db = CopyOfVersion5();
+        db.EnsureCreated();
+        db.EnsureCreated(); // erneutes Öffnen ändert nichts
+
+        Assert.Equal(Expected(), Dump(db));
+        using (var backup = new SqliteConnection($"Data Source={db.BackupPathV5};Pooling=False;Mode=ReadOnly"))
+        {
+            backup.Open();
+            Assert.Equal(5, backup.ExecuteScalar<long>("PRAGMA user_version;"));
+        }
+
+        var invoices = new InvoiceRepository(db);
+        Assert.Equal((Core.Model.InvoiceStatus.Finalized, "RE-2026-0001"), (invoices.Get(1)!.Status, invoices.Get(1)!.Number));
+        Assert.Equal(Core.Model.InvoiceStatus.Draft, invoices.Get(2)!.Status);
+        Assert.Equal("Kunde AG", new RecipientRepository(db).GetByCustomerNumber("10001")!.Address.Name);
+        Assert.Equal("prüfwert", new SettingsRepository(db).Get("admin_pin"));
+        using var c = db.Open();
+        Assert.Equal(0, c.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_log;")); // kein nachträglicher Bestand
+        Assert.Contains("invoice_locked", Assert.Throws<SqliteException>(() =>
+            c.Execute("UPDATE invoices SET free_text = 'x' WHERE id = 1;")).Message);
+    }
+
+    [Fact]
+    public void Version5_ExistingBackup_IsNotOverwritten()
+    {
+        var db = CopyOfVersion5();
+        File.WriteAllText(db.BackupPathV5, "ältere Sicherung");
+        db.EnsureCreated();
+        Assert.Equal("ältere Sicherung", File.ReadAllText(db.BackupPathV5));
+    }
+
+    [Fact]
+    public void AuditLog_EntriesCanBeAdded_ButNeverChangedOrDeleted()
+    {
+        var db = new SqliteDatabase(Path.Combine(_dir, "neu.db"));
+        db.EnsureCreated();
+        using var c = db.Open();
+        c.Execute("""
+            INSERT INTO audit_log (at, user_name, machine, entity, entity_id, label, action, changes)
+            VALUES ('2026-11-26T09:00:00.0000000+01:00', 'DOMAENE\mmuster', 'TS01', 'invoice', 1, 'RE-1', 'created', NULL);
+            """);
+        Assert.Contains("audit_log_locked", Assert.Throws<SqliteException>(() => c.Execute("UPDATE audit_log SET user_name = 'x';")).Message);
+        Assert.Contains("audit_log_locked", Assert.Throws<SqliteException>(() => c.Execute("DELETE FROM audit_log;")).Message);
+        Assert.Contains("CHECK", Assert.Throws<SqliteException>(() => c.Execute("""
+            INSERT INTO audit_log (at, user_name, entity, action) VALUES ('2026-11-26T09:00:00.0000000+01:00', 'x', 'unbekannt', 'created');
+            """)).Message);
+        Assert.Equal(1, c.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_log;"));
     }
 
     /// <summary>
@@ -50,8 +120,7 @@ public sealed partial class SchemaCompatibilityTests : IDisposable
         var db = CopyOfVersion4();
         db.EnsureCreated();
 
-        var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema-v5.txt")).ReplaceLineEndings("\n");
-        Assert.Equal(expected, Dump(db));
+        Assert.Equal(Expected(), Dump(db)); // 4 → 5 → 6 in einem Schritt
 
         using var backup = new SqliteConnection($"Data Source={db.BackupPathV4};Pooling=False;Mode=ReadOnly");
         backup.Open();

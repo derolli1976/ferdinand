@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <None Update="schema-v5.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="schema-v4.db" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

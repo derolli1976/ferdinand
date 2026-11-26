@@ -47,12 +47,17 @@ public sealed class SqliteDatabase : Database
         ((SqliteConnection)connection).BeginTransaction(deferred: false);
 
     /// <summary>Pfad der Sicherung, die <see cref="EnsureCreated"/> vor einer Umstellung von Version 4 anlegt.</summary>
-    public string BackupPathV4 => FilePath + ".v4.bak";
+    public string BackupPathV4 => BackupPath(4);
+
+    /// <summary>Pfad der Sicherung, die <see cref="EnsureCreated"/> vor einer Umstellung von Version 5 anlegt.</summary>
+    public string BackupPathV5 => BackupPath(5);
+
+    private string BackupPath(long version) => $"{FilePath}.v{version}.bak";
 
     /// <summary>
-    /// Legt das Schema in einer neuen, leeren Datei an. Eine Datenbank mit Schemaversion 4 (Ferdinand 0.3.0) wird nach
-    /// einer Sicherungskopie (<see cref="BackupPathV4"/>) auf <see cref="SqliteSchema.Version"/> umgestellt. Jede andere
-    /// Version sowie der WAL-Modus werden abgelehnt.
+    /// Legt das Schema in einer neuen, leeren Datei an. Eine Datenbank mit Schemaversion 4 (Ferdinand 0.3.0) oder 5
+    /// (0.5.1–0.6.x) wird nach einer Sicherungskopie (<see cref="BackupPathV4"/> bzw. <see cref="BackupPathV5"/>) auf
+    /// <see cref="SqliteSchema.Version"/> umgestellt. Jede andere Version sowie der WAL-Modus werden abgelehnt.
     /// </summary>
     /// <exception cref="IncompatibleDatabaseException">Andere Schemaversion oder WAL-Modus.</exception>
     public override void EnsureCreated()
@@ -66,7 +71,7 @@ public sealed class SqliteDatabase : Database
             throw new IncompatibleDatabaseException(FilePath,
                 $"Sie stammt von einer neueren Programmversion (Schemaversion {version}, dieses Programm kennt {SqliteSchema.Version}). " +
                 "Bitte die aktuelle Programmversion verwenden.");
-        if (version != 0 && version != SqliteSchema.Version && version != 4)
+        if (version != 0 && version != SqliteSchema.Version && version is not (4 or 5))
             throw new IncompatibleDatabaseException(FilePath,
                 $"Sie hat die unbekannte Schemaversion {version} (erwartet: {SqliteSchema.Version}).");
 
@@ -78,11 +83,16 @@ public sealed class SqliteDatabase : Database
 
         if (version == SqliteSchema.Version) return;
 
-        // Schema 4 → 5: vorher kopieren; eine vorhandene Sicherung bleibt unverändert
-        if (version == 4 && !File.Exists(BackupPathV4)) File.Copy(FilePath, BackupPathV4);
+        // Umstellung einer vorhandenen Datenbank: vorher kopieren; eine vorhandene Sicherung bleibt unverändert
+        if (version != 0 && !File.Exists(BackupPath(version))) File.Copy(FilePath, BackupPath(version));
 
         using var tx = connection.BeginTransaction(deferred: false);
-        connection.Execute(version == 4 ? SqliteSchema.MigrateFrom4() : SqliteSchema.Create(), transaction: tx);
+        connection.Execute(version switch
+        {
+            4 => SqliteSchema.MigrateFrom4(),   // 4 → 5 → 6
+            5 => SqliteSchema.MigrateFrom5(),
+            _ => SqliteSchema.Create(),
+        }, transaction: tx);
         connection.Execute($"PRAGMA user_version = {SqliteSchema.Version};", transaction: tx);
         tx.Commit();
     }

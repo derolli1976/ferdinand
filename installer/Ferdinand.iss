@@ -121,6 +121,8 @@ Source: "{#HelpDir}\Ferdinand-Bedienung.pdf"; DestDir: "{app}\Hilfe"; Flags: ign
 Source: "{#HelpDir}\Ferdinand-Einrichtung.pdf"; DestDir: "{app}\Hilfe"; Flags: ignoreversion
 ; Einrichtungsskript für den Mehrbenutzerbetrieb mit SQL Server (führt die IT aus, siehe Anleitung „Einrichtung“)
 Source: "sqlserver\ferdinand-einrichtung.sql"; DestDir: "{app}\SQL"; Flags: ignoreversion
+; Update-Skripte für vorhandene SQL-Server-Datenbanken (Schemaversion 1 → 2 usw.)
+Source: "sqlserver\ferdinand-update-v*.sql"; DestDir: "{app}\SQL"; Flags: ignoreversion
 ; Lizenz (MIT) – muss jeder Weitergabe des Programms beiliegen
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 

@@ -124,7 +124,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ISCC ist fehlgeschlagen ($LASTEXITCODE)." }
           # Einrichtungsskript für SQL Server zusätzlich als eigene Datei (Artefakt und Release), damit die IT es ohne
           # Installation findet
-          Copy-Item installer/sqlserver/ferdinand-einrichtung.sql artifacts/installer/
+          Copy-Item installer/sqlserver/*.sql artifacts/installer/
           Get-ChildItem artifacts/installer/*.exe | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $($_.Name)" | Out-File -Encoding ascii "$($_.FullName).sha256"
