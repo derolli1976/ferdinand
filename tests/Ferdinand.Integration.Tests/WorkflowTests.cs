@@ -146,17 +146,49 @@ public sealed class WorkflowTests : IDisposable
     }
 
     [Fact]
-    public void Finalize_StaleTempFile_IsReplaced_AndRemoved()
+    public void Finalize_ForeignTempFiles_AreLeftUntouched_EvenWhileOpen()
     {
+        // Zwischendateien einer anderen Sitzung, die gerade auf denselben Zielpfad schreibt (geöffnet), und Reste
+        // eines Absturzes: Finalisieren nutzt eine eigene Zwischendatei und fasst fremde nie an
         var id = Draft("RE-TMP");
         var path = ArchivePath(_workflow, _senders.Get(_senderId)!, _invoices.Get(id)!);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path + ".tmp", "Rest");
         File.SetAttributes(path + ".tmp", FileAttributes.ReadOnly);
+        var otherSession = path + ".0123456789abcdef0123456789abcdef.tmp";
 
-        Assert.True(_workflow.Finalize(id).Success);
-        Assert.False(File.Exists(path + ".tmp"));
+        using (var open = new FileStream(otherSession, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            var result = _workflow.Finalize(id);
+            Assert.True(result.Success, string.Join("; ", result.Issues.Select(i => i.Message)));
+        }
+
         Assert.True(_workflow.VerifyArchive(id));
+        Assert.Equal("Rest", File.ReadAllText(path + ".tmp"));
+        Assert.True(File.Exists(otherSession));
+        // keine eigene Zwischendatei übrig
+        Assert.Equal(2, Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp").Length);
+    }
+
+    [Fact]
+    public void Finalize_SameNumberFinalizedElsewhereJustBeforeWriting_ReportsNumberTaken()
+    {
+        // Wettlauf: Zwei Entwürfe mit derselben Nummer; die andere Sitzung finalisiert zwischen der Prüfung und dem
+        // Schreiben der Ablagedatei. Erwartet: die verständliche Meldung „bereits vergeben“, nicht „in der Datenbank
+        // nicht bekannt“; die Datei der anderen Sitzung bleibt unverändert.
+        var mine = Draft("RE-WETTLAUF");
+        var other = Draft("RE-WETTLAUF");
+        var workflow = new InvoiceWorkflow(_db, Path.Combine(_dir, "Ablage"))
+        {
+            BeforeArchiveWrite = () => Assert.True(_workflow.Finalize(other).Success),
+        };
+
+        var result = workflow.Finalize(mine);
+
+        Assert.False(result.Success);
+        Assert.Contains("bereits vergeben", Assert.Single(result.Issues).Message);
+        Assert.Equal(InvoiceStatus.Draft, _invoices.Get(mine)!.Status);
+        Assert.True(_workflow.VerifyArchive(other));
     }
 
     [Fact]

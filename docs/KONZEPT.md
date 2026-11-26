@@ -376,10 +376,13 @@ zurück oder mehr als 30 Tage voraus, Teilkorrektur an anderen Empfängernamen, 
    Abbruch), bereinigen, PDF/A-3 mit XML, SHA-256. Jede Ausnahme wird zur Meldung, bevor eine Datei geschrieben ist.
 3. **Ablegen** nach `<Ablage>\<Firma>\<Jahr>\<Nummer>.pdf`. `<Firma>` = Kürzel (max. 20 Zeichen, in
    Ablage-Schreibweise eindeutig), ersatzweise Firmenname; Namensteile über `ArchiveNames.SafeName` (ungültige
-   Zeichen → `_`, max. 60 Zeichen, reservierte Namen wie `NUL`/`COM1` mit `_` davor). Temp-Datei mit `CreateNew` und
-   `Flush(true)`, `Move` ohne Überschreiben, schreibgeschützt, zurücklesen und Hash vergleichen. **Die Ablage
+   Zeichen → `_`, max. 60 Zeichen, reservierte Namen wie `NUL`/`COM1` mit `_` davor). Eigene Zwischendatei je
+   Schreibvorgang (`<Ziel>.<zufällig>.tmp`, `CreateNew`, `Flush(true)`), `Move` ohne Überschreiben, schreibgeschützt,
+   zurücklesen und Hash vergleichen. Fremde Zwischendateien werden nie angefasst (gleichzeitiges Finalisieren auf
+   denselben Zielpfad); Reste nach einem Absturz bleiben liegen und entfernt bei Bedarf ein Administrator. **Die Ablage
    überschreibt nie:** Eine vorhandene Datei wird nur bei identischem Hash übernommen, sonst Abbruch mit Hinweis für
-   den Administrator.
+   den Administrator – hat eine andere Sitzung den Dateinamen gerade finalisiert, lautet die Meldung „bereits
+   vergeben“ bzw. „derselbe Dateiname wie Rechnung …“.
 4. **Sperren** (`MarkFinalized`, `BEGIN IMMEDIATE`): Prüfsumme des Entwurfsstands (`Fingerprint`) vergleichen – nur
    der Stand, aus dem das PDF erzeugt wurde, wird gesperrt; bei Korrekturen die Betragsgrenze erneut prüfen;
    relativen Pfad, Hash, Snapshot und Zeitpunkt speichern, bei SQL Server das PDF in `invoice_documents` (dieselbe
@@ -631,6 +634,7 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-26 | Protokolliert werden nur ändernde Aktionen, feldgenau (alt → neu); auch im Einzelplatzbetrieb | nachvollziehbar ohne Aufblähen; ein Code für beide Datenbanken |
 | 2026-11-26 | Benutzer bei SQL Server serverseitig (`SUSER_SNAME()`), bei SQLite Windows-Anmeldename und Rechner | nicht vom Programm fälschbar |
 | 2026-11-26 | Protokoll per Trigger unveränderbar, ohne Löschfrist; Gesamtprotokoll „Datei → Protokoll“ mit Excel-Export; Spalte „Zuletzt bearbeitet von“ in der Liste | Nachvollziehbarkeit auch gelöschter Entwürfe; Datenmenge bei 5 Benutzern gering |
+| 2026-11-26 | Eindeutige Zwischendatei je Schreibvorgang in der Ablage, fremde nie löschen; kein eigenes Bugfix-Release (kommt mit 0.7.0) | Hinweis aus statischer Prüfung (Codex): gleichzeitiges Finalisieren auf denselben Zielpfad teilte sich `<Ziel>.tmp`; nur irreführende Meldungen, keine Datenschäden |
 
 ## 13. Offene Punkte und nächste Schritte
 

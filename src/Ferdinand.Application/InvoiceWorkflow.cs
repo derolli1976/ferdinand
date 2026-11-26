@@ -192,14 +192,20 @@ public sealed class InvoiceWorkflow
             return FinalizeResult.Failed([conflict]);
         try
         {
+            BeforeArchiveWrite?.Invoke();
             written = WriteArchiveFile(path, doc);
             return null;
         }
         catch (ArchiveFileException ex)
         {
-            return FinalizeResult.Failed([new(ex.Field, ex.Message)]);
+            // Hat eine andere Sitzung den Dateinamen eben erst finalisiert (Wettlauf zwischen Prüfung und Schreiben),
+            // ist das die verständlichere Meldung als „in der Datenbank nicht bekannt“
+            return FinalizeResult.Failed([NumberIssue(sender, invoice) ?? new(ex.Field, ex.Message)]);
         }
     }
+
+    /// <summary>Nur für Tests: läuft unmittelbar vor dem Schreiben der Ablagedatei (Wettlauf mit einer anderen Sitzung).</summary>
+    internal Action? BeforeArchiveWrite { get; init; }
 
     /// <summary>
     /// Finalisieren, Schritt „Sperren“: speichert Ablagepfad (relativ), Hash und Snapshot der Absendefirma und sperrt die
@@ -491,8 +497,10 @@ public sealed class InvoiceWorkflow
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         if (File.Exists(path)) return ReuseExisting(path, sha256);
 
-        var temp = path + ".tmp";
-        TryDelete(temp); // eigene Temp-Datei eines abgebrochenen Laufs
+        // Eigene, eindeutige Zwischendatei je Schreibvorgang: Zwei Sitzungen, die gleichzeitig auf denselben Zielpfad
+        // finalisieren, kommen sich so nie in die Quere. Fremde Zwischendateien werden nie angefasst; Reste nach einem
+        // Absturz bleiben liegen (harmlos, nie als Rechnung verwendet).
+        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
