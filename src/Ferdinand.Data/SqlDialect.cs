@@ -26,6 +26,12 @@ internal abstract class SqlDialect
     public string AuditLog => Table("audit_log");
 
     /// <summary>
+    /// Der Server setzt Zeitpunkt, Benutzer und Rechner im Bearbeitungsprotokoll selbst (SQL Server); sonst schreibt sie
+    /// das Programm (SQLite).
+    /// </summary>
+    public virtual bool ServerSetsAuditActor => false;
+
+    /// <summary>
     /// Ausdruck für die chronologische Sortierung eines gespeicherten Zeitstempels (<see cref="DbText.Time(DateTimeOffset?)"/>,
     /// ISO 8601 mit Offset). Als Text sortiert wäre die Reihenfolge um die Zeitumstellung falsch (02:30+02:00 liegt vor
     /// 02:10+01:00); der Ausdruck muss den Offset einrechnen.

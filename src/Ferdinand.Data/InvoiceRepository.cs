@@ -27,7 +27,11 @@ public sealed partial class InvoiceRepository(Database db)
     /// <see cref="Fingerprint"/> des angelegten Stands, aus derselben Transaktion (für die Konfliktprüfung beim nächsten
     /// <see cref="UpdateDraft"/>; ein späteres Lesen könnte schon den Stand einer anderen Sitzung liefern).
     /// </param>
-    public long CreateDraft(Invoice invoice, out string fingerprint)
+    public long CreateDraft(Invoice invoice, out string fingerprint) => CreateDraft(invoice, AuditActions.Created, out fingerprint);
+
+    /// <summary>Legt den Entwurf an und protokolliert <paramref name="action"/> mit allen gesetzten Feldern.</summary>
+    /// <param name="source">Bei Kopien: Nummer der Vorlage (Feld <c>Source</c> im Protokoll).</param>
+    private long CreateDraft(Invoice invoice, string action, out string fingerprint, string? source = null)
     {
         using var c = db.Open();
         using var tx = db.BeginWrite(c);
@@ -37,10 +41,24 @@ public sealed partial class InvoiceRepository(Database db)
             VALUES ({string.Join(", ", HeaderColumns.Select(Param))}, 'Draft', @CreatedAt)
             """), row, tx);
         InsertLines(c, tx, id, invoice.Lines);
-        fingerprint = Fingerprint(Get(c, tx, id)!);
+        var created = Get(c, tx, id)!;
+        fingerprint = Fingerprint(created);
+        IReadOnlyList<AuditChange> changes = source is null
+            ? Changes(null, created)
+            : [new AuditChange("Source", null, source), .. Changes(null, created)];
+        AuditLog.Write(db, c, tx, AuditEntity.Invoice, id, AuditLabel(created), action, changes);
         tx.Commit();
         return id;
     }
+
+    /// <summary>Bezeichnung einer Rechnung im Protokoll.</summary>
+    internal static string AuditLabel(Invoice invoice) => invoice.Number ?? "Entwurf ohne Nummer";
+
+    /// <summary>Felder, die das Protokoll bei Rechnungen nicht als Änderung führt (Status, Zeitstempel, Finalisierungsdaten).</summary>
+    private static readonly string[] AuditIgnored =
+        ["Id", "Status", "CreatedAt", "FinalizedAt", "SentAt", "SenderSnapshot", "PdfPath", "PdfSha256", "Recipient.Id", "Recipient.RowVersion"];
+
+    private static IReadOnlyList<AuditChange> Changes(Invoice? before, Invoice? after) => AuditDiff.Changes(before, after, AuditIgnored);
 
     /// <summary>
     /// Überschreibt Kopf und Positionen eines Entwurfs. Art, Bezug und Storno-Kennzeichen (<see cref="Invoice.Kind"/>,
@@ -65,13 +83,18 @@ public sealed partial class InvoiceRepository(Database db)
             using var c = db.Open();
             using var tx = db.BeginWrite(c);
             EnsureDraft(c, tx, invoice.Id);
-            if (expectedFingerprint is not null && Fingerprint(Get(c, tx, invoice.Id)!) != expectedFingerprint)
+            var before = Get(c, tx, invoice.Id)!;
+            if (expectedFingerprint is not null && Fingerprint(before) != expectedFingerprint)
                 throw new ConcurrencyConflictException("Der Entwurf wurde inzwischen in einer anderen Sitzung geändert.");
             var row = ToRow(invoice);
             c.Execute($"UPDATE {Sql.Invoices} SET {string.Join(", ", UpdateColumns.Select(col => $"{col} = {Param(col)}"))} WHERE id = @Id;", row, tx);
             c.Execute($"DELETE FROM {Sql.InvoiceLines} WHERE invoice_id = @Id;", new { invoice.Id }, tx);
             InsertLines(c, tx, invoice.Id, invoice.Lines);
-            fingerprint = Fingerprint(Get(c, tx, invoice.Id)!);
+            var after = Get(c, tx, invoice.Id)!;
+            fingerprint = Fingerprint(after);
+            // ohne Unterschied kein Eintrag (Speichern eines unveränderten Entwurfs)
+            if (Changes(before, after) is { Count: > 0 } changes)
+                AuditLog.Write(db, c, tx, AuditEntity.Invoice, invoice.Id, AuditLabel(after), AuditActions.Updated, changes);
             tx.Commit();
         }, invoice.Number);
         return fingerprint;
@@ -84,7 +107,10 @@ public sealed partial class InvoiceRepository(Database db)
             using var c = db.Open();
             using var tx = db.BeginWrite(c);
             EnsureDraft(c, tx, id);
+            var before = Get(c, tx, id)!;
             c.Execute($"DELETE FROM {Sql.Invoices} WHERE id = @id;", new { id }, tx);
+            // Inhalt des gelöschten Entwurfs bleibt im Protokoll nachvollziehbar
+            AuditLog.Write(db, c, tx, AuditEntity.Invoice, id, AuditLabel(before), AuditActions.Deleted, Changes(before, null));
             tx.Commit();
         });
     }
@@ -99,7 +125,7 @@ public sealed partial class InvoiceRepository(Database db)
         {
             Id = 0, Number = null, InvoiceDate = invoiceDate, SenderSnapshot = null,
             FinalizedAt = null, SentAt = null, PdfPath = null, PdfSha256 = null,
-        });
+        }, AuditActions.Duplicated, out _, AuditLabel(src));
     }
 
     /// <summary>
@@ -127,7 +153,7 @@ public sealed partial class InvoiceRepository(Database db)
             PaymentTerms = CorrectionTexts.RefundNote, DueDate = null, // Zahlungsziel gilt nicht für die Korrektur
             FreeText = null, // z. B. „Vielen Dank für Ihren Auftrag“ passt nicht zu einer Korrektur
             SenderSnapshot = null, FinalizedAt = null, SentAt = null, PdfPath = null, PdfSha256 = null,
-        });
+        }, cancellation ? AuditActions.CancellationCreated : AuditActions.CorrectionCreated, out _);
     }
 
     /// <summary>Leerer Entwurf einer Korrektur zu einer Rechnung aus dem Altsystem (Nummer/Datum frei, ohne Betragsprüfung).</summary>
@@ -135,7 +161,7 @@ public sealed partial class InvoiceRepository(Database db)
     {
         Kind = InvoiceKind.Correction, SenderId = senderId, InvoiceDate = invoiceDate, ServiceDate = invoiceDate, PriceMode = priceMode,
         PaymentTerms = CorrectionTexts.RefundNote,
-    });
+    }, AuditActions.ExternalCorrectionCreated, out _);
 
     /// <summary>Finalisierte/versendete Korrekturen und Stornos einer Rechnung (Entwürfe zählen nicht).</summary>
     public IReadOnlyList<Invoice> FinalCorrectionsOf(long originalId)
@@ -221,8 +247,28 @@ public sealed partial class InvoiceRepository(Database db)
             {
                 throw new DuplicatePdfPathException(pdfPath ?? "", ex);
             }
+            AuditLog.Write(db, c, tx, AuditEntity.Invoice, id, AuditLabel(current), AuditActions.Finalized,
+            [
+                new("GrossTotal", null, DbText.Dec(InvoiceCalculator.Calculate(current).GrossTotal)),
+                new("PdfSha256", null, pdfSha256),
+                new("PdfPath", null, pdfPath),
+                new("PdfInDatabase", null, pdf is null ? "false" : "true"),
+            ]);
             tx.Commit();
         }, () => number);
+    }
+
+    /// <summary>
+    /// Protokolliert, dass die Ablagedatei einer finalisierten Rechnung aus dem PDF der Datenbank wiederhergestellt wurde
+    /// (die Datei selbst schreibt der Workflow).
+    /// </summary>
+    public void RecordFileRestored(long id, string path)
+    {
+        using var c = db.Open();
+        using var tx = db.BeginWrite(c);
+        var invoice = Get(c, tx, id) ?? throw new RecordDeletedException("Die Rechnung existiert nicht.");
+        AuditLog.Write(db, c, tx, AuditEntity.Invoice, id, AuditLabel(invoice), AuditActions.FileRestored, [new("PdfPath", null, path)]);
+        tx.Commit();
     }
 
     /// <summary>Die Datenbank kann Rechnungs-PDFs speichern (SQL Server; SQLite legt sie nur als Datei ab).</summary>
@@ -242,9 +288,13 @@ public sealed partial class InvoiceRepository(Database db)
         Execute(() =>
         {
             using var c = db.Open();
+            using var tx = db.BeginWrite(c);
             var n = c.Execute($"UPDATE {Sql.Invoices} SET status = 'Sent', sent_at = @sentAt WHERE id = @id AND status = 'Finalized';",
-                new { id, sentAt = DbText.Time(sentAt) });
+                new { id, sentAt = DbText.Time(sentAt) }, tx);
             if (n == 0) throw new InvalidOperationException("Nur finalisierte Rechnungen können als versendet markiert werden.");
+            AuditLog.Write(db, c, tx, AuditEntity.Invoice, id, AuditLabel(Get(c, tx, id)!), AuditActions.Sent,
+                [new("SentAt", null, DbText.Time(sentAt))]);
+            tx.Commit();
         });
     }
 

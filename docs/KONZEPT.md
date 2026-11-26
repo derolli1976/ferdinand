@@ -148,7 +148,7 @@ Daten dauerhaft an (Bildschirmfotos).
 | `settings` | Schlüssel/Wert für alle Benutzer: `admin_pin` (PBKDF2-Hash), `recipients.highest_customer_number` |
 | `invoices` | Kopf, Status, Art, Preisart, Empfänger-Stand (JSON), Lieferanschrift, Bezug einer Korrektur, Zahlbetrag, Zeitstempel, `pdf_path` (relativ), `pdf_sha256`, `sender_snapshot` |
 | `invoice_lines` | Position 1–3: Bezeichnung, Beschreibung, Menge, Einheit, Einzelpreis, Steuerkategorie, Satz, Befreiungsgrund |
-| `audit_log` | Bearbeitungsprotokoll (ab Schema 6): Zeitpunkt, Benutzer, Rechner, Art (`invoice`, `sender`, `recipient`, `setting`), Id, Bezeichnung zum Zeitpunkt der Aktion, Aktion, Änderungen (JSON); unveränderbar und nicht löschbar (Trigger, Meldung `audit_log_locked`) |
+| `audit_log` | Bearbeitungsprotokoll (ab Schema 6): Zeitpunkt (UTC), Benutzer, Rechner, Art (`invoice`, `sender`, `recipient`, `setting`), Id, Bezeichnung zum Zeitpunkt der Aktion, Aktion, Änderungen (JSON); unveränderbar und nicht löschbar (Trigger, Meldung `audit_log_locked`) |
 
 - Beträge, Preise, Mengen als **TEXT in invarianter Kultur** (SQLite würde DECIMAL in `double` wandeln); Datumswerte
   als ISO-Text, Zeitpunkte ISO 8601 mit Offset, sortiert über `julianday`.
@@ -242,6 +242,44 @@ Gilt für beide Datenbanken gleich (bei SQLite verhindert die Sitzungssperre ohn
   Statuszeile und Info-Fenster zeigen bei SQL Server „SQL Server Server / Datenbank“ statt des Datenordners.
 - **Aktualisieren beim Aktivieren** des Hauptfensters: höchstens alle 2 s, nicht bei offenem modalem Fenster; Fehler
   dabei werden still übergangen (F5 meldet sie), damit keine Meldungsschleife entsteht.
+
+### 3.6 Bearbeitungsprotokoll (`Audit.cs`)
+
+Jede ändernde Aktion schreibt **in derselben Transaktion** wie die Änderung einen Eintrag in `audit_log`
+(`AuditLog.Write`): scheitert die Änderung (Konflikt, Sperre, Fehler), gibt es keinen Eintrag; scheitert der Eintrag,
+wird die Änderung zurückgenommen. Beide Datenbanken, gleicher Code.
+
+- **Wer:** SQLite – `Database.Actor` (Standard `AuditActor.Current`: `DOMÄNE\Benutzer`, Rechner = RDP-Client aus
+  `CLIENTNAME`, sonst Rechnername). SQL Server – der Server setzt Zeitpunkt, Login und Rechner (3.4); das Programm
+  schreibt diese Spalten dort nicht (`SqlDialect.ServerSetsAuditActor`). Damit `HOST_NAME()` auf dem Terminal Server den
+  RDP-Client liefert statt des Servers, setzt `SqlServerDatabase` die `WorkstationID` der Verbindung auf den Rechner
+  von `AuditActor.Current` (sofern die Verbindungszeichenfolge keine eigene hat; der Wert kommt wie bei SQLite vom
+  Client). Demodaten und Demo-Modus nutzen den erfundenen Bearbeiter `MUSTER\mmuster` (`DemoSeeder.DemoActor`), nie den
+  echten Login.
+- **Wann:** immer in UTC (SQLite `DbText.Time(UtcNow)`, SQL Server `SYSDATETIMEOFFSET` → Stil 127): als Text richtig
+  sortiert, auch über die Zeitumstellung; die Anzeige rechnet in Ortszeit um.
+- **Bezeichnung** höchstens 400 Zeichen (Spalte bei SQL Server), längere werden mit „…“ gekürzt – sonst würde der
+  Eintrag und mit ihm die Änderung scheitern (z. B. Empfänger mit sehr langem Namen).
+- **Was:** neutrale Feldschlüssel mit altem und neuem Wert als Text (`AuditChange`, JSON `[{f,o,n}]`), ermittelt aus
+  der JSON-Form beider Stände (`AuditDiff`; Arrays mit Index, z. B. `Lines[0].Quantity`, `Recipient.Address.Name`).
+  Übersetzung in deutsche Feldnamen erst in der Oberfläche (L3). Speichern ohne Unterschied: kein Eintrag.
+
+| Art (`entity`) | Aktion (`action`) | Änderungen |
+|---|---|---|
+| `invoice` | `created`, `duplicated` (Feld `Source` = Vorlage), `cancellation_created`, `correction_created`, `external_correction_created` | alle gesetzten Felder (neu) |
+| `invoice` | `updated` | geänderte Felder; ohne Status, Zeitstempel, Snapshot, PDF-Daten |
+| `invoice` | `deleted` | alle Felder des gelöschten Entwurfs (alt) |
+| `invoice` | `finalized` | `GrossTotal`, `PdfSha256`, `PdfPath`, `PdfInDatabase` |
+| `invoice` | `sent`, `file_restored` | `SentAt` bzw. `PdfPath` |
+| `sender` | `created`, `updated` | Stammdatenfelder |
+| `sender` | `template_set`, `template_removed` | `Template.FileName`, `.Size`, `.Sha256` – nie der Inhalt |
+| `sender` | `layout_changed` | `Layout.<Feld>` |
+| `recipient` | `created` (mit vergebener Kundennummer), `updated`, `deleted` | Stammdatenfelder |
+| `setting` | `setting_changed` (Bezeichnung = Schlüssel) | alter/neuer Wert; `admin_pin` nur als „•••“ |
+
+Bezeichnung (`label`) zum Zeitpunkt der Aktion: Rechnungsnummer bzw. „Entwurf ohne Nummer“, Kürzel der Firma, Name
+und Kundennummer des Empfängers. Lesen: `AuditRepository.ForEntity`. Interne Merker (höchste Kundennummer,
+Datenstand) werden nicht protokolliert.
 
 ## 4. Rechenlogik (`InvoiceCalculator`)
 
@@ -660,8 +698,8 @@ Rechnungen, die vor der Einführung entstanden sind, haben keine Historie.
 | L3 | Oberfläche: Rechnungsmaske („Zuletzt bearbeitet von …“, aufklappbare Bearbeitungshistorie), Absendefirmen und Empfänger ebenso, Spalte „Zuletzt bearbeitet von“ in der Liste, Fenster „Datei → Protokoll“ mit Filtern und Excel-Export |
 | L4 | Anleitungen, Bildschirmfotos, Konzept, Version 0.7.0, Prüfliste für den Terminal Server |
 
-**Stand 2026-11-26:** L1 erledigt (Schema 6 bzw. 2 mit `audit_log`, Migration SQLite 5 → 6, Update-Skript SQL Server
-1 → 2, Tests). Noch schreibt kein Ablauf ins Protokoll (L2).
+**Stand 2026-11-26:** L1 und L2 erledigt (Schema 6 bzw. 2 mit `audit_log`, Migration SQLite 5 → 6, Update-Skript SQL Server
+1 → 2; Protokollierung aller ändernden Abläufe, Kapitel 3.6). Noch ohne Anzeige in der Oberfläche (L3).
 
 **Geplant: Mehrbenutzerbetrieb mit SQL Server** (Entscheidungen in Kapitel 12; Schätzung 17–28 Personentage inkl. PDF-Ablage in der Datenbank):
 

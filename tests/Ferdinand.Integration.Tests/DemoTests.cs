@@ -50,6 +50,11 @@ public sealed class DemoTests : IDisposable
             Assert.True(File.Exists(Path.Combine(settings.EffectiveArchiveDirectory, invoices.Get(s.Id)!.PdfPath!)), s.Number);
         // Datumswerte relativ zu heute
         Assert.Equal(Today.AddDays(-2), Of($"RE-{y}-0105").InvoiceDate);
+
+        // Bearbeitungsprotokoll mit erfundenem Bearbeiter, nie dem echten Windows-Login (Bildschirmfotos, Vorführung)
+        var history = new AuditRepository(db).ForEntity(AuditEntity.Invoice, Of($"RE-{y}-0101").Id);
+        Assert.Equal([AuditActions.Created, AuditActions.Finalized, AuditActions.Sent], history.Select(e => e.Action));
+        Assert.All(history, e => Assert.Equal((@"MUSTER\mmuster", "TS01"), (e.UserName, e.Machine)));
     }
 
     [Fact]

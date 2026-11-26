@@ -11,6 +11,8 @@ public sealed class AppServices
         Settings = settings;
         // SQLite oder SQL Server je nach Einstellung; prüft Schema und Datenstand (ältere Programme werden abgelehnt)
         Database = settings.OpenDatabase();
+        // Demo-Modus: erfundener Bearbeiter im Protokoll (Bildschirmfotos, Vorführungen) statt des echten Windows-Logins
+        if (settings.IsDemo) Database.Actor = Ferdinand.Application.Demo.DemoSeeder.DemoActor;
         Senders = new SenderRepository(Database);
         Recipients = new RecipientRepository(Database);
         Invoices = new InvoiceRepository(Database);

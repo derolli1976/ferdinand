@@ -332,6 +332,7 @@ public sealed class InvoiceWorkflow
         {
             throw new InvalidOperationException(ex.Message, ex);
         }
+        _invoices.RecordFileRestored(invoiceId, path);
         return path;
     }
 

@@ -19,6 +19,9 @@ public sealed class SqlServerDatabase : Database
         var builder = new SqlConnectionStringBuilder(connectionString);
         if (string.IsNullOrEmpty(builder.ApplicationName) || builder.ApplicationName == new SqlConnectionStringBuilder().ApplicationName)
             builder.ApplicationName = "Ferdinand";
+        // Rechner im Bearbeitungsprotokoll (HOST_NAME()): auf dem Terminal Server der RDP-Client statt des Servers
+        if (string.IsNullOrEmpty(builder.WorkstationID) && AuditActor.Current.Machine is { Length: > 0 } machine)
+            builder.WorkstationID = machine;
         _connectionString = builder.ConnectionString;
         Location = $"{builder.DataSource} / {builder.InitialCatalog}";
     }

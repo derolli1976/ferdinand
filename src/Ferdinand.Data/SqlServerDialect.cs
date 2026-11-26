@@ -65,6 +65,9 @@ internal sealed class SqlServerDialect : SqlDialect
 
     public override bool SupportsPdfStorage => true;
 
+    /// <summary>Zeitpunkt, Benutzer (<c>ORIGINAL_LOGIN()</c>) und Rechner im Protokoll sind Vorgabewerte des Servers.</summary>
+    public override bool ServerSetsAuditActor => true;
+
     public override bool IsLocked(DbException ex) => ex is SqlException { Number: SqlServerSchema.LockedErrorNumber };
 
     public override bool IsDuplicateNumber(DbException ex) => IsDuplicate(ex, "ux_invoices_sender_number");

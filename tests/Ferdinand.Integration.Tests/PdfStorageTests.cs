@@ -169,6 +169,10 @@ public sealed class PdfStorageTests : IDisposable
         Assert.True(check.CanRestoreFile);
         Workflow().RestoreFile(id);
         Assert.Equal(_invoices.GetPdf(id), File.ReadAllBytes(path));
+
+        // Bearbeitungsprotokoll: angelegt, finalisiert, Datei wiederhergestellt
+        Assert.Equal([AuditActions.Created, AuditActions.Finalized, AuditActions.FileRestored],
+                     new AuditRepository(_sql.Db).ForEntity(AuditEntity.Invoice, id).Select(e => e.Action));
     }
 
     [Fact]

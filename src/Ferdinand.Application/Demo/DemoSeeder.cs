@@ -66,6 +66,9 @@ public static class DemoSeeder
     /// die Rechnungen in die Ablage.
     /// </summary>
     /// <exception cref="InvalidOperationException">Es existiert schon eine Datenbank oder eine Rechnung ließ sich nicht finalisieren.</exception>
+    /// <summary>Bearbeiter der Demodaten im Bearbeitungsprotokoll (SQLite).</summary>
+    public static readonly AuditActor DemoActor = new(@"MUSTER\mmuster", "TS01");
+
     public static Result Seed(AppSettings settings, DateOnly today)
     {
         Database db;
@@ -84,6 +87,9 @@ public static class DemoSeeder
             db = new SqliteDatabase(settings.DatabasePath);
             db.EnsureCreated();
         }
+        // Erfundener Bearbeiter im Protokoll der Demodaten (Demo-Modus, Bildschirmfotos) – nie der echte Windows-Login.
+        // Bei SQL Server setzt der Server den Login selbst; Bilder der Historie daher aus SQLite-Demodaten.
+        db.Actor = DemoActor;
         var senders = new SenderRepository(db);
         var recipients = new RecipientRepository(db);
         var invoices = new InvoiceRepository(db);

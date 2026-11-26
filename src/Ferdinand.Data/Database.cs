@@ -28,6 +28,12 @@ public abstract class Database
     /// <summary>Datei (SQLite) bzw. Server/Datenbank (SQL Server) für Meldungen.</summary>
     public abstract string Location { get; }
 
+    /// <summary>
+    /// Wer mit dieser Datenbank arbeitet – für das Bearbeitungsprotokoll (SQLite; bei SQL Server setzt der Server Benutzer
+    /// und Rechner selbst). Standard: der angemeldete Windows-Benutzer.
+    /// </summary>
+    public AuditActor Actor { get; set; } = AuditActor.Current;
+
     /// <summary>SQL-Dialekt dieser Datenbank.</summary>
     internal abstract SqlDialect Sql { get; }
 

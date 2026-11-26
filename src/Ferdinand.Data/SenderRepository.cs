@@ -16,9 +16,13 @@ public sealed class SenderRepository(Database db)
     public long Insert(SenderCompany sender)
     {
         using var c = db.Open();
-        return c.ExecuteScalar<long>(
+        using var tx = db.BeginWrite(c);
+        var id = c.ExecuteScalar<long>(
             Sql.InsertReturningId($"INSERT INTO {Sql.Senders} (short_name, data, updated_at) VALUES (@ShortName, @Data, @Now)"),
-            new { sender.ShortName, Data = Json(sender), Now = DbText.Time(DateTimeOffset.Now) });
+            new { sender.ShortName, Data = Json(sender), Now = DbText.Time(DateTimeOffset.Now) }, tx);
+        AuditLog.Write(db, c, tx, AuditEntity.Sender, id, sender.ShortName, AuditActions.Created, Changes(null, sender));
+        tx.Commit();
+        return id;
     }
 
     /// <summary>Speichert die Stammdaten der Firma; prüft dabei <see cref="SenderCompany.RowVersion"/>, falls gesetzt.</summary>
@@ -26,7 +30,11 @@ public sealed class SenderRepository(Database db)
     /// <exception cref="ConcurrencyConflictException">Die Firma wurde inzwischen geändert; nichts gespeichert.</exception>
     /// <exception cref="RecordDeletedException">Die Firma existiert nicht (mehr).</exception>
     public string Update(SenderCompany sender) =>
-        Write(sender.Id, sender.RowVersion, "short_name = @shortName, data = @data", new { shortName = sender.ShortName, data = Json(sender) });
+        Write(sender.Id, sender.RowVersion, "short_name = @shortName, data = @data", new { shortName = sender.ShortName, data = Json(sender) },
+            before => Changes(before.Sender, sender) is { Count: > 0 } changes ? (AuditActions.Updated, changes) : null);
+
+    private static IReadOnlyList<AuditChange> Changes(SenderCompany? before, SenderCompany? after) =>
+        AuditDiff.Changes(before, after, "Id", "RowVersion");
 
     public SenderCompany? Get(long id)
     {
@@ -66,12 +74,20 @@ public sealed class SenderRepository(Database db)
     /// <param name="expectedRowVersion">Erwarteter Bearbeitungsstand; <c>null</c> überspringt die Prüfung.</param>
     /// <returns>Neuer Bearbeitungsstand.</returns>
     public string SetTemplate(long senderId, string fileName, byte[] pdf, string? expectedRowVersion = null) =>
-        Write(senderId, expectedRowVersion, "template_pdf = @pdf, template_file_name = @fileName", new { fileName, pdf });
+        Write(senderId, expectedRowVersion, "template_pdf = @pdf, template_file_name = @fileName", new { fileName, pdf },
+            before => (AuditActions.TemplateSet,
+            [
+                // Datei, Größe und Prüfsumme – nicht der Inhalt
+                new AuditChange("Template.FileName", before.TemplateFileName, fileName),
+                new AuditChange("Template.Size", null, pdf.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new AuditChange("Template.Sha256", null, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pdf))),
+            ]));
 
     /// <summary>Entfernt den Briefbogen (Rechnungen werden dann auf weißem Papier erzeugt). Das Layout bleibt.</summary>
     /// <returns>Neuer Bearbeitungsstand.</returns>
     public string RemoveTemplate(long senderId, string? expectedRowVersion = null) =>
-        Write(senderId, expectedRowVersion, "template_pdf = NULL, template_file_name = NULL", null);
+        Write(senderId, expectedRowVersion, "template_pdf = NULL, template_file_name = NULL", null,
+            before => (AuditActions.TemplateRemoved, [new AuditChange("Template.FileName", before.TemplateFileName, null)]));
 
     public (string FileName, byte[] Pdf)? GetTemplate(long senderId)
     {
@@ -84,7 +100,10 @@ public sealed class SenderRepository(Database db)
     /// <summary>Speichert die Layout-Konfiguration (JSON); <c>null</c> setzt auf das Standardlayout zurück.</summary>
     /// <returns>Neuer Bearbeitungsstand.</returns>
     public string SetLayout(long senderId, string? layoutJson, string? expectedRowVersion = null) =>
-        Write(senderId, expectedRowVersion, "layout_json = @layoutJson", new { layoutJson });
+        Write(senderId, expectedRowVersion, "layout_json = @layoutJson", new { layoutJson },
+            before => AuditDiff.ChangesOfJson(before.LayoutJson, layoutJson) is { Count: > 0 } changes
+                ? (AuditActions.LayoutChanged, changes.Select(c => c with { Field = "Layout." + c.Field }).ToList())
+                : null);
 
     /// <summary>Gespeichertes Layout (JSON) – unabhängig davon, ob ein Briefbogen hinterlegt ist.</summary>
     public string? GetLayout(long senderId)
@@ -99,11 +118,16 @@ public sealed class SenderRepository(Database db)
 
     private static SenderCompany ToModel(Row row) => DbText.FromJson<SenderCompany>(row.Data)! with { Id = row.Id, RowVersion = row.UpdatedAt };
 
+    /// <summary>Stand der Firma vor einer Änderung (für das Protokoll).</summary>
+    private sealed record Before(SenderCompany Sender, string? TemplateFileName, string? LayoutJson);
+
     /// <summary>
     /// Ändert die Firma (<paramref name="set"/>) und setzt <c>updated_at</c> neu – mit Prüfung des erwarteten Stands in
-    /// der Schreibsperre, damit zwischen Prüfen und Schreiben keine andere Sitzung schreibt.
+    /// der Schreibsperre, damit zwischen Prüfen und Schreiben keine andere Sitzung schreibt. <paramref name="audit"/>
+    /// liefert aus dem vorherigen Stand Aktion und Änderungen für das Protokoll (<c>null</c> = kein Eintrag).
     /// </summary>
-    private string Write(long id, string? expectedRowVersion, string set, object? values)
+    private string Write(long id, string? expectedRowVersion, string set, object? values,
+        Func<Before, (string Action, IReadOnlyList<AuditChange> Changes)?> audit)
     {
         var now = DbText.Time(DateTimeOffset.Now)!;
         var parameters = new DynamicParameters(values);
@@ -111,11 +135,19 @@ public sealed class SenderRepository(Database db)
         parameters.Add("now", now);
         using var c = db.Open();
         using var tx = db.BeginWrite(c);
-        var current = c.ExecuteScalar<string?>($"SELECT updated_at FROM {Sql.Senders} WHERE id = @id;", new { id }, tx)
-                      ?? throw new RecordDeletedException("Die Absendefirma existiert nicht mehr (z. B. in einer anderen Sitzung gelöscht).");
-        if (expectedRowVersion is not null && current != expectedRowVersion)
+        var row = c.QuerySingleOrDefault<(string? Data, string? UpdatedAt, string? TemplateFileName, string? LayoutJson)>(
+            $"SELECT data, updated_at, template_file_name, layout_json FROM {Sql.Senders} WHERE id = @id;", new { id }, tx);
+        if (row.UpdatedAt is null)
+            throw new RecordDeletedException("Die Absendefirma existiert nicht mehr (z. B. in einer anderen Sitzung gelöscht).");
+        if (expectedRowVersion is not null && row.UpdatedAt != expectedRowVersion)
             throw new ConcurrencyConflictException("Die Absendefirma wurde inzwischen in einer anderen Sitzung geändert.");
+        var before = new Before(ToModel((id, row.Data!, row.UpdatedAt)), row.TemplateFileName, row.LayoutJson);
         c.Execute($"UPDATE {Sql.Senders} SET {set}, updated_at = @now WHERE id = @id;", parameters, tx);
+        if (audit(before) is { } entry)
+        {
+            var label = c.ExecuteScalar<string>($"SELECT short_name FROM {Sql.Senders} WHERE id = @id;", new { id }, tx);
+            AuditLog.Write(db, c, tx, AuditEntity.Sender, id, label, entry.Action, entry.Changes);
+        }
         tx.Commit();
         return now;
     }

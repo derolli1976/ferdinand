@@ -48,9 +48,20 @@ public sealed class RecipientRepository(Database db)
             Sql.InsertReturningId($"INSERT INTO {Sql.Recipients} (name, customer_number, data, updated_at) VALUES (@Name, @number, @Data, @Now)"),
             new { recipient.Address.Name, number, Data = Json(recipient), Now = DbText.Time(DateTimeOffset.Now) }, tx));
         RememberHighestNumber(c, tx);
+        var created = Get(c, tx, id)!;
+        AuditLog.Write(db, c, tx, AuditEntity.Recipient, id, AuditLabel(created), AuditActions.Created, Changes(null, created));
         tx.Commit();
         return id;
     }
+
+    /// <summary>Bezeichnung im Protokoll: Name und Kundennummer.</summary>
+    private static string AuditLabel(Recipient r) => r.CustomerNumber is null ? r.Address.Name : $"{r.Address.Name} ({r.CustomerNumber})";
+
+    private static IReadOnlyList<AuditChange> Changes(Recipient? before, Recipient? after) =>
+        AuditDiff.Changes(before, after, "Id", "RowVersion");
+
+    private Recipient? Get(DbConnection c, IDbTransaction tx, long id) =>
+        ToModel(c.QuerySingleOrDefault<Row>($"SELECT {Columns} FROM {Sql.Recipients} WHERE id = @id;", new { id }, tx));
 
     /// <summary>
     /// Aktualisiert den Empfänger; eine leere Kundennummer behält die bisherige. Ist <see cref="Recipient.RowVersion"/>
@@ -66,9 +77,9 @@ public sealed class RecipientRepository(Database db)
         var now = DbText.Time(DateTimeOffset.Now)!;
         using var c = db.Open();
         using var tx = db.BeginWrite(c);
-        var current = c.ExecuteScalar<string?>($"SELECT updated_at FROM {Sql.Recipients} WHERE id = @Id;", new { recipient.Id }, tx)
-                      ?? throw new RecordDeletedException("Der Empfänger existiert nicht mehr (z. B. in einer anderen Sitzung gelöscht).");
-        if (recipient.RowVersion is not null && current != recipient.RowVersion)
+        var before = Get(c, tx, recipient.Id)
+                     ?? throw new RecordDeletedException("Der Empfänger existiert nicht mehr (z. B. in einer anderen Sitzung gelöscht).");
+        if (recipient.RowVersion is not null && before.RowVersion != recipient.RowVersion)
             throw new ConcurrencyConflictException($"Der Empfänger „{recipient.Address.Name}“ wurde inzwischen in einer anderen Sitzung geändert.");
         RememberHighestNumber(c, tx); // die bisherige Nummer bleibt vergeben, auch wenn sie sich ändert
         Execute(number, () => c.Execute($"""
@@ -76,6 +87,9 @@ public sealed class RecipientRepository(Database db)
             WHERE id = @Id;
             """, new { recipient.Id, recipient.Address.Name, number, Data = Json(recipient), now }, tx));
         RememberHighestNumber(c, tx);
+        var after = Get(c, tx, recipient.Id)!;
+        if (Changes(before, after) is { Count: > 0 } changes)
+            AuditLog.Write(db, c, tx, AuditEntity.Recipient, recipient.Id, AuditLabel(after), AuditActions.Updated, changes);
         tx.Commit();
         return now;
     }
@@ -129,7 +143,10 @@ public sealed class RecipientRepository(Database db)
         using var c = db.Open();
         using var tx = db.BeginWrite(c);
         RememberHighestNumber(c, tx); // die Nummer des gelöschten Kunden wird nicht erneut vergeben
+        var before = Get(c, tx, id);
         c.Execute($"DELETE FROM {Sql.Recipients} WHERE id = @id;", new { id }, tx);
+        if (before is not null)
+            AuditLog.Write(db, c, tx, AuditEntity.Recipient, id, AuditLabel(before), AuditActions.Deleted, Changes(before, null));
         tx.Commit();
     }
 
