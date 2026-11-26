@@ -37,6 +37,15 @@ internal sealed class SqlServerDialect : SqlDialect
         WHEN NOT MATCHED THEN INSERT ("key", value) VALUES (s.k, s.v);
         """;
 
+    public override string CurrentUser => "ORIGINAL_LOGIN()";
+
+    public override string UpsertUserSetting => $"""
+        MERGE {UserSettings} WITH (HOLDLOCK) AS t
+        USING (SELECT ORIGINAL_LOGIN() AS u, @key AS k, @value AS v) AS s ON t.user_name = s.u AND t."key" = s.k
+        WHEN MATCHED THEN UPDATE SET value = s.v
+        WHEN NOT MATCHED THEN INSERT (user_name, "key", value) VALUES (s.u, s.k, s.v);
+        """;
+
     public override string JsonArrayValues(string parameter) => $"SELECT CAST(value AS bigint) FROM OPENJSON({parameter})";
 
     public override string JsonValue(string column, string path) => $"JSON_VALUE({column}, '{path}')";

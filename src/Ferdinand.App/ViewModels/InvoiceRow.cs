@@ -50,4 +50,35 @@ public sealed record InvoiceRow(InvoiceSummary Summary, string SenderName)
     public bool CanDuplicate => !IsCorrection;
     /// <summary>Nur finalisierte, noch nicht versendete Rechnungen lassen sich als versendet markieren.</summary>
     public bool CanMarkSent => IsFinalized;
+
+    // ------------------------------------------------------------------ wählbare Spalten (InvoiceListColumns)
+
+    private InvoiceListDetails? D => Summary.Details;
+
+    public string CustomerNumber => Summary.CustomerNumber ?? "";
+    /// <summary>Leistungsdatum oder -zeitraum, z. B. „01.11.2026 – 30.11.2026“.</summary>
+    public string ServiceDate => D switch
+    {
+        { ServiceDate: { } d } => De.Date(d),
+        { ServicePeriodStart: { } s, ServicePeriodEnd: { } e } => $"{De.Date(s)} – {De.Date(e)}",
+        _ => "",
+    };
+    /// <summary>Sortierwert der Spalte „Leistungsdatum“.</summary>
+    public DateOnly? ServiceDateSort => D?.ServiceDate ?? D?.ServicePeriodStart;
+    public string DueDate => De.Date(D?.DueDate);
+    public string OrderNumber => D?.OrderNumber ?? "";
+    public string BuyerReference => D?.BuyerReference ?? "";
+    public string ContactPerson => D?.ContactPerson ?? "";
+    public string PaymentTerms => D?.PaymentTerms ?? "";
+    /// <summary>Lieferadresse einzeilig, z. B. „Lager Süd, Hof 1, 11111 Woanders“.</summary>
+    public string DeliveryAddress => D?.DeliveryAddress is { } a
+        ? string.Join(", ", new[] { a.Name, a.Line2, a.Street, $"{a.Postcode} {a.City}".Trim() }.Where(p => !string.IsNullOrWhiteSpace(p)))
+        : "";
+    /// <summary>Ursprungsrechnung einer Korrektur, z. B. „RE-2026-0001 vom 20.11.2026“.</summary>
+    public string CorrectedInvoice => Summary.CorrectedInvoiceNumber is { Length: > 0 } n
+        ? n + (D?.CorrectedInvoiceDate is { } d ? $" vom {De.Date(d)}" : "")
+        : "";
+    public string PriceMode => D?.PriceMode == Core.Model.PriceMode.Net ? "netto" : "brutto";
+    public string CreatedAt => D is { } d ? d.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm", De.Culture) : "";
+    public string FinalizedAt => D?.FinalizedAt is { } f ? f.ToLocalTime().ToString("dd.MM.yyyy HH:mm", De.Culture) : "";
 }

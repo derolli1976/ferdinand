@@ -59,6 +59,15 @@ internal sealed class FakeUi : IUiService
     public AppSettings? EditSettings(AppSettings current) { OpenedWindows.Add(current); return SettingsResult; }
     public void ShowAbout(AboutViewModel about) => OpenedWindows.Add(about);
     public void ShowAuditLog(AuditLogViewModel log) => OpenedWindows.Add(log);
+    /// <summary>Im Dialog „Spalten auswählen“ ausgeführt, bevor er bestätigt wird; <c>null</c> = Abbrechen.</summary>
+    public Action<ColumnsViewModel>? ColumnsAnswer { get; set; }
+    public bool ChooseColumns(ColumnsViewModel columns)
+    {
+        OpenedWindows.Add(columns);
+        if (ColumnsAnswer is null) return false;
+        ColumnsAnswer(columns);
+        return true;
+    }
     /// <summary>Antworten auf PIN-Abfragen in Reihenfolge (<c>null</c> = Abbrechen); leer = Abbrechen.</summary>
     public Queue<string?> PinAnswers { get; } = new();
     public string? AskPin(string title, string message, bool confirm = false)

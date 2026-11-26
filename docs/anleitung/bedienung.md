@@ -61,11 +61,25 @@ Nach dem Start sehen Sie oben das **Menü**, darunter die **Werkzeugleiste** mit
   korrigiert“ oder „vollständig korrigiert“.
 - **Versendet am**: Datum, an dem Sie die Rechnung als versendet markiert haben.
 - **Zuletzt bearbeitet**: wer die Rechnung zuletzt geändert hat und wann, z. B. „mmuster, 26.11. 14:32“ (siehe
-  „Bearbeitungshistorie und Protokoll“). Ein Rechtsklick auf eine Spaltenüberschrift blendet die Spalte aus oder ein.
+  „Bearbeitungshistorie und Protokoll“).
 
 Ein Klick auf eine Spaltenüberschrift sortiert die Liste danach, ein zweiter Klick umgekehrt. **Doppelklick** oder
 **Eingabetaste** öffnet die markierte Rechnung. Mit der **rechten Maustaste** auf eine Zeile erscheinen alle
 Aktionen, die für diese Rechnung möglich sind.
+
+### Spalten anpassen
+
+Welche Spalten die Liste zeigt und in welcher Reihenfolge, stellen Sie selbst ein: **Rechtsklick auf eine
+Spaltenüberschrift → Spalten auswählen…** (oder **Rechnung → Spalten auswählen…**). Ein Haken blendet eine Spalte
+ein, **Nach oben**/**Nach unten** ändert die Reihenfolge, **Standard** stellt die ursprüngliche Ansicht wieder her.
+Zur Auswahl stehen außer den obigen Spalten alle Kopfdaten einer Rechnung: Kundennummer, Leistungsdatum (bzw.
+-zeitraum), Fällig am, Bestellnummer, Ihre Referenz, Ansprechpartner, Zahlungsbedingungen, Lieferadresse,
+Ursprungsrechnung, Preisart (brutto/netto), Erstellt am und Finalisiert am. **Nummer** und **Status** bleiben immer
+sichtbar.
+
+Außerdem können Sie eine Spaltenüberschrift mit der Maus an eine andere Stelle **ziehen** und die **Breite** am
+rechten Rand einer Überschrift ändern. FERDInAND merkt sich all das für Sie – im Mehrbenutzerbetrieb an jedem
+Arbeitsplatz, an dem Sie sich anmelden. Excel- und PDF-Export der Liste bleiben davon unberührt.
 
 Die **Statusleiste** zeigt die Anzahl der angezeigten Rechnungen, die Summe der **offenen** Rechnungen (finalisiert,
 aber noch nicht versendet; Stornos und Korrekturen sind abgezogen), die Datenbank („Daten: <Datenordner>“ bzw.

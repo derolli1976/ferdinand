@@ -1,40 +1,58 @@
+using System.Data.Common;
 using System.Text.Json;
+using Ferdinand.App.ViewModels;
+using Ferdinand.Data;
 
 namespace Ferdinand.App.Services;
 
 /// <summary>
-/// Persönliche Anzeige-Einstellungen (z. B. ausgeblendete Spalten) in <c>%APPDATA%\Ferdinand\ui.json</c> – getrennt von
-/// den Einstellungen zu Datenbank und Speicherorten, die eine Vorgabedatei für alle überdecken kann. Fehler beim Lesen
-/// oder Schreiben werden ignoriert (Standardwerte), die Anzeige ist nie wichtig genug für eine Meldung.
+/// Persönliche Anzeige-Einstellungen (Spalten der Rechnungsliste) – je Benutzer in der Datenbank (ab Schema 7), damit
+/// sie an jedem Arbeitsplatz gelten. Ohne gespeicherte Spalten wird die frühere Einstellung aus
+/// <c>%APPDATA%\Ferdinand\ui.json</c> übernommen (Spalte „Zuletzt bearbeitet“ ausgeblendet). Fehler beim Lesen oder
+/// Schreiben werden ignoriert (Standard), die Anzeige ist nie wichtig genug für eine Meldung.
 /// </summary>
 public sealed class UiPreferences
 {
-    private sealed record Data(bool ShowLastEditedColumn = true);
+    private sealed record LegacyData(bool ShowLastEditedColumn = true);
 
-    private readonly string _file;
-    private Data _data;
+    private readonly UserSettingsRepository? _store;
+    private readonly string _legacyFile;
 
-    public UiPreferences(string? file = null)
+    /// <param name="store">Einstellungen des Benutzers; <c>null</c> = nur Standard (nichts wird gespeichert).</param>
+    /// <param name="legacyFile">Frühere Datei <c>ui.json</c> (Tests: eigene Datei).</param>
+    public UiPreferences(UserSettingsRepository? store, string? legacyFile = null)
     {
-        _file = file ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ferdinand", "ui.json");
-        try { _data = File.Exists(_file) ? JsonSerializer.Deserialize<Data>(File.ReadAllText(_file)) ?? new() : new(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { _data = new(); }
+        _store = store;
+        _legacyFile = legacyFile ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ferdinand", "ui.json");
     }
 
-    /// <summary>Spalte „Zuletzt bearbeitet“ in der Rechnungsliste anzeigen (Standard: ja).</summary>
-    public bool ShowLastEditedColumn
+    /// <summary>Spalten der Rechnungsliste: Reihenfolge, Sichtbarkeit, Breite (immer vollständig und gültig).</summary>
+    public IReadOnlyList<ColumnSetting> ListColumns
     {
-        get => _data.ShowLastEditedColumn;
-        set { _data = _data with { ShowLastEditedColumn = value }; Save(); }
+        get
+        {
+            string? text = null;
+            try { text = _store?.Get(InvoiceListColumns.SettingKey); }
+            catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException or TimeoutException) { }
+            return InvoiceListColumns.Normalize(InvoiceListColumns.Deserialize(text) ?? FromLegacyFile());
+        }
+        set
+        {
+            try { _store?.Set(InvoiceListColumns.SettingKey, InvoiceListColumns.Serialize(InvoiceListColumns.Normalize(value))); }
+            catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException or TimeoutException) { }
+        }
     }
 
-    private void Save()
+    /// <summary>Standardspalten, „Zuletzt bearbeitet“ ausgeblendet, wenn die frühere Datei das festhält.</summary>
+    private IReadOnlyList<ColumnSetting> FromLegacyFile()
     {
+        var showLastEdited = true;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            File.WriteAllText(_file, JsonSerializer.Serialize(_data, new JsonSerializerOptions { WriteIndented = true }));
+            if (File.Exists(_legacyFile))
+                showLastEdited = JsonSerializer.Deserialize<LegacyData>(File.ReadAllText(_legacyFile))?.ShowLastEditedColumn ?? true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        return InvoiceListColumns.Default.Select(c => c.Key == "last_edited" ? c with { Visible = showLastEdited } : c).ToList();
     }
 }

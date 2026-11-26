@@ -144,23 +144,104 @@ public sealed class SqlServerTests
 
         db.RunScript(SqlServerSchema.UpdateScriptV2());
 
+        // genau die Struktur, die das eingefrorene Einrichtungsskript der Version 2 (0.7.x) anlegt
+        MatchesSnapshot(Dump(db.ConnectionString), RepoFile("tests", "Ferdinand.Data.Tests", "sqlserver-schema-v2.txt"));
+        using (var c = new SqlConnection(db.ConnectionString))
+        {
+            Assert.Equal([2], c.Query<int>("SELECT version FROM ferdinand.schema_info;"));
+            Assert.Equal("prüfwert", c.ExecuteScalar<string>("SELECT value FROM ferdinand.settings WHERE \"key\" = N'admin_pin';"));
+            Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM ferdinand.senders;"));
+        }
+
+        // weiter auf 7: 0.6.x → 0.8.0 mit beiden Skripten nacheinander
+        db.RunScript(SqlServerSchema.UpdateScriptV7());
         db.Db.EnsureCreated();
         MatchesSnapshot(Dump(db.ConnectionString), RepoFile("tests", "Ferdinand.Data.Tests", $"sqlserver-schema-v{SqlServerSchema.Version}.txt"));
-        using var c = new SqlConnection(db.ConnectionString);
-        Assert.Equal([2], c.Query<int>("SELECT version FROM ferdinand.schema_info;"));
-        Assert.Equal("prüfwert", c.ExecuteScalar<string>("SELECT value FROM ferdinand.settings WHERE \"key\" = N'admin_pin';"));
-        Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM ferdinand.senders;"));
     }
 
     [Fact]
     public void UpdateScriptV2_OnOtherVersion_ChangesNothing()
     {
-        using var db = LocalDb.CreateDatabase(); // schon Version 2
+        using var db = LocalDb.CreateDatabase(); // schon aktuelle Version
         var before = Dump(db.ConnectionString);
         var ex = Assert.Throws<SqlException>(() => db.RunScript(SqlServerSchema.UpdateScriptV2()));
         Assert.Contains("nicht auf Schemaversion 1", ex.Message);
         Assert.Equal(before, Dump(db.ConnectionString));
     }
+
+    // ------------------------------------------------------------------ Update 2 → 7 (Einstellungen je Benutzer)
+
+    [Fact]
+    public void UpdateScriptV7_MatchesCheckedInFile() =>
+        MatchesSnapshot(SqlServerSchema.UpdateScriptV7(), RepoFile("installer", "sqlserver", "ferdinand-update-v7.sql"));
+
+    /// <summary>Datenbank wie von FERDInAND 0.7.x eingerichtet (eingefrorenes Einrichtungsskript der Schemaversion 2).</summary>
+    private static LocalDb.TestDatabase Version2Database()
+    {
+        var db = LocalDb.CreateDatabase(runSetupScript: false);
+        db.RunScript(File.ReadAllText(RepoFile("tests", "Ferdinand.Data.Tests", "ferdinand-einrichtung-v2.sql")));
+        return db;
+    }
+
+    [Fact]
+    public void UpdateScriptV7_TurnsVersion2_IntoExactlyANewVersion7Database_KeepingData()
+    {
+        Assert.Equal(7, SqlServerSchema.Version);
+        Assert.Equal(SqliteSchema.Version, SqlServerSchema.Version); // gemeinsame Zählung ab 7
+        using var db = Version2Database();
+        Assert.Equal(File.ReadAllText(RepoFile("tests", "Ferdinand.Data.Tests", "sqlserver-schema-v2.txt")).Replace("\r\n", "\n"),
+                     Dump(db.ConnectionString));
+        db.RunScript("""
+            INSERT INTO ferdinand.senders (short_name, data, updated_at) VALUES (N'F', N'{}', N'2026-11-20T10:00:00.0000000+01:00');
+            INSERT INTO ferdinand.audit_log (entity, entity_id, label, action) VALUES (N'sender', 1, N'F', N'created');
+            """);
+        Assert.Contains("Update-Skript", Assert.Throws<IncompatibleDatabaseException>(db.Db.EnsureCreated).Message);
+
+        db.RunScript(SqlServerSchema.UpdateScriptV7());
+
+        db.Db.EnsureCreated();
+        MatchesSnapshot(Dump(db.ConnectionString), RepoFile("tests", "Ferdinand.Data.Tests", $"sqlserver-schema-v{SqlServerSchema.Version}.txt"));
+        using var c = new SqlConnection(db.ConnectionString);
+        Assert.Equal([7], c.Query<int>("SELECT version FROM ferdinand.schema_info;"));
+        Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM ferdinand.senders;"));
+        Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM ferdinand.audit_log;"));
+    }
+
+    [Fact]
+    public void UpdateScriptV7_OnOtherVersion_ChangesNothing()
+    {
+        using var db = LocalDb.CreateDatabase(); // schon Version 7
+        var before = Dump(db.ConnectionString);
+        var ex = Assert.Throws<SqlException>(() => db.RunScript(SqlServerSchema.UpdateScriptV7()));
+        Assert.Contains("nicht auf Schemaversion 2", ex.Message);
+        Assert.Equal(before, Dump(db.ConnectionString));
+    }
+
+    [Fact]
+    public void UserSettings_ProgramUser_SeesOnlyOwnRows_UserSetByServer()
+    {
+        var (db, user) = WithProgramUser();
+        using (db)
+        {
+            db.RunScript("INSERT INTO ferdinand.user_settings (user_name, \"key\", value) VALUES (N'DOMAENE\\andere', N'k', N'fremd');");
+            user.Actor = new AuditActor(@"DOMAENE\andere", "X"); // wird bei SQL Server nicht verwendet
+            var settings = new UserSettingsRepository(user);
+            Assert.Null(settings.Get("k"));
+            settings.Set("k", "eigen");
+            settings.Set("k", "eigen2");
+            Assert.Equal("eigen2", settings.Get("k"));
+
+            using var c = new SqlConnection(db.ConnectionString);
+            Assert.Equal(["DOMAENE\\andere:fremd", "ferdinand_test_user:eigen2"],
+                c.Query<string>("SELECT CONCAT(user_name COLLATE DATABASE_DEFAULT, ':', value COLLATE DATABASE_DEFAULT) FROM ferdinand.user_settings;")
+                 .Select(s => s.Replace(OriginalLogin(c), "ferdinand_test_user", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+            settings.Set("k", null);
+            Assert.Null(settings.Get("k"));
+            Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM ferdinand.user_settings;"));
+        }
+    }
+
+    private static string OriginalLogin(SqlConnection c) => c.ExecuteScalar<string>("SELECT ORIGINAL_LOGIN();")!;
 
     // ------------------------------------------------------------------ Bearbeitungsprotokoll
 

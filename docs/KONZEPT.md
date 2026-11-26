@@ -149,6 +149,7 @@ Daten dauerhaft an (Bildschirmfotos).
 | `invoices` | Kopf, Status, Art, Preisart, Empfänger-Stand (JSON), Lieferanschrift, Bezug einer Korrektur, Zahlbetrag, Zeitstempel, `pdf_path` (relativ), `pdf_sha256`, `sender_snapshot` |
 | `invoice_lines` | Position 1–3: Bezeichnung, Beschreibung, Menge, Einheit, Einzelpreis, Steuerkategorie, Satz, Befreiungsgrund |
 | `audit_log` | Bearbeitungsprotokoll (ab Schema 6): Zeitpunkt (UTC), Benutzer, Rechner, Art (`invoice`, `sender`, `recipient`, `setting`), Id, Bezeichnung zum Zeitpunkt der Aktion, Aktion, Änderungen (JSON); unveränderbar und nicht löschbar (Trigger, Meldung `audit_log_locked`) |
+| `user_settings` | Einstellungen je Benutzer (ab Schema 7), Schlüssel `user_name` (ohne Groß-/Kleinschreibung) + `key`: derzeit `invoice_list.columns` (Spalten der Rechnungsliste als JSON: Schlüssel, sichtbar, Breite). Bei SQL Server setzt der Server den Benutzer (`ORIGINAL_LOGIN()`, Vorgabewert und `CurrentUser` im Dialekt), bei SQLite `Database.Actor`. Nicht im Protokoll |
 
 - Beträge, Preise, Mengen als **TEXT in invarianter Kultur** (SQLite würde DECIMAL in `double` wandeln); Datumswerte
   als ISO-Text, Zeitpunkte ISO 8601 mit Offset, sortiert über `julianday`.
@@ -169,25 +170,33 @@ CHECK-Regeln verlangen für Nicht-Entwürfe Nummer, Snapshot, `finalized_at` und
 
 - **Kein WAL** (Standard-Journal) – WAL ist auf Netzlaufwerken und umgeleiteten Profilen unzuverlässig. Jede
   Verbindung: `synchronous=FULL`, `busy_timeout=5000`, Fremdschlüssel an, kein Pooling.
-- **Schemaversion 6** (`PRAGMA user_version`, ab 0.7.0). `SqliteDatabase.EnsureCreated` legt eine neue Datei in einem
-  Schritt an, öffnet Version 6 und stellt ältere Datenbanken nach einer Sicherungskopie `ferdinand.db.v<alt>.bak` um:
-  Version 5 (0.5.1–0.6.x) durch Anlegen von `audit_log`, Version 4 (0.3.0) zusätzlich vorher durch Spalte
-  `price_mode` (alle Rechnungen brutto). Vorhandene Daten bekommen keine nachträglichen Protokolleinträge. Jede andere
-  Version sowie den WAL-Modus lehnt sie mit `IncompatibleDatabaseException` ab (Meldung, Programmende).
-- `SchemaCompatibilityTests` vergleicht eine neu angelegte und je eine von Version 4 (`schema-v4.db`, SQL von 0.3.0)
-  und 5 (`schema-v5.db`, von 0.6.0 angelegt, mit Daten) umgestellte Datenbank mit der Momentaufnahme
-  `tests/Ferdinand.Data.Tests/schema-v6.txt`. Version 5 stimmte mit den Datenbanken überein, die 0.4.0 über die Kette
-  Version 1 → Migrationen 2–5 angelegt hatte; so bleibt die Datenbank auf dem Terminal Server umstellbar.
-- **Regel für künftige Änderungen:** Strukturänderung nur mit neuer Schemaversion, Migration von der Vorversion und
-  neuer Momentaufnahme. Ältere Programme lehnen die Datenbank danach ab – alle Benutzer gleichzeitig aktualisieren.
+- **Schemaversion 7** (`PRAGMA user_version`, ab 0.8.0; **ab 7 dieselbe Nummer wie bei SQL Server**).
+  `SqliteDatabase.EnsureCreated` legt eine neue Datei in einem Schritt an, öffnet Version 7 und stellt ältere
+  Datenbanken nach einer Sicherungskopie `ferdinand.db.v<alt>.bak` um: Version 6 (0.7.x) durch Anlegen von
+  `user_settings`, Version 5 (0.5.1–0.6.x) vorher zusätzlich durch `audit_log`, Version 4 (0.3.0) vorher zusätzlich
+  durch Spalte `price_mode` (alle Rechnungen brutto). Vorhandene Daten bekommen keine nachträglichen
+  Protokolleinträge. Jede andere Version sowie den WAL-Modus lehnt sie mit `IncompatibleDatabaseException` ab
+  (Meldung, Programmende).
+- `SchemaCompatibilityTests` vergleicht eine neu angelegte und je eine von Version 4 (`schema-v4.db`, SQL von 0.3.0),
+  5 (`schema-v5.db`, von 0.6.0 angelegt) und 6 (`schema-v6.db`, vom Stand 0.7.0 angelegt, mit Daten und Protokoll)
+  umgestellte Datenbank mit der Momentaufnahme `tests/Ferdinand.Data.Tests/schema-v7.txt`. Version 5 stimmte mit den
+  Datenbanken überein, die 0.4.0 über die Kette Version 1 → Migrationen 2–5 angelegt hatte; so bleibt die Datenbank
+  auf dem Terminal Server umstellbar.
+- **Regel für künftige Änderungen:** Strukturänderung nur mit neuer Schemaversion – **für beide Datenbanken
+  gemeinsam**, auch wenn sich nur eine ändert (die andere bekommt dann eine Migration bzw. ein Update-Skript, das nur
+  die Version setzt) –, Migration von der Vorversion und neuer Momentaufnahme. Ältere Programme lehnen die Datenbank
+  danach ab – alle Benutzer gleichzeitig aktualisieren.
 
 ### 3.4 SQL Server (`SqlServerSchema.cs`)
 
-Für den Mehrbenutzerbetrieb (bis 5 Benutzer, SQL Server ab 2019, Kompatibilitätsgrad 150). Schemaversion 2 (ab
-0.7.0, Bearbeitungsprotokoll); Version 1 (0.6.x) stellt die IT mit `installer/sqlserver/ferdinand-update-v2.sql` um
-(aus `SqlServerSchema.UpdateScriptV2`; prüft die Version, `XACT_ABORT`, setzt sie nur bei Erfolg, sonst vollständig
-zurückgenommen; getestet gegen das eingefrorene Einrichtungsskript `tests/Ferdinand.Data.Tests/ferdinand-einrichtung-v1.sql`).
-Installer (`SQL\`) und Release liefern alle Skripte aus.
+Für den Mehrbenutzerbetrieb (bis 5 Benutzer, SQL Server ab 2019, Kompatibilitätsgrad 150). Schemaversion 7 (ab
+0.8.0, `user_settings`; gemeinsame Zählung mit SQLite, daher Sprung von 2 auf 7). Die IT stellt um mit Update-Skripten
+in `installer/sqlserver/`: `ferdinand-update-v2.sql` (1 → 2, Bearbeitungsprotokoll) und `ferdinand-update-v7.sql`
+(2 → 7), erzeugt aus `SqlServerSchema.UpdateScriptV2`/`UpdateScriptV7` über einen gemeinsamen Aufbau (`UpdateScript`:
+prüft die Ausgangsversion, `XACT_ABORT`, setzt die Version nur bei Erfolg, sonst vollständig zurückgenommen).
+Getestet gegen die eingefrorenen Einrichtungsskripte `tests/Ferdinand.Data.Tests/ferdinand-einrichtung-v1.sql` und
+`-v2.sql` sowie deren Momentaufnahmen (`sqlserver-schema-v1.txt`, `-v2.txt`); auch die Kette 1 → 2 → 7. Installer
+(`SQL\`) und Release liefern alle Skripte aus.
 
 - **Eigenes Schema `ferdinand`** in einer beliebigen, auch geteilten Datenbank; alle Abfragen nennen es ausdrücklich
   (`SqlDialect.Table`). Tabellen und Spalten wie bei SQLite, Beträge und Zeitpunkte als Text.
@@ -292,9 +301,7 @@ entfallen leere Werte und „false“.
   „Bearbeitungshistorie (n Einträge)“ (`HistoryView`, `HistoryViewModel`; neueste zuerst, je Eintrag „Feld: alt → neu“).
   Aktualisiert nach Laden, Speichern, Neuladen bei Konflikt und bei Firmen nach Briefbogen/Layout. Ohne Einträge:
   „vor Einführung des Protokolls angelegt“. Die Historie zählt in der Maske nicht als ungespeicherte Änderung.
-- Rechnungsliste: Spalte „Zuletzt bearbeitet“ (Benutzer ohne Domäne, Datum), per Rechtsklick auf einen Spaltenkopf
-  ausblendbar; gemerkt in `%APPDATA%\Ferdinand\ui.json` (`UiPreferences`, getrennt von den Einstellungen, die eine
-  Vorgabedatei überdecken kann).
+- Rechnungsliste: Spalte „Zuletzt bearbeitet“ (Benutzer ohne Domäne, Datum). Spalten je Benutzer wählbar (Kapitel 9).
 - „Datei → Protokoll…“ (`AuditLogWindow`): Filter Zeitraum (vorbelegt: letzte 30 Tage), Benutzer, Art, Suche; Liste
   mit Kurzfassung der Änderungen, darunter alle Änderungen des markierten Eintrags; Excel-Export der gefilterten
   Einträge (`AuditLogExcel`, eine Zeile je Eintrag, Änderungen mehrzeilig). Lesend, ohne Admin-PIN.
@@ -559,6 +566,17 @@ zusätzlich als Datum `TT.MM.JJJJ`/`TT.MM.JJ`/`TT.MM.`/`MM.JJJJ`/`JJJJ` per `LIK
 als Betrag `1.234,50` gegen `TrimDecimal(gross_total)`; `%`, `_`, `\` gelten wörtlich), zeigt höchstens 500 Zeilen, Statusetiketten, die Spalte
 „Art“ mit Bezug und in der Statusleiste die offene Summe (Korrekturen negativ).
 
+**Spalten der Rechnungsliste je Benutzer** (ab 0.8.0): Katalog `InvoiceListColumns` (21 Spalten, Schlüssel wie
+`number`, `due_date`; Standard = Ansicht bis 0.7.x, Nummer und Status Pflicht). Die Spalten im XAML tragen den
+Schlüssel als angehängte Eigenschaft `ListColumn.Key`. Gespeichert wird die vollständige Liste (Reihenfolge,
+sichtbar, Breite nur bei von Hand gesetzter fester Breite) in `user_settings` (`UiPreferences.ListColumns`);
+`Normalize` verwirft unbekannte Schlüssel und setzt fehlende (neue) Spalten hinter ihren Vorgänger im Katalog.
+Änderungen über den Dialog „Spalten auswählen…“ (`ColumnsWindow`/`ColumnsViewModel`, Kontextmenü der
+Spaltenköpfe und Menü „Rechnung“), durch Ziehen der Spaltenköpfe (`ColumnReordered`) und Breitenänderung (verzögert
+1 s); das Fenster schreibt nur bei echter Änderung. Ohne gespeicherten Wert gilt einmalig `%APPDATA%\Ferdinand\ui.json`
+(ausgeblendete Spalte „Zuletzt bearbeitet“ bis 0.7.x). Datenbankfehler beim Lesen/Schreiben: still Standard. Die
+Listenabfrage liefert dafür weitere Kopfdaten (`InvoiceListDetails`). Excel/PDF-Export bleibt fest.
+
 **Export** (Datei → Rechnungsliste): aktueller Filter ohne die 500er-Grenze, in der Sortierung der Ansicht. Excel
 `.xlsx` (Open XML SDK) mit echten Datums- und Zahlenwerten, Autofilter und Summenformeln; PDF A4 quer mit
 Seitenzahlen; Druck über das Druckfenster. Netto/USt aus den Positionen, Korrekturen negativ.
@@ -722,7 +740,10 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | S4 | **Gemeinsame Schemaversion 7** für beide Datenbanken (Tabelle aus S2, Sichten aus S3): SQLite 6 → 7 (Migration mit Sicherung), SQL Server 2 → 7 (Update-Skript `ferdinand-update-v7.sql`, prüft auf Version 2); ab dann erhöht jede Schemaänderung die Version beider Datenbanken (ggf. Migration ohne Strukturänderung). Momentaufnahmen und Dateinamen nach der gemeinsamen Nummer; Anleitungen, Bildschirmfotos, Version 0.8.0, Prüfliste Terminal Server | 1,5–2 PT |
 
 **Stand 2026-11-26:** S1 erledigt (Suche und Empfängerfilter, Export nennt den Filter; Bedienungsanleitung angepasst,
-Bildschirmfotos folgen mit S4). Offen: S2–S4.
+Bildschirmfotos folgen mit S4). S2 erledigt einschließlich der gemeinsamen **Schemaversion 7** aus S4 (SQLite 6 → 7
+mit Sicherung `v6.bak`, SQL Server 2 → 7 mit `ferdinand-update-v7.sql`, Momentaufnahmen, Anleitungen); S3 ergänzt
+Version 7 noch vor dem Release um die Sichten (7 ist nirgends im Einsatz). Offen: S3, Rest von S4 (Bildschirmfotos,
+Version 0.8.0, Prüfliste Terminal Server).
 
 Offen nach der Präsentation: **Variante B** – Stammdaten und Rechnungskopien als einzelne Spalten statt JSON, echte
 Datums- und Zahlentypen in den Tabellen (7–10 PT, Eingriff in Sperr-Trigger, Konflikterkennung und Bestandsdaten;

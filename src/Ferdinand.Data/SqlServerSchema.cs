@@ -23,8 +23,11 @@ internal static class SqlServerSchema
     /// <summary>Datenbankrolle der Programmbenutzer (Lesen und Schreiben im Schema, keine DDL).</summary>
     public const string Role = "ferdinand_benutzer";
 
-    /// <summary>Schemaversion (Tabelle <c>schema_info</c>). 1 = FERDInAND 0.6.x; 2 = Bearbeitungsprotokoll.</summary>
-    public const int Version = 2;
+    /// <summary>
+    /// Schemaversion (Tabelle <c>schema_info</c>). 1 = FERDInAND 0.6.x; 2 = Bearbeitungsprotokoll (0.7.x); ab 7 gemeinsame
+    /// Zählung mit <see cref="SqliteSchema.Version"/> (Sprung 2 → 7): 7 = Einstellungen je Benutzer.
+    /// </summary>
+    public const int Version = 7;
 
     /// <summary>Fehlernummer der Sperr-Trigger des Bearbeitungsprotokolls (Meldung <see cref="SqlDialect.AuditLockedMessage"/>).</summary>
     public const int AuditLockedErrorNumber = 50002;
@@ -186,6 +189,7 @@ internal static class SqlServerSchema
         END
         """,
         .. AuditLogBatches(),
+        UserSettingsBatch(),
         $"""
         CREATE ROLE {Role} AUTHORIZATION dbo;
         GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::{Name} TO {Role};
@@ -235,6 +239,19 @@ internal static class SqlServerSchema
         """,
     ];
 
+    /// <summary>
+    /// Einstellungen je Benutzer (ab Schema 7), z. B. die Spalten der Rechnungsliste. Den Benutzer setzt der Server
+    /// (<c>ORIGINAL_LOGIN()</c>); das Programm liest und schreibt nur die Zeilen des angemeldeten Benutzers.
+    /// </summary>
+    private static string UserSettingsBatch() => $"""
+        CREATE TABLE {Name}.user_settings (
+            user_name  nvarchar(256) {Ci} NOT NULL CONSTRAINT df_user_settings_user DEFAULT ORIGINAL_LOGIN(),
+            "key"      nvarchar(200) {Cs} NOT NULL,
+            value      nvarchar(max) {Cs} NOT NULL,
+            CONSTRAINT pk_user_settings PRIMARY KEY (user_name, "key")
+        );
+        """;
+
     /// <summary>Protokoll: lesen und anfügen, nie ändern oder löschen (zusätzlich zu den Sperr-Triggern).</summary>
     private static string AuditLogRights => $"DENY UPDATE, DELETE ON {Name}.audit_log TO {Role};";
 
@@ -264,30 +281,45 @@ internal static class SqlServerSchema
     /// Update-Skript von Schemaversion 1 (FERDInAND 0.6.x) auf 2 für die IT: legt das Bearbeitungsprotokoll an und
     /// setzt die Version. Bricht ohne Änderung ab, wenn die Datenbank nicht auf Version 1 steht.
     /// </summary>
-    public static string UpdateScriptV2()
+    public static string UpdateScriptV2() =>
+        UpdateScript(1, 2, AuditLogBatches(), "audit_log", AuditLogRights, UpdateHeaderV2);
+
+    /// <summary>
+    /// Update-Skript von Schemaversion 2 (FERDInAND 0.7.x) auf 7 für die IT: legt die Einstellungen je Benutzer an und
+    /// setzt die Version (ab 7 gemeinsame Zählung mit SQLite). Bricht ohne Änderung ab, wenn die Datenbank nicht auf
+    /// Version 2 steht.
+    /// </summary>
+    public static string UpdateScriptV7() =>
+        UpdateScript(2, 7, [UserSettingsBatch()], "user_settings", null, UpdateHeaderV7);
+
+    /// <summary>
+    /// Gemeinsamer Aufbau der Update-Skripte: Versionsprüfung, eine Transaktion mit <c>XACT_ABORT</c>, Version nur
+    /// setzen, wenn die Transaktion noch offen und <paramref name="checkTable"/> angelegt ist – sonst zurücknehmen.
+    /// </summary>
+    private static string UpdateScript(int from, int to, IReadOnlyList<string> changes, string checkTable, string? rights, string header)
     {
         var batches = new List<string>
         {
             // XACT_ABORT: jeder Fehler nimmt die ganze Transaktion zurück (auch wenn sqlcmd ohne -b weiterläuft)
             "SET ANSI_NULLS ON;\nSET QUOTED_IDENTIFIER ON;\nSET XACT_ABORT ON;",
             $"""
-            IF OBJECT_ID(N'{Name}.schema_info', N'U') IS NULL OR (SELECT MAX(version) FROM {Name}.schema_info) <> 1
+            IF OBJECT_ID(N'{Name}.schema_info', N'U') IS NULL OR (SELECT MAX(version) FROM {Name}.schema_info) <> {from}
             BEGIN
-                RAISERROR(N'Die Datenbank steht nicht auf Schemaversion 1 – das Update-Skript wurde nicht ausgeführt.', 16, 1);
+                RAISERROR(N'Die Datenbank steht nicht auf Schemaversion {from} – das Update-Skript wurde nicht ausgeführt.', 16, 1);
                 SET NOEXEC ON;
             END
             """,
             "BEGIN TRANSACTION;",
         };
-        batches.AddRange(AuditLogBatches());
+        batches.AddRange(changes);
+        var rightsLine = rights is null ? "" : $"\n    {rights}";
         // Version nur setzen, wenn alles geklappt hat (Transaktion offen, Tabelle vorhanden) – sonst zurücknehmen
         batches.Add($"""
-            IF @@TRANCOUNT = 1 AND OBJECT_ID(N'{Name}.audit_log', N'U') IS NOT NULL
-            BEGIN
-                {AuditLogRights}
-                UPDATE {Name}.schema_info SET version = 2;
+            IF @@TRANCOUNT = 1 AND OBJECT_ID(N'{Name}.{checkTable}', N'U') IS NOT NULL
+            BEGIN{rightsLine}
+                UPDATE {Name}.schema_info SET version = {to};
                 COMMIT TRANSACTION;
-                PRINT N'Update auf Schemaversion 2 abgeschlossen.';
+                PRINT N'Update auf Schemaversion {to} abgeschlossen.';
             END
             ELSE
             BEGIN
@@ -296,10 +328,27 @@ internal static class SqlServerSchema
             END
             """);
         batches.Add("SET NOEXEC OFF;");
-        return UpdateHeader + string.Join("\nGO\n\n", batches) + "\nGO\n";
+        return header + string.Join("\nGO\n\n", batches) + "\nGO\n";
     }
 
-    private const string UpdateHeader = $"""
+    private const string UpdateHeaderV7 = $"""
+        -- FERDInAND: Update der Datenbank auf SQL Server von Schemaversion 2 (FERDInAND 0.7.x) auf 7 (ab 0.8.0)
+        --
+        -- Legt im Schema {Name} die Tabelle user_settings (Einstellungen je Benutzer, z. B. Spalten der Rechnungsliste)
+        -- an. Ab Version 7 zählen SQLite und SQL Server dieselbe Schemaversion (daher der Sprung von 2 auf 7). Vorhandene
+        -- Daten bleiben unverändert. Vorher alle Benutzer FERDInAND beenden lassen und die Datenbank sichern; danach
+        -- FERDInAND auf allen Arbeitsplätzen auf die neue Version aktualisieren. Mit einem Konto mit db_owner-Rechten
+        -- ausführen:
+        --   sqlcmd -S <Server> -d <Datenbank> -E -i ferdinand-update-v7.sql
+        -- Steht die Datenbank noch auf Schemaversion 1 (FERDInAND 0.6.x), vorher ferdinand-update-v2.sql ausführen.
+        -- Bricht ohne Änderung ab, wenn die Datenbank nicht auf Schemaversion 2 steht.
+        --
+        -- Dieses Skript wird aus dem Programmcode erzeugt (SqlServerSchema.UpdateScriptV7) – nicht von Hand ändern.
+
+
+        """;
+
+    private const string UpdateHeaderV2 = $"""
         -- FERDInAND: Update der Datenbank auf SQL Server von Schemaversion 1 (FERDInAND 0.6.x) auf 2 (ab 0.7.0)
         --
         -- Legt im Schema {Name} das Bearbeitungsprotokoll (Tabelle audit_log mit Sperr-Triggern) an. Vorhandene Daten

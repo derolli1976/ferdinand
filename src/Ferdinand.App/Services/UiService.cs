@@ -61,6 +61,9 @@ public sealed class UiService : IUiService
     public void ShowAuditLog(AuditLogViewModel log) =>
         new AuditLogWindow(log) { Owner = Owner }.ShowDialog();
 
+    public bool ChooseColumns(ColumnsViewModel columns) =>
+        new ColumnsWindow(columns) { Owner = Owner }.ShowDialog() == true;
+
     public string? AskPin(string title, string message, bool confirm = false)
     {
         var dialog = new PinWindow(title, message, confirm) { Owner = Owner };

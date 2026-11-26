@@ -7,9 +7,10 @@ namespace Ferdinand.Data.Tests;
 /// <summary>
 /// Eine neu angelegte Datenbank muss genau die Struktur haben, auf die ältere Datenbanken umgestellt werden (Spalten,
 /// Fremdschlüssel, CHECK-Regeln, Indizes, Sperr-Trigger) – festgehalten in der Momentaufnahme
-/// <c>schema-v6.txt</c>. Ändert sich das Schema, braucht es eine neue Schemaversion samt Migration – und eine neue
+/// <c>schema-v7.txt</c>. Ändert sich das Schema, braucht es eine neue Schemaversion samt Migration – und eine neue
 /// Momentaufnahme (Umgebungsvariable <c>FERDINAND_UPDATE_SNAPSHOTS=1</c>). Umgestellt werden Datenbanken mit Schema 4
-/// (<c>schema-v4.db</c>, Ferdinand 0.3.0) und 5 (<c>schema-v5.db</c>, FERDInAND 0.6.0).
+/// (<c>schema-v4.db</c>, Ferdinand 0.3.0), 5 (<c>schema-v5.db</c>, FERDInAND 0.6.0) und 6
+/// (<c>schema-v6.db</c>, FERDInAND 0.7.0).
 /// </summary>
 public sealed partial class SchemaCompatibilityTests : IDisposable
 {
@@ -32,7 +33,7 @@ public sealed partial class SchemaCompatibilityTests : IDisposable
     [Fact]
     public void NewDatabase_MatchesSnapshot()
     {
-        Assert.Equal(6, SqliteSchema.Version);
+        Assert.Equal(7, SqliteSchema.Version);
         var db = new SqliteDatabase(Path.Combine(_dir, "neu.db"));
         db.EnsureCreated();
 
@@ -85,6 +86,43 @@ public sealed partial class SchemaCompatibilityTests : IDisposable
         Assert.Equal("ältere Sicherung", File.ReadAllText(db.BackupPathV5));
     }
 
+    /// <summary>
+    /// Kopie von <c>schema-v6.db</c>: angelegt von FERDInAND 0.7.0 (Schema 6) mit Absendefirma, Kunde 10001, einer
+    /// finalisierten Rechnung RE-2026-0001, einem Entwurf RE-2026-0002, einer Admin-PIN und Protokolleinträgen.
+    /// </summary>
+    private SqliteDatabase CopyOfVersion6()
+    {
+        var path = Path.Combine(_dir, "ferdinand.db");
+        File.Copy(RepoPaths.File(Path.Combine("tests", "Ferdinand.Data.Tests", "schema-v6.db")), path);
+        return new SqliteDatabase(path) { Actor = new AuditActor(@"MUSTER\mmuster", "TS01") };
+    }
+
+    [Fact]
+    public void Version6_IsMigrated_ToExactlyTheSnapshotStructure_WithBackup_KeepingAllData()
+    {
+        var db = CopyOfVersion6();
+        db.EnsureCreated();
+        db.EnsureCreated(); // erneutes Öffnen ändert nichts
+
+        Assert.Equal(Expected(), Dump(db));
+        using (var backup = new SqliteConnection($"Data Source={db.BackupPathV6};Pooling=False;Mode=ReadOnly"))
+        {
+            backup.Open();
+            Assert.Equal(6, backup.ExecuteScalar<long>("PRAGMA user_version;"));
+        }
+
+        var invoices = new InvoiceRepository(db);
+        Assert.Equal((Core.Model.InvoiceStatus.Finalized, "RE-2026-0001"), (invoices.Get(1)!.Status, invoices.Get(1)!.Number));
+        Assert.Equal(Core.Model.InvoiceStatus.Draft, invoices.Get(2)!.Status);
+        Assert.Equal("Kunde AG", new RecipientRepository(db).GetByCustomerNumber("10001")!.Address.Name);
+        Assert.Equal("prüfwert", new SettingsRepository(db).Get("admin_pin"));
+        Assert.Equal(@"MUSTER\mmuster", new AuditRepository(db).ForEntity(AuditEntity.Invoice, 1)[0].UserName);
+
+        var settings = new UserSettingsRepository(db);
+        settings.Set("invoice_list.columns", "[]");
+        Assert.Equal("[]", settings.Get("invoice_list.columns"));
+    }
+
     [Fact]
     public void AuditLog_EntriesCanBeAdded_ButNeverChangedOrDeleted()
     {
@@ -120,7 +158,7 @@ public sealed partial class SchemaCompatibilityTests : IDisposable
         var db = CopyOfVersion4();
         db.EnsureCreated();
 
-        Assert.Equal(Expected(), Dump(db)); // 4 → 5 → 6 in einem Schritt
+        Assert.Equal(Expected(), Dump(db)); // 4 → 5 → 6 → 7 in einem Schritt
 
         using var backup = new SqliteConnection($"Data Source={db.BackupPathV4};Pooling=False;Mode=ReadOnly");
         backup.Open();

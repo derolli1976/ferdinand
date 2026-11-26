@@ -15,7 +15,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IUiService _ui;
 
     /// <param name="time">Uhr für die Pause zwischen zwei Aktualisierungen (Tests); Standard: Systemuhr.</param>
-    /// <param name="preferences">Persönliche Anzeige-Einstellungen (Tests: eigene Datei); Standard: <c>%APPDATA%</c>.</param>
+    /// <param name="preferences">Persönliche Anzeige-Einstellungen; Standard: je Benutzer in der Datenbank.</param>
     public MainViewModel(AppServices services, IUiService ui, SettingsStore? settingsStore = null, TimeProvider? time = null,
         UiPreferences? preferences = null)
     {
@@ -23,11 +23,11 @@ public sealed partial class MainViewModel : ObservableObject
         _ui = ui;
         _settingsStore = settingsStore ?? new SettingsStore();
         _time = time ?? TimeProvider.System;
-        Preferences = preferences ?? new UiPreferences();
+        Preferences = preferences ?? new UiPreferences(new Data.UserSettingsRepository(services.Database));
         Refresh();
     }
 
-    /// <summary>Persönliche Anzeige-Einstellungen (Spalte „Zuletzt bearbeitet“).</summary>
+    /// <summary>Persönliche Anzeige-Einstellungen (Spalten der Rechnungsliste).</summary>
     public UiPreferences Preferences { get; }
 
     private readonly TimeProvider _time;
@@ -514,4 +514,17 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Fenster „Protokoll“: gesamtes Bearbeitungsprotokoll (lesend, für alle Benutzer).</summary>
     [RelayCommand]
     private void ShowAuditLog() => _ui.ShowAuditLog(new AuditLogViewModel(_services, _ui));
+
+    /// <summary>Die Spalten der Liste wurden im Dialog geändert: das Fenster wendet <see cref="UiPreferences.ListColumns"/> neu an.</summary>
+    public event EventHandler? ColumnsChanged;
+
+    /// <summary>Dialog „Spalten auswählen“; das Ergebnis gilt für diesen Benutzer an jedem Arbeitsplatz.</summary>
+    [RelayCommand]
+    private void ChooseColumns()
+    {
+        var dialog = new ColumnsViewModel(Preferences.ListColumns);
+        if (!_ui.ChooseColumns(dialog)) return;
+        Preferences.ListColumns = dialog.Result;
+        ColumnsChanged?.Invoke(this, EventArgs.Empty);
+    }
 }

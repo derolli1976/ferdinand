@@ -1,4 +1,4 @@
-user_version=6
+user_version=7
 TABLE audit_log
   col id|INTEGER|0||1
   col at|TEXT|1||0
@@ -78,6 +78,10 @@ TABLE senders
   col updated_at|TEXT|1||0
 TABLE settings
   col key|TEXT|0||1
+  col value|TEXT|1||0
+TABLE user_settings
+  col user_name|TEXT|1||1
+  col key|TEXT|1||2
   col value|TEXT|1||0
 INDEX ix_audit_log_at: CREATE INDEX ix_audit_log_at ON audit_log(at)
 INDEX ix_audit_log_entity: CREATE INDEX ix_audit_log_entity ON audit_log(entity, entity_id, id)

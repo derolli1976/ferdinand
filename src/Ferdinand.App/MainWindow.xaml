@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Ferdinand.App.ViewModels"
+        xmlns:local="clr-namespace:Ferdinand.App"
         Style="{StaticResource FerdinandWindow}"
         Title="FERDInAND" Width="1240" Height="780" MinWidth="1000" MinHeight="500"
         WindowStartupLocation="CenterScreen">
@@ -12,9 +13,9 @@
         <KeyBinding Key="P" Modifiers="Control" Command="{Binding PrintCommand}" />
     </Window.InputBindings>
     <Window.Resources>
-        <!-- Rechtsklick auf einen Spaltenkopf der Rechnungsliste: Spalte „Zuletzt bearbeitet“ ein-/ausblenden -->
-        <ContextMenu x:Key="ColumnMenu" Opened="ColumnMenuOpened">
-            <MenuItem Header="Spalte „Zuletzt bearbeitet“ anzeigen" IsCheckable="True" Click="ToggleLastEditedColumn" />
+        <!-- Rechtsklick auf einen Spaltenkopf der Rechnungsliste: Spalten ein-/ausblenden und ordnen -->
+        <ContextMenu x:Key="ColumnMenu">
+            <MenuItem Header="Spalten auswählen…" Click="ChooseColumnsClick" />
         </ContextMenu>
         <!-- Symbole (Segoe MDL2 Assets, ab Windows 10 / Server 2019 vorhanden) -->
         <Style x:Key="Glyph" TargetType="TextBlock">
@@ -69,6 +70,7 @@
                 <Separator />
                 <MenuItem Header="Entwurf _löschen" InputGestureText="Entf" Command="{Binding DeleteDraftCommand}" />
                 <MenuItem Header="_Aktualisieren" InputGestureText="F5" Command="{Binding RefreshCommand}" />
+                <MenuItem Header="Spa_lten auswählen…" Command="{Binding ChooseColumnsCommand}" />
             </MenuItem>
             <MenuItem Header="_Stammdaten">
                 <MenuItem Header="_Absendefirmen…" Command="{Binding ShowSendersCommand}" />
@@ -227,7 +229,8 @@
             </Grid>
 
             <DataGrid x:Name="InvoiceGrid" Grid.Row="1" ItemsSource="{Binding Invoices}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False"
-                      IsReadOnly="True" SelectionMode="Single" CanUserSortColumns="True" PreviewKeyDown="GridPreviewKeyDown"
+                      IsReadOnly="True" SelectionMode="Single" CanUserSortColumns="True" CanUserReorderColumns="True" PreviewKeyDown="GridPreviewKeyDown"
+                      ColumnReordered="GridColumnReordered"
                       AutomationProperties.Name="Rechnungen">
                 <DataGrid.ColumnHeaderStyle>
                     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
@@ -258,12 +261,12 @@
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Nummer" Binding="{Binding Number}" Width="Auto" MinWidth="130">
+                    <DataGridTextColumn Header="Nummer" local:ListColumn.Key="number" Binding="{Binding Number}" Width="Auto" MinWidth="130">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold" /></Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="0.8*" MinWidth="150">
+                    <DataGridTextColumn Header="Art" local:ListColumn.Key="kind" Binding="{Binding Kind}" Width="0.8*" MinWidth="150">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -271,15 +274,19 @@
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="Datum" Binding="{Binding Date}" SortMemberPath="Summary.InvoiceDate" Width="Auto" MinWidth="104" />
-                    <DataGridTextColumn Header="Firma" Binding="{Binding SenderName}" Width="Auto" MinWidth="100" />
-                    <DataGridTextColumn Header="Empfänger" Binding="{Binding Recipient}" Width="*" MinWidth="160">
+                    <DataGridTextColumn Header="Datum" local:ListColumn.Key="date" Binding="{Binding Date}" SortMemberPath="Summary.InvoiceDate" Width="Auto" MinWidth="104" />
+                    <DataGridTextColumn Header="Firma" local:ListColumn.Key="sender" Binding="{Binding SenderName}" Width="Auto" MinWidth="100" />
+                    <DataGridTextColumn Header="Empfänger" local:ListColumn.Key="recipient" Binding="{Binding Recipient}" Width="*" MinWidth="160">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="Betrag" Binding="{Binding Amount}" SortMemberPath="Summary.GrossTotal" Width="Auto" MinWidth="112"
-                                        HeaderStyle="{StaticResource RightHeader}">
+                    <DataGridTextColumn Header="Betrag" local:ListColumn.Key="amount" Binding="{Binding Amount}" SortMemberPath="Summary.GrossTotal" Width="Auto" MinWidth="112">
+                        <DataGridTextColumn.HeaderStyle>
+                            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource RightHeader}">
+                                <Setter Property="ContextMenu" Value="{StaticResource ColumnMenu}" />
+                            </Style>
+                        </DataGridTextColumn.HeaderStyle>
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="HorizontalAlignment" Value="Right" />
@@ -287,7 +294,7 @@
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="250" MinWidth="250" CanUserSort="True">
+                    <DataGridTemplateColumn Header="Status" local:ListColumn.Key="status" SortMemberPath="Status" Width="250" MinWidth="250" CanUserSort="True">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -314,9 +321,22 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Versendet am" Binding="{Binding SentAt}" SortMemberPath="Summary.SentAt" Width="Auto" MinWidth="120" />
-                    <DataGridTextColumn x:Name="LastEditedColumn" Header="Zuletzt bearbeitet" Binding="{Binding LastEdited}"
+                    <DataGridTextColumn Header="Versendet am" local:ListColumn.Key="sent_at" Binding="{Binding SentAt}" SortMemberPath="Summary.SentAt" Width="Auto" MinWidth="120" />
+                    <DataGridTextColumn Header="Zuletzt bearbeitet" local:ListColumn.Key="last_edited" Binding="{Binding LastEdited}"
                                         SortMemberPath="LastEditedAt" Width="Auto" MinWidth="140" />
+                    <!-- Wählbare Spalten (Spalten auswählen…), standardmäßig ausgeblendet; Schlüssel siehe InvoiceListColumns -->
+                    <DataGridTextColumn Header="Kundennummer" local:ListColumn.Key="customer_number" Binding="{Binding CustomerNumber}" Width="Auto" MinWidth="110" />
+                    <DataGridTextColumn Header="Leistungsdatum" local:ListColumn.Key="service_date" Binding="{Binding ServiceDate}" SortMemberPath="ServiceDateSort" Width="Auto" MinWidth="110" />
+                    <DataGridTextColumn Header="Fällig am" local:ListColumn.Key="due_date" Binding="{Binding DueDate}" SortMemberPath="Summary.Details.DueDate" Width="Auto" MinWidth="100" />
+                    <DataGridTextColumn Header="Bestellnummer" local:ListColumn.Key="order_number" Binding="{Binding OrderNumber}" Width="Auto" MinWidth="110" />
+                    <DataGridTextColumn Header="Ihre Referenz" local:ListColumn.Key="buyer_reference" Binding="{Binding BuyerReference}" Width="Auto" MinWidth="110" />
+                    <DataGridTextColumn Header="Ansprechpartner" local:ListColumn.Key="contact_person" Binding="{Binding ContactPerson}" Width="Auto" MinWidth="120" />
+                    <DataGridTextColumn Header="Zahlungsbedingungen" local:ListColumn.Key="payment_terms" Binding="{Binding PaymentTerms}" Width="200" MinWidth="120" />
+                    <DataGridTextColumn Header="Lieferadresse" local:ListColumn.Key="delivery_address" Binding="{Binding DeliveryAddress}" Width="220" MinWidth="120" />
+                    <DataGridTextColumn Header="Ursprungsrechnung" local:ListColumn.Key="corrected_invoice" Binding="{Binding CorrectedInvoice}" Width="Auto" MinWidth="140" />
+                    <DataGridTextColumn Header="Preisart" local:ListColumn.Key="price_mode" Binding="{Binding PriceMode}" Width="Auto" MinWidth="80" />
+                    <DataGridTextColumn Header="Erstellt am" local:ListColumn.Key="created_at" Binding="{Binding CreatedAt}" SortMemberPath="Summary.Details.CreatedAt" Width="Auto" MinWidth="130" />
+                    <DataGridTextColumn Header="Finalisiert am" local:ListColumn.Key="finalized_at" Binding="{Binding FinalizedAt}" SortMemberPath="Summary.Details.FinalizedAt" Width="Auto" MinWidth="130" />
                 </DataGrid.Columns>
             </DataGrid>
 

@@ -24,6 +24,7 @@ internal abstract class SqlDialect
     public string InvoiceLines => Table("invoice_lines");
     public string InvoiceDocuments => Table("invoice_documents");
     public string AuditLog => Table("audit_log");
+    public string UserSettings => Table("user_settings");
 
     /// <summary>
     /// Der Server setzt Zeitpunkt, Benutzer und Rechner im Bearbeitungsprotokoll selbst (SQL Server); sonst schreibt sie
@@ -59,6 +60,15 @@ internal abstract class SqlDialect
 
     /// <summary>Setzt <c>@value</c> unter <c>@key</c> in der Tabelle <c>settings</c> (anlegen oder überschreiben).</summary>
     public abstract string UpsertSetting { get; }
+
+    /// <summary>
+    /// Benutzer der Tabelle <c>user_settings</c>: bei SQL Server der Login (<c>ORIGINAL_LOGIN()</c>, vom Programm nicht
+    /// wählbar), bei SQLite der Parameter <c>@user</c> (Windows-Anmeldename aus <see cref="Database.Actor"/>).
+    /// </summary>
+    public abstract string CurrentUser { get; }
+
+    /// <summary>Setzt <c>@value</c> unter <c>@key</c> für <see cref="CurrentUser"/> (anlegen oder überschreiben).</summary>
+    public abstract string UpsertUserSetting { get; }
 
     /// <summary>Unterabfrage mit den Zahlen eines JSON-Arrays (Parameter <paramref name="parameter"/>) als Spalte <c>value</c>.</summary>
     public abstract string JsonArrayValues(string parameter);

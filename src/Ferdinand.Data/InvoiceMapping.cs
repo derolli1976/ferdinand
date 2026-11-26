@@ -136,7 +136,11 @@ internal static class InvoiceMapping
         return new InvoiceSummary(r.Id, Enum.Parse<InvoiceStatus>(r.Status), Enum.Parse<InvoiceKind>(r.Kind), r.SenderId,
             r.Number, recipient.Address.Name, DbText.Date(r.InvoiceDate)!.Value,
             DbText.Dec(r.GrossTotal), DbText.Time(r.SentAt), r.IsCancellation != 0, r.CorrectedInvoiceNumber, state,
-            recipient.CustomerNumber);
+            recipient.CustomerNumber,
+            new InvoiceListDetails(DbText.Date(r.ServiceDate), DbText.Date(r.ServicePeriodStart), DbText.Date(r.ServicePeriodEnd),
+                DbText.Date(r.DueDate), r.OrderNumber, r.BuyerReference, r.ContactPerson, r.PaymentTerms,
+                DbText.FromJson<Address>(r.DeliveryAddress), DbText.Date(r.CorrectedInvoiceDate), Enum.Parse<PriceMode>(r.PriceMode),
+                DbText.Time(r.CreatedAt)!.Value, DbText.Time(r.FinalizedAt)));
     }
 
     public static LineSuggestion ToSuggestion(SuggestionRow r)

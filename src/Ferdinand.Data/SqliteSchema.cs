@@ -13,8 +13,28 @@ namespace Ferdinand.Data;
 /// </summary>
 internal static class SqliteSchema
 {
-    /// <summary>Schemaversion (<c>PRAGMA user_version</c>).</summary>
-    public const int Version = 6;
+    /// <summary>
+    /// Schemaversion (<c>PRAGMA user_version</c>). 6 = Bearbeitungsprotokoll (0.7.x); ab 7 gemeinsame Zählung mit
+    /// <see cref="SqlServerSchema.Version"/>: 7 = Einstellungen je Benutzer.
+    /// </summary>
+    public const int Version = 7;
+
+    /// <summary>
+    /// Einstellungen je Benutzer (ab Schema 7), z. B. die Spalten der Rechnungsliste. Benutzer ist der
+    /// Windows-Anmeldename (ohne Groß-/Kleinschreibung).
+    /// </summary>
+    private const string UserSettings = """
+
+        CREATE TABLE user_settings (
+            user_name  TEXT NOT NULL COLLATE NOCASE,    -- DOMÄNE\Benutzer
+            key        TEXT NOT NULL,
+            value      TEXT NOT NULL,
+            PRIMARY KEY (user_name, key)
+        );
+        """;
+
+    /// <summary>Umstellung von Schema 6 (FERDInAND 0.7.x) auf 7: Einstellungen je Benutzer.</summary>
+    public static string MigrateFrom6() => UserSettings;
 
     /// <summary>
     /// Bearbeitungsprotokoll (ab Schema 6): eine Zeile je ändernder Aktion, in derselben Transaktion wie die Änderung
@@ -43,8 +63,8 @@ internal static class SqliteSchema
         BEGIN SELECT RAISE(ABORT, '{SqlDialect.AuditLockedMessage}'); END;
         """;
 
-    /// <summary>Umstellung von Schema 5 (FERDInAND 0.5.1–0.6.x) auf 6: Bearbeitungsprotokoll.</summary>
-    public static string MigrateFrom5() => AuditLog();
+    /// <summary>Umstellung von Schema 5 (FERDInAND 0.5.1–0.6.x) auf 6 (Bearbeitungsprotokoll) und weiter auf 7.</summary>
+    public static string MigrateFrom5() => AuditLog() + MigrateFrom6();
 
     private static string LockTrigger()
     {
@@ -170,6 +190,6 @@ internal static class SqliteSchema
         WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) <> 'Draft'
         BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
 
-        """ + AuditLog();
+        """ + AuditLog() + UserSettings;
     }
 }

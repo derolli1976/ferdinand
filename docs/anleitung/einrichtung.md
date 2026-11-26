@@ -52,7 +52,8 @@ Modus („Nur für mich“ / „Für alle Benutzer“), Ordner und Version jeder
 aktualisiert wird; Moduswahl und Zielordner werden dann nicht abgefragt.
 Datenbank, Ablage und Einstellungen bleiben erhalten. Eine Datenbank einer älteren Version stellt FERDInAND beim
 ersten Start automatisch um und legt vorher eine Kopie im Datenordner an: von 0.3.0 `ferdinand.db.v4.bak`, von
-0.5.1–0.6.x `ferdinand.db.v5.bak` (Umstellung auf 0.7.0: Bearbeitungsprotokoll). Im Mehrbenutzerbetrieb stellt nicht
+0.5.1–0.6.x `ferdinand.db.v5.bak` (Umstellung auf 0.7.0: Bearbeitungsprotokoll), von 0.7.x `ferdinand.db.v6.bak`
+(Umstellung auf 0.8.0: Einstellungen je Benutzer, z. B. Spalten der Rechnungsliste). Im Mehrbenutzerbetrieb stellt nicht
 das Programm um, sondern die IT mit einem Update-Skript – **vor** dem Update der Arbeitsplätze (Kapitel
 „Mehrbenutzerbetrieb mit SQL Server“, Datensicherung und Notfälle). Ein Programm öffnet nur eine Datenbank mit dem Aufbau, den
 es kennt; passt er nicht (z. B. weil eine neuere Version sie bereits umgestellt hat), meldet es „Die Datenbank … kann
@@ -274,6 +275,18 @@ Aktion wurde nicht ausgeführt.“ Nach einer Unterbrechung genügt es, die Akti
   Schemaversion 2 abgeschlossen“. Steht die Datenbank nicht auf Version 1, bricht es ohne Änderung ab; geht etwas
   schief, nimmt es alles zurück. Danach FERDInAND auf allen Arbeitsplätzen aktualisieren.
 
+  **Update von 0.7.x auf 0.8.0:** genauso mit `ferdinand-update-v7.sql`:
+
+  ```
+  sqlcmd -S sql01 -d Ferdinand -E -i ferdinand-update-v7.sql
+  ```
+
+  Das Skript legt die Tabelle `ferdinand.user_settings` an (Einstellungen je Benutzer, z. B. die Spalten der
+  Rechnungsliste; den Benutzer trägt der Server ein) und meldet „Update auf Schemaversion 7 abgeschlossen“. Ab 0.8.0
+  zählen beide Betriebsarten dieselbe Schemaversion, deshalb springt SQL Server von 2 auf 7. Steht die Datenbank
+  nicht auf Version 2, bricht es ohne Änderung ab. Wer von 0.6.x kommt, führt zuerst `ferdinand-update-v2.sql` und
+  dann `ferdinand-update-v7.sql` aus.
+
 ## Bearbeitungsprotokoll
 
 Ab Version 0.7.0 hält FERDInAND jede Änderung fest – in beiden Betriebsarten: Rechnungen (angelegt, geändert,
@@ -450,12 +463,13 @@ im Demo-Modus“). Für die Einrichtung wichtig:
 | `<Ablage>\<Firma>\<Jahr>\<Nummer>.pdf` | finalisierte Rechnungen, schreibgeschützt |
 | `<Datenordner>\ferdinand.db.v4.bak` | Kopie der Datenbank vor der Umstellung einer Datenbank von Version 0.3.0 |
 | `<Datenordner>\ferdinand.db.v5.bak` | Kopie der Datenbank vor der Umstellung von 0.5.1–0.6.x auf 0.7.0 (Bearbeitungsprotokoll) |
+| `<Datenordner>\ferdinand.db.v6.bak` | Kopie der Datenbank vor der Umstellung von 0.7.x auf 0.8.0 (Einstellungen je Benutzer) |
 | `<Datenordner>\pin-reset` | Notfall-Freigabe: entfernt beim nächsten Start die Admin-PIN (wird danach gelöscht; nur Einzelplatz) |
 | Schema `ferdinand` auf dem SQL Server | Datenbank im Mehrbenutzerbetrieb, mit den PDFs der finalisierten Rechnungen |
 | `%LOCALAPPDATA%\Programs\Ferdinand` bzw. `C:\Program Files\Ferdinand` | Programmordner (nur für mich bzw. für alle Benutzer); darin `Hilfe\` mit den Anleitungen und `SQL\` mit dem Einrichtungsskript |
 | `C:\ProgramData\Ferdinand\ferdinand.settings.json` | Datenbank und Speicherorte für alle Benutzer des Rechners (optional) |
 | `%APPDATA%\Ferdinand\settings.json` | Datenbank und Speicherorte des einzelnen Benutzers |
-| `%APPDATA%\Ferdinand\ui.json` | persönliche Anzeige (z. B. ausgeblendete Spalte „Zuletzt bearbeitet“) |
+| `%APPDATA%\Ferdinand\ui.json` | nur bis 0.7.x: ausgeblendete Spalte „Zuletzt bearbeitet“; ab 0.8.0 stehen die Spalten je Benutzer in der Datenbank (die Einstellung wird einmal übernommen) |
 | `%LOCALAPPDATA%\Ferdinand` | Zwischenspeicher der Vorschau (alte Dateien werden beim Start gelöscht) |
 | `%TEMP%\Ferdinand` | Vorschauen, Druckkopien und vorübergehende Kopien von PDFs aus der Datenbank (nach 12 Stunden beim Start gelöscht) |
 

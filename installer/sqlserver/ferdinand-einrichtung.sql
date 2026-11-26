@@ -183,11 +183,19 @@ BEGIN
 END
 GO
 
+CREATE TABLE ferdinand.user_settings (
+    user_name  nvarchar(256) COLLATE Latin1_General_100_CI_AS NOT NULL CONSTRAINT df_user_settings_user DEFAULT ORIGINAL_LOGIN(),
+    "key"      nvarchar(200) COLLATE Latin1_General_100_CS_AS NOT NULL,
+    value      nvarchar(max) COLLATE Latin1_General_100_CS_AS NOT NULL,
+    CONSTRAINT pk_user_settings PRIMARY KEY (user_name, "key")
+);
+GO
+
 CREATE ROLE ferdinand_benutzer AUTHORIZATION dbo;
 GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::ferdinand TO ferdinand_benutzer;
 DENY INSERT, UPDATE, DELETE ON ferdinand.schema_info TO ferdinand_benutzer;
 DENY UPDATE, DELETE ON ferdinand.audit_log TO ferdinand_benutzer;
-INSERT INTO ferdinand.schema_info (version) VALUES (2);
+INSERT INTO ferdinand.schema_info (version) VALUES (7);
 GO
 
 SET NOEXEC OFF;

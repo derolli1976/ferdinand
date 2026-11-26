@@ -25,8 +25,9 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - **Bearbeitungsprotokoll** (L1–L4, Konzept 3.6 und Kapitel 13) ist fertig und mit v0.7.0 auf dem Terminal Server
   getestet (2026-11-26, Update von 0.6.0 mit SQLite und SQL Server, Protokoll mit zwei Benutzern, ohne Auffälligkeiten).
   Präsentation am 2026-11-27, danach Entscheidung über 1.0.0.
-- **Geplant vor 1.0.0** (Konzept Kapitel 13): S1 globale Suche und Empfängerfilter erledigt; offen: S2 Spaltenauswahl je Benutzer
-  in der Datenbank, S3 Auswertungssichten (SQL Server), S4 gemeinsame Schemaversion 7 (SQLite 6 → 7, SQL Server 2 → 7), Doku, 0.8.0.
+- **Geplant vor 1.0.0** (Konzept Kapitel 13): S1 globale Suche und Empfängerfilter sowie S2 Spaltenauswahl je
+  Benutzer (mit gemeinsamer Schemaversion 7) erledigt; offen: S3 Auswertungssichten (SQL Server, ergänzen Version 7),
+  Rest von S4 (Bildschirmfotos, 0.8.0, Prüfliste Terminal Server).
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
   `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt). Eine LocalDB-Instanz ohne
@@ -69,18 +70,24 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
 
 ## Fallstricke
 
-- **Datenbankschema (SQLite):** Schemaversion 6 (ab 0.7.0, Bearbeitungsprotokoll); im Einsatz ist noch 5 (0.5.1–0.6.x).
-  Die Struktur einer neuen Datenbank ist per `SchemaCompatibilityTests` gegen
-  `tests/Ferdinand.Data.Tests/schema-v6.txt` fixiert. Jede Schemaänderung braucht eine neue Version, eine Migration in
+- **Gemeinsame Schemaversion:** Ab 7 (0.8.0) tragen SQLite und SQL Server **dieselbe** Nummer (ein Test prüft das).
+  Jede Schemaänderung erhöht beide, auch wenn sich nur eine Datenbank ändert. Im Einsatz sind noch SQLite 6 und SQL
+  Server 2 (0.7.0); Version 7 ist bis zum Release von 0.8.0 nirgends im Einsatz und darf bis dahin noch ergänzt
+  werden (S3: Sichten).
+- **Datenbankschema (SQLite):** Die Struktur einer neuen Datenbank ist per `SchemaCompatibilityTests` gegen
+  `tests/Ferdinand.Data.Tests/schema-v7.txt` fixiert. Jede Schemaänderung braucht eine neue Version, eine Migration in
   `SqliteDatabase.EnsureCreated` (vorher Sicherung `ferdinand.db.v<alt>.bak`) und eine neue Momentaufnahme.
-  Migrationen: 4 (0.3.0) → 5 → 6, getestet mit `schema-v4.db`; 5 → 6, getestet mit `schema-v5.db` (von 0.6.0 angelegt).
-  Nie Migrationen entfernen, solange eine Datenbank dieses Standes im Einsatz sein kann – vorher beim Nutzer nachfragen.
+  Migrationen: 4 (0.3.0) → 5 → 6 → 7, getestet mit `schema-v4.db`; 5 → …, mit `schema-v5.db` (von 0.6.0 angelegt);
+  6 → 7, mit `schema-v6.db` (vom Stand 0.7.0 angelegt, mit Protokoll). Vor einer neuen Version eine Fixture der
+  bisherigen anlegen (mit dem alten Code, z. B. per kurzzeitigem Hilfstest). Nie Migrationen entfernen, solange eine
+  Datenbank dieses Standes im Einsatz sein kann – vorher beim Nutzer nachfragen.
 - **SQL Server** (Schema `ferdinand`, Version in `schema_info`, Kapitel 3.4 im Konzept): Das Programm führt keine DDL
   aus. Strukturänderungen brauchen eine neue `SqlServerSchema.Version`, ein Update-Skript für die IT
-  (`installer/sqlserver/ferdinand-update-v<neu>.sql`, aus `SqlServerSchema.UpdateScriptV…` erzeugt, mit `XACT_ABORT`
-  und Versionsprüfung) und neue Momentaufnahmen (`sqlserver-schema-v*.txt`, Einrichtungsskript). Getestet wird das
-  Update gegen das eingefrorene alte Einrichtungsskript (`tests/Ferdinand.Data.Tests/ferdinand-einrichtung-v1.sql`).
-  Version 2 = Bearbeitungsprotokoll (ab 0.7.0), im Einsatz ist noch 1. Nur Sprachmittel von SQL Server 2019 verwenden
+  (`installer/sqlserver/ferdinand-update-v<neu>.sql`, aus `SqlServerSchema.UpdateScriptV…` über `UpdateScript`
+  erzeugt, mit `XACT_ABORT` und Versionsprüfung) und neue Momentaufnahmen (`sqlserver-schema-v*.txt`,
+  Einrichtungsskript). Vor der Änderung das aktuelle Einrichtungsskript als `tests/Ferdinand.Data.Tests/
+  ferdinand-einrichtung-v<alt>.sql` einfrieren (vorhanden: v1, v2) – dagegen wird das Update getestet; die alten
+  Momentaufnahmen (`sqlserver-schema-v1.txt`, `-v2.txt`) bleiben. Nur Sprachmittel von SQL Server 2019 verwenden
   (kein `IS DISTINCT FROM`, kein `RTRIM` mit Zeichenliste).
 - Momentaufnahmen nicht parallel zu anderen Schematests neu schreiben: Mit `FERDINAND_UPDATE_SNAPSHOTS=1` können
   Migrationstests fehlschlagen, weil die Datei gerade geschrieben wird – danach normal wiederholen.

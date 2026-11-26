@@ -33,6 +33,8 @@ public interface IUiService
     void ShowAbout(ViewModels.AboutViewModel about);
     /// <summary>Fenster „Protokoll“ (Bearbeitungsprotokoll, modal).</summary>
     void ShowAuditLog(ViewModels.AuditLogViewModel log);
+    /// <summary>Dialog „Spalten auswählen“ (modal); <c>true</c> bei OK, das Ergebnis steht dann im ViewModel.</summary>
+    bool ChooseColumns(ViewModels.ColumnsViewModel columns);
     /// <summary>
     /// Fragt eine PIN ab (verdeckte Eingabe). Mit <paramref name="confirm"/> zusätzlich ein Feld zur Wiederholung –
     /// stimmen beide nicht überein, meldet der Dialog das selbst. <c>null</c> bei Abbruch.

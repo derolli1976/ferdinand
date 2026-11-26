@@ -39,6 +39,12 @@ internal sealed class SqliteDialect : SqlDialect
     public override string UpsertSetting =>
         $"INSERT INTO {Settings} (\"key\", value) VALUES (@key, @value) ON CONFLICT(\"key\") DO UPDATE SET value = excluded.value;";
 
+    public override string CurrentUser => "@user";
+
+    public override string UpsertUserSetting =>
+        $"INSERT INTO {UserSettings} (user_name, \"key\", value) VALUES (@user, @key, @value) " +
+        "ON CONFLICT(user_name, \"key\") DO UPDATE SET value = excluded.value;";
+
     public override string JsonArrayValues(string parameter) => $"SELECT value FROM json_each({parameter})";
 
     public override string JsonValue(string column, string path) => $"json_extract({column}, '{path}')";

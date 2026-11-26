@@ -7,7 +7,15 @@ public sealed record InvoiceSummary(
     long Id, InvoiceStatus Status, InvoiceKind Kind, long SenderId, string? Number,
     string RecipientName, DateOnly InvoiceDate, decimal GrossTotal, DateTimeOffset? SentAt,
     bool IsCancellation = false, string? CorrectedInvoiceNumber = null, CorrectionState CorrectionState = CorrectionState.None,
-    string? CustomerNumber = null);
+    string? CustomerNumber = null, InvoiceListDetails? Details = null);
+
+/// <summary>
+/// Weitere Kopfdaten für wählbare Spalten der Rechnungsliste (Liste je Benutzer, siehe <c>InvoiceListColumns</c>).
+/// </summary>
+public sealed record InvoiceListDetails(
+    DateOnly? ServiceDate, DateOnly? ServicePeriodStart, DateOnly? ServicePeriodEnd, DateOnly? DueDate,
+    string? OrderNumber, string? BuyerReference, string? ContactPerson, string? PaymentTerms, Address? DeliveryAddress,
+    DateOnly? CorrectedInvoiceDate, PriceMode PriceMode, DateTimeOffset CreatedAt, DateTimeOffset? FinalizedAt);
 
 /// <summary>Zuletzt verwendete Position (Vorschlagsliste, kein Artikelstamm).</summary>
 /// <param name="PriceMode">Preisart der Rechnung, aus der die Position stammt (Vorschläge nur aus derselben Preisart).</param>

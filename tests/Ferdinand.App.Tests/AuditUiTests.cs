@@ -119,18 +119,6 @@ public sealed class AuditUiTests : AppTestContext
         Assert.NotNull(row.LastEditedAt);
     }
 
-    [Fact]
-    public void ColumnPreference_IsRemembered()
-    {
-        var file = Path.Combine(Dir, "ui.json");
-        var prefs = new UiPreferences(file);
-        Assert.True(prefs.ShowLastEditedColumn);
-        prefs.ShowLastEditedColumn = false;
-        Assert.False(new UiPreferences(file).ShowLastEditedColumn);
-        File.WriteAllText(file, "kaputt");
-        Assert.True(new UiPreferences(file).ShowLastEditedColumn); // defekte Datei: Standard
-    }
-
     // ------------------------------------------------------------------ Fenster „Protokoll“
 
     [Fact]
