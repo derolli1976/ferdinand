@@ -50,8 +50,11 @@ unter **Hilfe → Über FERDInAND…**. Benutzerbezogene Hilfsdaten (Vorschau-Zw
 im selben Modus und Ordner. Findet er eine vorhandene Installation, zeigt er zuerst die Seite **„Update“** mit
 Modus („Nur für mich“ / „Für alle Benutzer“), Ordner und Version jeder gefundenen Installation und welche davon
 aktualisiert wird; Moduswahl und Zielordner werden dann nicht abgefragt.
-Datenbank, Ablage und Einstellungen bleiben erhalten. Eine Datenbank von Version 0.3.0 stellt FERDInAND beim
-ersten Start automatisch um; vorher legt es die Kopie `ferdinand.db.v4.bak` im Datenordner an. Ein Programm öffnet nur eine Datenbank mit dem Aufbau, den
+Datenbank, Ablage und Einstellungen bleiben erhalten. Eine Datenbank einer älteren Version stellt FERDInAND beim
+ersten Start automatisch um und legt vorher eine Kopie im Datenordner an: von 0.3.0 `ferdinand.db.v4.bak`, von
+0.5.1–0.6.x `ferdinand.db.v5.bak` (Umstellung auf 0.7.0: Bearbeitungsprotokoll). Im Mehrbenutzerbetrieb stellt nicht
+das Programm um, sondern die IT mit einem Update-Skript – **vor** dem Update der Arbeitsplätze (Kapitel
+„Mehrbenutzerbetrieb mit SQL Server“, Datensicherung und Notfälle). Ein Programm öffnet nur eine Datenbank mit dem Aufbau, den
 es kennt; passt er nicht (z. B. weil eine neuere Version sie bereits umgestellt hat), meldet es „Die Datenbank … kann
 mit dieser Programmversion nicht geöffnet werden“ und beendet sich. Bei einem Update deshalb **alle Benutzer**
 gleichzeitig aktualisieren. Im Mehrbenutzerbetrieb gilt zusätzlich: Hat eine neuere Version Daten geschrieben, die
@@ -260,7 +263,35 @@ Aktion wurde nicht ausgeführt.“ Nach einer Unterbrechung genügt es, die Akti
   `DELETE FROM ferdinand.settings WHERE "key" = N'admin_pin';`
 - **Updates**: alle Benutzer gleichzeitig aktualisieren. Ändert eine neue Version die Struktur der Datenbank, liegt
   ihr ein Update-Skript für die IT bei; bis es ausgeführt ist, meldet FERDInAND beim Start „Bitte die IT bitten, das
-  Update-Skript auszuführen“.
+  Update-Skript auszuführen“. **Update von 0.6.x auf 0.7.0:** alle Benutzer FERDInAND beenden lassen, die Datenbank
+  sichern und mit `db_owner`-Rechten `ferdinand-update-v2.sql` ausführen (Programmordner `SQL\` bzw. GitHub-Release):
+
+  ```
+  sqlcmd -S sql01 -d Ferdinand -E -i ferdinand-update-v2.sql
+  ```
+
+  Das Skript legt das Bearbeitungsprotokoll an, ändert keine vorhandenen Daten und meldet „Update auf
+  Schemaversion 2 abgeschlossen“. Steht die Datenbank nicht auf Version 1, bricht es ohne Änderung ab; geht etwas
+  schief, nimmt es alles zurück. Danach FERDInAND auf allen Arbeitsplätzen aktualisieren.
+
+## Bearbeitungsprotokoll
+
+Ab Version 0.7.0 hält FERDInAND jede Änderung fest – in beiden Betriebsarten: Rechnungen (angelegt, geändert,
+gelöscht, finalisiert, als versendet markiert, Datei wiederhergestellt), Absendefirmen samt Briefbogen und Layout,
+Empfänger und Einstellungen. Jeder Eintrag enthält Zeitpunkt, Benutzer, Rechner und die geänderten Felder mit altem
+und neuem Wert. Die Benutzer sehen das in der Rechnungsmaske, bei Absendefirmen und Empfängern und unter
+**Datei → Protokoll…** (Bedienungsanleitung, „Bearbeitungshistorie und Protokoll“).
+
+- **Wer:** die Windows-Anmeldung (`DOMÄNE\Benutzer`). Als Rechner steht auf dem Terminal Server der Name des
+  Arbeitsplatzes, von dem aus die Sitzung läuft. Im Mehrbenutzerbetrieb setzt der SQL Server Benutzer und Zeitpunkt
+  selbst – das Programm kann sie nicht vortäuschen.
+- **Unveränderbar:** Einträge lassen sich weder ändern noch löschen (Sperr-Trigger in der Datenbank; im
+  Mehrbenutzerbetrieb hat die Rolle `ferdinand_benutzer` dafür auch keine Rechte). Das Protokoll wächst mit; bei
+  wenigen Benutzern bleibt es klein.
+- **Geheimes:** Die Admin-PIN erscheint nur als „•••“, ein Briefbogen nur mit Dateiname, Größe und Prüfsumme.
+- **Ältere Daten:** Was vor 0.7.0 angelegt wurde, hat keine Einträge; die Historie zeigt dann „vor Einführung des
+  Protokolls angelegt“.
+- **Demo-Modus:** Dort steht immer der erfundene Bearbeiter `MUSTER\mmuster`.
 
 ## Absendefirmen anlegen
 
@@ -418,11 +449,13 @@ im Demo-Modus“). Für die Einrichtung wichtig:
 | `<Datenordner>\ferdinand.lock` | Sperrdatei (nur eine Person gleichzeitig) |
 | `<Ablage>\<Firma>\<Jahr>\<Nummer>.pdf` | finalisierte Rechnungen, schreibgeschützt |
 | `<Datenordner>\ferdinand.db.v4.bak` | Kopie der Datenbank vor der Umstellung einer Datenbank von Version 0.3.0 |
+| `<Datenordner>\ferdinand.db.v5.bak` | Kopie der Datenbank vor der Umstellung von 0.5.1–0.6.x auf 0.7.0 (Bearbeitungsprotokoll) |
 | `<Datenordner>\pin-reset` | Notfall-Freigabe: entfernt beim nächsten Start die Admin-PIN (wird danach gelöscht; nur Einzelplatz) |
 | Schema `ferdinand` auf dem SQL Server | Datenbank im Mehrbenutzerbetrieb, mit den PDFs der finalisierten Rechnungen |
 | `%LOCALAPPDATA%\Programs\Ferdinand` bzw. `C:\Program Files\Ferdinand` | Programmordner (nur für mich bzw. für alle Benutzer); darin `Hilfe\` mit den Anleitungen und `SQL\` mit dem Einrichtungsskript |
 | `C:\ProgramData\Ferdinand\ferdinand.settings.json` | Datenbank und Speicherorte für alle Benutzer des Rechners (optional) |
 | `%APPDATA%\Ferdinand\settings.json` | Datenbank und Speicherorte des einzelnen Benutzers |
+| `%APPDATA%\Ferdinand\ui.json` | persönliche Anzeige (z. B. ausgeblendete Spalte „Zuletzt bearbeitet“) |
 | `%LOCALAPPDATA%\Ferdinand` | Zwischenspeicher der Vorschau (alte Dateien werden beim Start gelöscht) |
 | `%TEMP%\Ferdinand` | Vorschauen, Druckkopien und vorübergehende Kopien von PDFs aus der Datenbank (nach 12 Stunden beim Start gelöscht) |
 

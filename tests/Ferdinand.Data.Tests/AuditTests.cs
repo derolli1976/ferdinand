@@ -108,6 +108,27 @@ public abstract class AuditTests : IDisposable
     }
 
     [Fact]
+    public void ContactPerson_IsLoggedOnce_NotAgainAsRecipientDefault()
+    {
+        // Die Maske spiegelt den Ansprechpartner in Recipient.DefaultContact – das darf keinen zweiten Eintrag ergeben.
+        var draft = Draft();
+        var id = _invoices.CreateDraft(draft with
+        {
+            ContactPerson = "Frau Beispiel", Recipient = draft.Recipient with { DefaultContact = "Frau Beispiel" },
+        });
+        var invoice = _invoices.Get(id)!;
+        _invoices.UpdateDraft(invoice with
+        {
+            ContactPerson = "Herr Muster", Recipient = invoice.Recipient with { DefaultContact = "Herr Muster" },
+        });
+
+        var entries = Invoice(id);
+        Assert.Equal("Frau Beispiel", Change(entries[0], "ContactPerson").New);
+        Assert.Equal(new AuditChange("ContactPerson", "Frau Beispiel", "Herr Muster"), Assert.Single(entries[1].Changes));
+        Assert.DoesNotContain(entries.SelectMany(e => e.Changes), c => c.Field == "Recipient.DefaultContact");
+    }
+
+    [Fact]
     public void ConflictOrLockedInvoice_WritesNoEntry()
     {
         var id = _invoices.CreateDraft(Draft());

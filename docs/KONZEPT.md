@@ -717,7 +717,11 @@ Rechnungen, die vor der Einführung entstanden sind, haben keine Historie.
 | L4 | Anleitungen, Bildschirmfotos, Konzept, Version 0.7.0, Prüfliste für den Terminal Server |
 
 **Stand 2026-11-26:** L1 bis L3 erledigt (Schema 6 bzw. 2 mit `audit_log`, Migration SQLite 5 → 6, Update-Skript SQL Server
-1 → 2; Protokollierung aller ändernden Abläufe und Anzeige in der Oberfläche, Kapitel 3.6). Offen: L4.
+1 → 2; Protokollierung aller ändernden Abläufe und Anzeige in der Oberfläche, Kapitel 3.6). L4 erledigt: Anleitungen
+(„Bearbeitungshistorie und Protokoll“ in „Bedienung“, Update auf 0.7.0 und „Bearbeitungsprotokoll“ in „Einrichtung“),
+alle Bildschirmfotos neu (zusätzlich Historie und Protokollfenster), Version 0.7.0. **Offen: Test auf dem Terminal
+Server** nach `docs/TESTPLAN-0.7.md` (Update von 0.6.0 auf beiden Wegen, Protokoll mit zwei Benutzern); die Prüfliste
+wird danach entfernt.
 
 **Geplant: Mehrbenutzerbetrieb mit SQL Server** (Entscheidungen in Kapitel 12; Schätzung 17–28 Personentage inkl. PDF-Ablage in der Datenbank):
 
@@ -734,15 +738,11 @@ Rechnungen, die vor der Einführung entstanden sind, haben keine Historie.
 Personen arbeiten“ in „Bedienung“), Bildschirmfotos (`screenshots.ps1` erzeugt die SQL-Server-Bilder mit einer
 temporären LocalDB-Datenbank), Installer (Einrichtungsskript unter `SQL\`, auch im Release) und Programmname
 „FERDInAND“ erledigt. **Test auf dem Terminal Server** mit v0.6.0 nach `docs/TESTPLAN-SQLSERVER.md` am 2026-11-26
-ohne Auffälligkeiten abgeschlossen; damit ist M5 erledigt (die Prüfliste kann entfernt werden). 1.0.0 bei
-Auslieferung, nach dem Bearbeitungsprotokoll (L1–L4).
+ohne Auffälligkeiten abgeschlossen; damit ist M5 erledigt (Prüfliste entfernt). 1.0.0 bei Auslieferung, nach dem
+Bearbeitungsprotokoll (L1–L4).
 
 Release-Probelauf mit M4b grün (2026-11-25, Tests 13:49 min). Danach Testlaufzeit verkürzt (Pool von
 Testdatenbanken, Mustang-JIT): lokal 8 min → 1,5 min, auf dem Runner 13:49 → 3:37 min (gesamte Action 17:23 → 6:41 min).
-
-Hinweis: Die Bildschirmfotos zeigen noch „Ferdinand“ in den Fenstertiteln (vor der Umbenennung erzeugt; laut Nutzer
-nicht nötig zu erneuern). Beim nächsten Lauf von `screenshots.ps1` werden sie aktualisiert.
-
 **Fachlich mit der Steuerberatung zu bestätigen:**
 
 - Variante (b) weist in etwa jedem sechsten Fall eine USt aus, die 1 Cent über der im Brutto enthaltenen liegt

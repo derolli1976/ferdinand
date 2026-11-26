@@ -60,6 +60,8 @@ Nach dem Start sehen Sie oben das **Menü**, darunter die **Werkzeugleiste** mit
   Rechnung storniert oder korrigiert worden, steht daneben ein orangefarbenes Etikett: „storniert“, „teilweise
   korrigiert“ oder „vollständig korrigiert“.
 - **Versendet am**: Datum, an dem Sie die Rechnung als versendet markiert haben.
+- **Zuletzt bearbeitet**: wer die Rechnung zuletzt geändert hat und wann, z. B. „mmuster, 26.11. 14:32“ (siehe
+  „Bearbeitungshistorie und Protokoll“). Ein Rechtsklick auf eine Spaltenüberschrift blendet die Spalte aus oder ein.
 
 Ein Klick auf eine Spaltenüberschrift sortiert die Liste danach, ein zweiter Klick umgekehrt. **Doppelklick** oder
 **Eingabetaste** öffnet die markierte Rechnung. Mit der **rechten Maustaste** auf eine Zeile erscheinen alle
@@ -87,6 +89,7 @@ markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen au�
 | Datei | Neue Rechnung (Strg+N) | Öffnet eine leere Rechnungsmaske. |
 | | Ablage öffnen | Öffnet den Ordner mit allen abgelegten Rechnungen im Explorer. |
 | | Datenbank und Speicherorte… | Datenbank (Datenordner oder SQL Server) und Ablage ändern (siehe Anleitung „Einrichtung“). |
+| | Protokoll… | Wer hat wann was geändert – für alle Rechnungen, Firmen, Empfänger und Einstellungen, mit Filtern und Excel-Export. |
 | | PDF-Ablage (alle Benutzer)… | Nur im Mehrbenutzerbetrieb, für die Einrichtung: PDFs in Datenbank und Datei oder nur in der Datenbank. |
 | | Rechnungsliste ▸ Als Excel exportieren… / Als PDF speichern… / Drucken… | Die Rechnungsliste exportieren oder drucken (siehe „Rechnungsliste exportieren und drucken“). |
 | | Beenden | Schließt das Programm. |
@@ -539,6 +542,30 @@ Ablage oder wurde sie verändert, bietet FERDInAND an, sie aus der Datenbank wie
 „Einstellungen ändern“ und „Beenden“ an; während der Arbeit erscheint „Die Datenbank … ist gerade nicht erreichbar.
 Die Aktion wurde nicht ausgeführt.“ Wiederholen Sie die Aktion nach einem Moment; hält die Störung an, bitte die IT
 verständigen.
+
+## Bearbeitungshistorie und Protokoll
+
+FERDInAND hält jede Änderung fest: wer (Windows-Anmeldung und Rechner) wann was geändert hat – an Rechnungen,
+Absendefirmen, Empfängern und Einstellungen. Das Protokoll lässt sich nicht ändern oder löschen, auch nicht von der
+Einrichtung.
+
+**In der Rechnungsmaske** steht unten links „Zuletzt bearbeitet von … am …“. Am Ende der Eingabefelder klappt
+**Bearbeitungshistorie** alle Einträge auf, die neuesten oben: Zeitpunkt, Benutzer, Aktion (angelegt, geändert,
+finalisiert, als versendet markiert …) und darunter jede Änderung als „Feld: alt → neu“. Beim Anlegen stehen dort die
+Anfangswerte. Dieselbe Zeile und dieselbe Historie zeigen die Fenster **Absendefirmen** und **Empfänger** für den
+gewählten Eintrag. Rechnungen aus der Zeit vor dem Protokoll (vor Version 0.7.0) haben keine Einträge.
+
+![Bearbeitungshistorie](bilder/b17-historie.png)
+*Abb. 17: Bearbeitungshistorie eines Entwurfs – zuerst angelegt, dann die Bestellnummer geändert*{.bild}
+
+**Datei → Protokoll…** zeigt alle Einträge in einem Fenster, die neuesten oben. Eingrenzen lässt sich nach
+**Zeitraum** (vorbelegt: die letzten 30 Tage), **Benutzer**, **Art** (Rechnung, Absendefirma, Empfänger,
+Einstellung) und einem **Suchbegriff** (z. B. Rechnungsnummer, Kunde oder ein geänderter Wert). Unten stehen alle
+Änderungen des markierten Eintrags. So lässt sich auch nachvollziehen, wer einen Entwurf gelöscht hat – sein Inhalt
+steht im Protokoll. **Als Excel exportieren…** speichert die angezeigten Einträge.
+
+![Protokoll](bilder/b18-protokoll.png)
+*Abb. 18: Datei → Protokoll – alle Änderungen mit Filtern*{.bild}
 
 ## Häufige Meldungen
 

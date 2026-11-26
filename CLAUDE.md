@@ -15,15 +15,16 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Brutto- oder Nettopreise je Absendefirma (Standard brutto), Einheit „1000 Stück“, max. 3 Positionen, einseitige
   Rechnungen.
 
-## Projektstand (Stand 2026-11-24)
+## Projektstand (Stand 2026-11-26)
 
 - Funktional vollständig für den ersten Einsatz; auf dem Terminal Server getestet. Noch **nicht an Kunden
   ausgeliefert**. Releases v0.1.0–v0.5.1 gibt es auf GitHub; 1.0.0 bei Auslieferung.
 - Review und Refactoring (Altlasten, Fehler, Struktur, Doku) sind abgeschlossen.
 - **Mehrbenutzerbetrieb mit SQL Server** (M1–M5) ist fertig und mit v0.6.0 auf dem Terminal Server getestet
   (2026-11-26, ohne Auffälligkeiten).
-- **Vor 1.0.0: Bearbeitungsprotokoll**, Phasen L1–L4 (Plan in `docs/KONZEPT.md` Kapitel 13). L1 (Datenmodell)
-  bis L3 (Protokollierung und Oberfläche, Konzept 3.6) sind fertig; L4 (Anleitungen, Bilder, 0.7.0) wartet auf Freigabe.
+- **Vor 1.0.0: Bearbeitungsprotokoll**, Phasen L1–L4 (Plan in `docs/KONZEPT.md` Kapitel 13). L1 bis L4 sind
+  fertig (Konzept 3.6), Version 0.7.0; offen ist der Test auf dem Terminal Server nach `docs/TESTPLAN-0.7.md`
+  (danach Prüfliste entfernen, Ergebnis ins Konzept).
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
   `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt). Eine LocalDB-Instanz ohne

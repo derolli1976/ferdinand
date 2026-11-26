@@ -131,6 +131,9 @@ if ($Publish) {
     & dotnet publish (Join-Path $Repo 'src\Ferdinand.App') -c Release -r win-x64 --self-contained -o $app | Out-Null
 }
 if (Test-Path $data) { Remove-Item -Recurse -Force $data }
+# Ablage der SQL-Server-Bilder aus einem früheren Lauf (sonst gelten die PDFs als „in der Datenbank nicht bekannt“)
+$sqlRoot = Split-Path $sqlArchive
+if (Test-Path $sqlRoot) { Remove-Item -Recurse -Force $sqlRoot }
 Write-Host "Demodaten …"
 & dotnet run --project (Join-Path $Repo 'tools\DemoData') -- $data | Out-Null
 $settingsFile = Join-Path $app 'ferdinand.settings.json'
@@ -272,6 +275,31 @@ Start-Sleep -Milliseconds 400
 [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')     # Starthinweis bestätigen
 Resize $main 1800 1100
 Shot $main 'b13-demo-modus.png'
+
+# ---------------------------------------------------------------- Bearbeitungshistorie und Protokoll
+# Im Demo-Modus: Bearbeiter ist der erfundene MUSTER\mmuster, nie der echte Windows-Login dieses Rechners
+SelectRow $main "RE-$y-0105"
+Click $main 'Öffnen'
+$editor = Find $A::RootElement "Rechnung RE-$y-0105 (Entwurf) (Demo)" $CT::Window
+Resize $editor 1900 1250
+Start-Sleep -Seconds 5
+(Find $editor 'Bestellnummer' $CT::Edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('BEST-4712')
+Click $editor 'Speichern'
+Start-Sleep -Seconds 2
+(Find $editor 'Bearbeitungshistorie').GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+Start-Sleep -Milliseconds 800
+$scroll = $editor.FindAll($T::Descendants, (Cond $A::ControlTypeProperty $CT::Pane)) |
+    Where-Object { $_.GetSupportedPatterns() -contains [System.Windows.Automation.ScrollPattern]::Pattern } | Select-Object -First 1
+if ($scroll) { $scroll.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).SetScrollPercent(-1, 100) }
+Shot $editor 'b17-historie.png'
+CloseWin $editor
+
+Menu $main 'Datei' 'Protokoll…'
+$log = Find $A::RootElement 'Protokoll (Demo)' $CT::Window
+Resize $log 1500 900
+Shot $log 'b18-protokoll.png'
+CloseWin $log
+
 CloseWin $main                         # regulär beenden: der Demo-Ordner wird gelöscht
 Start-Sleep -Seconds 2
 
