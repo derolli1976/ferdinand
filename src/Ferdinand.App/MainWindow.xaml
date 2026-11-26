@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Ferdinand.App.ViewModels"
         Style="{StaticResource FerdinandWindow}"
-        Title="FERDInAND" Width="1240" Height="780" MinWidth="900" MinHeight="500"
+        Title="FERDInAND" Width="1240" Height="780" MinWidth="1000" MinHeight="500"
         WindowStartupLocation="CenterScreen">
     <Window.InputBindings>
         <KeyBinding Key="N" Modifiers="Control" Command="{Binding NewCommand}" />
@@ -184,9 +184,11 @@
             <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="230" />
+                    <ColumnDefinition Width="200" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="190" />
+                    <ColumnDefinition Width="170" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="240" />
                     <ColumnDefinition Width="*" MaxWidth="420" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Status" Style="{StaticResource FieldLabel}" />
@@ -195,12 +197,17 @@
                 <TextBlock Grid.Column="2" Text="Firma" Style="{StaticResource FieldLabel}" Margin="8,0,8,0" />
                 <ComboBox Grid.Column="3" ItemsSource="{Binding SenderOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SenderFilter}"
                           AutomationProperties.Name="Firma" />
-                <Grid Grid.Column="4" Margin="8,0,0,0">
+                <TextBlock Grid.Column="4" Text="Empfänger" Style="{StaticResource FieldLabel}" Margin="8,0,8,0" />
+                <!-- Anzeige „Kundennummer – Name“; Tippen springt zum Namen (TextSearch über Name) -->
+                <ComboBox Grid.Column="5" ItemsSource="{Binding RecipientOptions}" DisplayMemberPath="Label"
+                          SelectedItem="{Binding RecipientFilter}" IsTextSearchEnabled="True" TextSearch.TextPath="Name"
+                          AutomationProperties.Name="Empfänger" ToolTip="Nur Rechnungen dieses Empfängers (Tippen springt zum Namen)" />
+                <Grid Grid.Column="6" Margin="8,0,0,0">
                     <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=300}" Margin="0,2,0,2" Padding="28,4,28,4"
-                             AutomationProperties.Name="Suche" ToolTip="Rechnungsnummer oder Empfänger" />
+                             AutomationProperties.Name="Suche" ToolTip="Sucht in allen Angaben der Rechnung und den Positionen, auch nach Datum (26.11.2026, 11.2026) und Betrag (348,75). Mehrere Wörter: alle müssen vorkommen." />
                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE721;" FontSize="12" Foreground="{StaticResource Muted}"
                                HorizontalAlignment="Left" Margin="10,1,0,0" IsHitTestVisible="False" />
-                    <TextBlock Text="Nummer oder Empfänger suchen…" Foreground="{StaticResource DisabledText}" VerticalAlignment="Center"
+                    <TextBlock Text="Suchen (Nummer, Kunde, Position, Datum, Betrag …)" Foreground="{StaticResource DisabledText}" VerticalAlignment="Center"
                                Margin="31,0,0,0" IsHitTestVisible="False">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">

@@ -524,6 +524,103 @@ public abstract class InvoiceRepositoryTests : IDisposable
         Assert.Empty(_invoices.List(search: "[K]unde")); // Platzhalter gelten wörtlich
     }
 
+    [Theory]
+    [InlineData("best-4711")]                 // Bestellnummer
+    [InlineData("projekt x")]                 // Ihre Referenz (zwei Wörter, beide in derselben Angabe)
+    [InlineData("Beispiel")]                  // Ansprechpartner
+    [InlineData("Auftrag")]                   // Freitext
+    [InlineData("14 Tagen")]                  // Zahlungsbedingungen
+    [InlineData("kundenweg")]                 // Straße
+    [InlineData("54321")]                     // PLZ
+    [InlineData("Kundenstadt")]               // Ort
+    [InlineData("Lager Süd")]                 // Lieferadresse
+    [InlineData("Kleinteil")]                 // Position: Bezeichnung
+    [InlineData("50x30")]                     // Position: Beschreibung
+    [InlineData("21.11.2026")]                // Rechnungsdatum
+    [InlineData("20.11.26")]                  // Leistungsdatum, Jahr zweistellig
+    [InlineData("5.12.2026")]                 // Fälligkeitsdatum, ohne führende Null
+    [InlineData("21.11.")]                    // Tag und Monat, jedes Jahr
+    [InlineData("11.2026")]                   // Monat
+    [InlineData("677,01")]                    // Gesamtbetrag
+    [InlineData("677,01 €")]
+    [InlineData("Kunde 2026 Etiketten")]      // alle Wörter, verschiedene Felder
+    public void Search_FindsAllHeaderFieldsLinesDatesAndAmounts(string search)
+    {
+        var id = _invoices.CreateDraft(Draft() with
+        {
+            DueDate = new DateOnly(2026, 12, 5),
+            DeliveryAddress = new Address { Name = "Lager Süd", Street = "Hof 1", Postcode = "11111", City = "Woanders" },
+        });
+        _invoices.CreateDraft(new Invoice { SenderId = _senderId, Number = "AN-1", InvoiceDate = new DateOnly(2025, 3, 1),
+            Recipient = new Recipient { Address = new Address { Name = "Andere GmbH" } },
+            Lines = [new InvoiceLine { Name = "Sonstiges", Quantity = 1m, UnitKey = "STK", UnitPrice = 1m }] });
+
+        Assert.Equal([id], _invoices.List(search: search).Select(s => s.Id));
+    }
+
+    [Theory]
+    [InlineData("Kunde Andere")]              // nicht alle Wörter in einer Rechnung
+    [InlineData("22.11.2026")]                // anderes Datum
+    [InlineData("31.02.2026")]                // kein gültiges Datum: nur Textsuche
+    [InlineData("12.2027")]
+    [InlineData("677,02")]                    // anderer Betrag
+    [InlineData("Lager Nord")]
+    public void Search_RequiresEveryWord_AndExactDatesAndAmounts(string search)
+    {
+        _invoices.CreateDraft(Draft() with { DeliveryAddress = new Address { Name = "Lager Süd" } });
+        _invoices.CreateDraft(Draft("AN-1") with { Recipient = new Recipient { Address = new Address { Name = "Andere GmbH" } } });
+        Assert.Empty(_invoices.List(search: search));
+    }
+
+    [Fact]
+    public void Search_YearAndAmount_MatchDateColumnsAndTotals()
+    {
+        var thisYear = _invoices.CreateDraft(Draft());
+        var lastYear = _invoices.CreateDraft(Draft("RE-X") with { InvoiceDate = new DateOnly(2025, 1, 2), ServiceDate = null });
+        Assert.Equal([thisYear], _invoices.List(search: "2026").Select(s => s.Id));    // auch in der Nummer RE-2026-0001
+        Assert.Equal([lastYear], _invoices.List(search: "2025").Select(s => s.Id));
+        Assert.Equal(2, _invoices.List(search: "677,01").Count);
+        Assert.Empty(_invoices.List(search: "1.000,00 Etiketten"));                     // Betrag passt nicht
+    }
+
+    [Fact]
+    public void List_FiltersByRecipient()
+    {
+        var kunde = _recipients.Insert(new Recipient { CustomerNumber = "10001", Address = new Address { Name = "Kunde AG", Street = "W", Postcode = "1", City = "O" } });
+        var andere = _recipients.Insert(new Recipient { CustomerNumber = "10002", Address = new Address { Name = "Andere GmbH", Street = "W", Postcode = "1", City = "O" } });
+        var a = _invoices.CreateDraft(Draft("RE-A") with { RecipientId = kunde });
+        var b = _invoices.CreateDraft(Draft("RE-B") with { RecipientId = kunde });
+        _invoices.CreateDraft(Draft("RE-C") with { RecipientId = andere });
+        _invoices.CreateDraft(Draft("RE-D"));                                           // ohne Stammsatz
+
+        Assert.Equal([b, a], _invoices.List(recipientId: kunde).Select(s => s.Id));
+        Assert.Equal([b], _invoices.List(search: "RE-B", recipientId: kunde).Select(s => s.Id));
+        Assert.Empty(_invoices.List(recipientId: 999));
+        Assert.Equal(4, _invoices.List().Count);
+    }
+
+    [Theory]
+    [InlineData("26.11.2026", "2026-11-26")]
+    [InlineData("1.2.26", "2026-02-01")]
+    [InlineData("29.02.", "____-02-29")]
+    [InlineData("11.2026", "2026-11-%")]
+    [InlineData("2026", "2026-%")]
+    [InlineData("31.02.2026", null)]
+    [InlineData("13.2026", null)]
+    [InlineData("12345", null)]
+    [InlineData("RE-2026", null)]
+    public void Search_DatePattern(string term, string? expected) => Assert.Equal(expected, InvoiceSearch.DatePattern(term));
+
+    [Theory]
+    [InlineData("348,75", "348.75")]
+    [InlineData("1.234,50", "1234.5")]
+    [InlineData("99", "99")]
+    [InlineData("99,00€", "99")]
+    [InlineData("1.5", null)]
+    [InlineData("12,345", null)]
+    [InlineData("abc", null)]
+    public void Search_Amount(string term, string? expected) => Assert.Equal(expected, InvoiceSearch.Amount(term));
+
     [Fact]
     public void FinalizedWithoutArchivePath_IsAllowedSeveralTimes()
     {

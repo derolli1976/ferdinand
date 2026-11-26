@@ -340,11 +340,16 @@ public sealed partial class InvoiceRepository(Database db)
     public static string Fingerprint(Invoice invoice) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(DbText.ToJson(invoice)!)));
 
-    /// <summary>Rechnungsliste, neueste zuerst; <paramref name="limit"/> &lt; 0 = alle (Export).</summary>
-    public IReadOnlyList<InvoiceSummary> List(InvoiceStatus? status = null, long? senderId = null, string? search = null, int limit = 500)
+    /// <summary>
+    /// Rechnungsliste, neueste zuerst; <paramref name="limit"/> &lt; 0 = alle (Export). <paramref name="search"/>: alle
+    /// Wörter müssen vorkommen (Kopfdaten, Empfänger, Positionen, Datum, Betrag – siehe <see cref="InvoiceSearch"/>).
+    /// </summary>
+    public IReadOnlyList<InvoiceSummary> List(InvoiceStatus? status = null, long? senderId = null, string? search = null, int limit = 500,
+        long? recipientId = null)
     {
         using var c = db.Open();
-        var pattern = string.IsNullOrWhiteSpace(search) ? null : Sql.LikeContains(search.Trim());
+        var args = new DynamicParameters(new { status = status?.ToString(), senderId, recipientId, limit = SqlDialect.LimitValue(limit) });
+        var searchCondition = InvoiceSearch.Condition(Sql, InvoiceSearch.Parse(search), args);
         // Korrekturstand aller Rechnungen in einem Durchgang (statt drei Unterabfragen je Zeile)
         return c.Query<SummaryRow>($"""
                 SELECT i.*,
@@ -359,12 +364,10 @@ public sealed partial class InvoiceRepository(Database db)
                            GROUP BY corrected_invoice_id) x ON x.corrected_invoice_id = i.id
                 WHERE (@status IS NULL OR i.status = @status)
                   AND (@senderId IS NULL OR i.sender_id = @senderId)
-                  AND (@pattern IS NULL OR {Sql.SearchText("i.number")} LIKE @pattern ESCAPE '\'
-                       OR {Sql.SearchText(Sql.JsonValue("i.recipient", "$.Address.Name"))} LIKE @pattern ESCAPE '\'
-                       OR {Sql.SearchText(Sql.JsonValue("i.recipient", "$.CustomerNumber"))} LIKE @pattern ESCAPE '\')
+                  AND (@recipientId IS NULL OR i.recipient_id = @recipientId){searchCondition}
                 ORDER BY i.invoice_date DESC, i.id DESC
                 {Sql.Limit("@limit")};
-                """, new { status = status?.ToString(), senderId, pattern, limit = SqlDialect.LimitValue(limit) })
+                """, args)
             .Select(ToSummary)
             .ToList();
     }

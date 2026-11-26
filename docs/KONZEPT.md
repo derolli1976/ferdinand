@@ -552,8 +552,11 @@ deckend und **unter** dem Inhalt, ohne Transparenz – damit PDF/A-tauglich (Mus
 ### 9.1 Hauptfenster
 
 Menü Datei / Rechnung / Stammdaten / Hilfe mit Werkzeugleiste und Kontextmenü (Einzelheiten:
-Bedienungsanleitung). Die Rechnungsliste filtert nach Status, Firma und Suche (Nummer,
-Empfänger, Kundennummer; `%`, `_`, `\` gelten wörtlich), zeigt höchstens 500 Zeilen, Statusetiketten, die Spalte
+Bedienungsanleitung). Die Rechnungsliste filtert nach Status, Firma, Empfänger (Stammsatz über `recipient_id`;
+Rechnungen ohne Stammsatz nur über die Suche) und Suche (`InvoiceSearch`: Wörter an Leerzeichen getrennt, höchstens 8,
+alle müssen vorkommen; je Wort Kopfdaten, Empfänger- und Lieferadresse aus dem JSON, Positionen per `EXISTS`;
+zusätzlich als Datum `TT.MM.JJJJ`/`TT.MM.JJ`/`TT.MM.`/`MM.JJJJ`/`JJJJ` per `LIKE` auf die ISO-Datumsspalten bzw.
+als Betrag `1.234,50` gegen `TrimDecimal(gross_total)`; `%`, `_`, `\` gelten wörtlich), zeigt höchstens 500 Zeilen, Statusetiketten, die Spalte
 „Art“ mit Bezug und in der Statusleiste die offene Summe (Korrekturen negativ).
 
 **Export** (Datei → Rechnungsliste): aktueller Filter ohne die 500er-Grenze, in der Sortierung der Ansicht. Excel
@@ -717,6 +720,9 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | S2 | **Spaltenauswahl der Liste je Benutzer in der Datenbank**: alle Kopfdaten einer Rechnung einblendbar, Reihenfolge änderbar (Dialog mit Liste zum An-/Abhaken und Verschieben, zusätzlich Ziehen der Spaltenköpfe), Vorgabe wie heute; neue Tabelle `user_settings` (Benutzer, Schlüssel, Wert) – Benutzer bei SQL Server serverseitig (`ORIGINAL_LOGIN()`), bei SQLite der Windows-Anmeldename; `ui.json` wird beim ersten Start übernommen; Listenabfrage liefert die zusätzlichen Kopfdaten | 2,5–3,5 PT |
 | S3 | **Auswertungssichten** (nur SQL Server, Variante A): `ferdinand.v_rechnungen`, `v_positionen`, `v_empfaenger`, `v_absendefirmen` mit deutschen Spaltennamen und echten Typen (`date`, `datetimeoffset`, `decimal`) über `JSON_VALUE`/`TRY_CONVERT`; Leserecht für eine eigene Rolle (z. B. `ferdinand_auswertung`) | 1–1,5 PT |
 | S4 | **Gemeinsame Schemaversion 7** für beide Datenbanken (Tabelle aus S2, Sichten aus S3): SQLite 6 → 7 (Migration mit Sicherung), SQL Server 2 → 7 (Update-Skript `ferdinand-update-v7.sql`, prüft auf Version 2); ab dann erhöht jede Schemaänderung die Version beider Datenbanken (ggf. Migration ohne Strukturänderung). Momentaufnahmen und Dateinamen nach der gemeinsamen Nummer; Anleitungen, Bildschirmfotos, Version 0.8.0, Prüfliste Terminal Server | 1,5–2 PT |
+
+**Stand 2026-11-26:** S1 erledigt (Suche und Empfängerfilter, Export nennt den Filter; Bedienungsanleitung angepasst,
+Bildschirmfotos folgen mit S4). Offen: S2–S4.
 
 Offen nach der Präsentation: **Variante B** – Stammdaten und Rechnungskopien als einzelne Spalten statt JSON, echte
 Datums- und Zahlentypen in den Tabellen (7–10 PT, Eingriff in Sperr-Trigger, Konflikterkennung und Bestandsdaten;

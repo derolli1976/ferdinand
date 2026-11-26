@@ -73,9 +73,22 @@ aber noch nicht versendet; Stornos und Korrekturen sind abgezogen), die Datenban
 
 ### Filter und Suche
 
-Mit **Status** und **Firma** schränken Sie die Liste ein, z. B. auf alle noch nicht versendeten Rechnungen. Im
-Suchfeld finden Sie Rechnungen über die Rechnungsnummer, den Namen des Empfängers oder seine Kundennummer; das **×**
-leert die Suche.
+Mit **Status**, **Firma** und **Empfänger** schränken Sie die Liste ein, z. B. auf alle noch nicht versendeten
+Rechnungen eines Kunden. Die Empfänger stehen als „Kundennummer – Name“ in der Auswahl, sortiert nach Name; bei
+geöffneter Auswahl springt das Tippen der ersten Buchstaben zum passenden Namen.
+
+Das **Suchfeld** durchsucht alle Angaben einer Rechnung: Rechnungsnummer, Empfänger (Name, Kundennummer, Anschrift),
+Lieferadresse, Bestellnummer, Ihre Referenz, Ansprechpartner, Zahlungsbedingungen, Freitext, die Nummer der
+Ursprungsrechnung bei Korrekturen sowie Bezeichnung und Beschreibung der Positionen. Groß- und Kleinschreibung spielt
+keine Rolle, ein Teil des Wortes genügt.
+
+- **Datum**: `26.11.2026` (oder `26.11.26`) findet Rechnungen mit diesem Rechnungs-, Leistungs- oder
+  Fälligkeitsdatum, `26.11.` diesen Tag in jedem Jahr, `11.2026` den ganzen Monat und `2026` das ganze Jahr.
+- **Betrag**: `348,75` oder `1.234,50 €` findet Rechnungen mit genau diesem Gesamtbetrag.
+- **Mehrere Wörter** müssen alle vorkommen: `Kunde 11.2026 Etiketten` findet Rechnungen an „Kunde …“ aus dem
+  November 2026 mit einer Position „Etiketten“.
+
+Das **×** leert die Suche.
 Mit **F5** laden Sie die Liste neu; außerdem lädt sie sich selbst neu, sobald Sie aus einem anderen Programm zu
 FERDInAND zurückkehren.
 
@@ -362,7 +375,7 @@ Unter **Datei → Rechnungsliste** lässt sich die Liste weitergeben, z. B. an d
 - **Als PDF speichern…** speichert die Liste als PDF (A4 quer, bei Bedarf mehrseitig, mit Seitenzahlen und Summe).
 - **Drucken…** zeigt diese PDF und öffnet den Windows-Druckdialog.
 
-Was in der Liste steht, bestimmen **Status**, **Firma** und **Suche** – genau wie in der Rechnungsliste, aber ohne
+Was in der Liste steht, bestimmen **Status**, **Firma**, **Empfänger** und **Suche** – genau wie in der Rechnungsliste, aber ohne
 Begrenzung der Anzahl. Die Reihenfolge entspricht der Sortierung der Liste (Klick auf einen Spaltenkopf). Spalten:
 Nummer, Art, Datum, Firma, Kundennummer, Empfänger, **Netto**, **USt**, **Brutto**, Status, Korrektur und Versanddatum.
 **Korrekturen und Stornos stehen mit negativem Betrag** in der Liste, damit die Summe stimmt. Nach dem Speichern

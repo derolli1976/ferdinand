@@ -11,13 +11,13 @@ namespace Ferdinand.App.ViewModels;
 public sealed partial class MainViewModel
 {
     /// <summary>
-    /// Alle Rechnungen zu Status, Firma und Suche (ohne die Begrenzung der Anzeige), sortiert wie die Liste. Beträge
+    /// Alle Rechnungen zu Status, Firma, Empfänger und Suche (ohne die Begrenzung der Anzeige), sortiert wie die Liste. Beträge
     /// mit Vorzeichen: Korrekturen und Stornos negativ; Netto und USt aus den gespeicherten Positionen.
     /// </summary>
     internal IReadOnlyList<InvoiceListEntry> ListEntries()
     {
         var names = _services.Senders.List().ToDictionary(s => s.Id, s => s.ShortName);
-        var rows = _services.Invoices.List(StatusFilter?.Value, SenderFilter?.Value, Search, limit: -1)
+        var rows = _services.Invoices.List(StatusFilter?.Value, SenderFilter?.Value, Search, limit: -1, recipientId: RecipientFilter?.Value)
             .Select(s => new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")))
             .ToList();
         // alle Rechnungen mit Positionen in einem Durchgang laden (nicht je Zeile)
@@ -58,6 +58,7 @@ public sealed partial class MainViewModel
         var parts = new List<string>();
         if (StatusFilter?.Value is not null) parts.Add("Status: " + StatusFilter.Label);
         if (SenderFilter?.Value is not null) parts.Add("Firma: " + SenderFilter.Label);
+        if (RecipientFilter?.Value is not null) parts.Add("Empfänger: " + RecipientFilter.Label);
         if (!string.IsNullOrWhiteSpace(Search)) parts.Add($"Suche: „{Search.Trim()}“");
         return new InvoiceListInfo("Rechnungsliste", parts.Count == 0 ? "Alle Rechnungen" : string.Join(" · ", parts), DateTime.Now, IsDemo);
     }

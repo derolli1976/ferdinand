@@ -44,6 +44,37 @@ public sealed class InvoiceListUiTests : AppTestContext
     }
 
     [Fact]
+    public void Main_RecipientFilter_SortedByName_KeepsSelection_FallsBackWhenDeleted()
+    {
+        var senderId = AddSender();
+        Recipient R(string number, string name) => new() { CustomerNumber = number, Address = new Address { Name = name, Street = "W", Postcode = "1", City = "O" } };
+        var zeta = Services.Recipients.Insert(R("10001", "Zeta AG"));
+        var alpha = Services.Recipients.Insert(R("10002", "Alpha GmbH"));
+        var sample = Samples.All().First().Invoice with { SenderId = senderId };
+        Services.Invoices.CreateDraft(sample with { Number = "RE-Z", RecipientId = zeta });
+        Services.Invoices.CreateDraft(sample with { Number = "RE-A", RecipientId = alpha });
+
+        var main = new MainViewModel(Services, Ui);
+        Assert.Equal(["Alle Empfänger", "10002 – Alpha GmbH", "10001 – Zeta AG"], main.RecipientOptions.Select(o => o.Label));
+        Assert.Equal("Alpha GmbH", main.RecipientOptions[1].Name);   // Tastatursuche über den Namen
+        Assert.Equal(2, main.Invoices.Count);
+
+        main.RecipientFilter = main.RecipientOptions.Single(o => o.Value == zeta);
+        Assert.Equal("RE-Z", Assert.Single(main.Invoices).Number);
+        Assert.Equal("Empfänger: 10001 – Zeta AG", main.ListInfo().Filter);   // Kopf von Excel/PDF
+        Assert.Equal("RE-Z", Assert.Single(main.ListEntries()).Number);         // Export wie die Liste
+
+        main.Refresh();                                               // Auswahl bleibt erhalten
+        Assert.Equal(zeta, main.RecipientFilter?.Value);
+        Assert.Equal("RE-Z", Assert.Single(main.Invoices).Number);
+
+        Services.Recipients.Delete(zeta);                             // Rechnung behält ihre Kopie des Empfängers
+        main.Refresh();
+        Assert.Same(RecipientFilterOption.All, main.RecipientFilter);
+        Assert.Equal(2, main.Invoices.Count);
+    }
+
+    [Fact]
     public void Row_StatusKindAndCorrectionText()
     {
         var summary = new InvoiceSummary(1, InvoiceStatus.Finalized, InvoiceKind.Invoice, 1, "RE-1", "Kunde", new DateOnly(2026, 1, 2), 119m, null,

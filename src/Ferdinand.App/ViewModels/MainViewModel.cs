@@ -32,6 +32,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private readonly TimeProvider _time;
     private long _lastLoad;
+    private bool _rebuildingFilters;
 
     /// <summary>
     /// Mindestabstand zum letzten Laden, bevor <see cref="RefreshOnActivation"/> erneut lädt (kein doppeltes Laden,
@@ -68,6 +69,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] public partial Option<InvoiceStatus?>? StatusFilter { get; set; }
     [ObservableProperty] public partial Option<long?>? SenderFilter { get; set; }
+
+    /// <summary>Empfänger aus dem Stamm, sortiert nach Name; „Alle Empfänger“ zuerst.</summary>
+    public ObservableCollection<RecipientFilterOption> RecipientOptions { get; } = [];
+
+    [ObservableProperty] public partial RecipientFilterOption? RecipientFilter { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSearch))]
     public partial string Search { get; set; } = "";
@@ -93,6 +100,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnStatusFilterChanged(Option<InvoiceStatus?>? value) => LoadInvoices();
     partial void OnSenderFilterChanged(Option<long?>? value) => LoadInvoices();
+    partial void OnRecipientFilterChanged(RecipientFilterOption? value) => LoadInvoices();
     partial void OnSearchChanged(string value) => LoadInvoices();
 
     /// <summary>
@@ -123,14 +131,31 @@ public sealed partial class MainViewModel : ObservableObject
         SenderOptions.Clear();
         SenderOptions.Add(new(null, "Alle Firmen"));
         foreach (var s in senders) SenderOptions.Add(new(s.Id, s.ShortName));
-        SenderFilter = SenderOptions.FirstOrDefault(o => o.Value == current) ?? SenderOptions[0];
-        StatusFilter ??= StatusOptions[0];
+        // Während des Neuaufbaus der Auswahlen nicht laden (sonst je geänderter Auswahl eine Abfrage)
+        _rebuildingFilters = true;
+        try
+        {
+            SenderFilter = SenderOptions.FirstOrDefault(o => o.Value == current) ?? SenderOptions[0];
+            var currentRecipient = RecipientFilter?.Value;
+            RecipientOptions.Clear();
+            RecipientOptions.Add(RecipientFilterOption.All);
+            foreach (var r in _services.Recipients.Search(null, -1)
+                         .OrderBy(r => r.Address.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.CustomerNumber))
+                RecipientOptions.Add(RecipientFilterOption.From(r));
+            // Gelöschter Empfänger: Filter zurück auf „Alle“
+            RecipientFilter = RecipientOptions.FirstOrDefault(o => o.Value == currentRecipient) ?? RecipientOptions[0];
+            StatusFilter ??= StatusOptions[0];
+        }
+        finally
+        {
+            _rebuildingFilters = false;
+        }
         LoadInvoices();
     }
 
     private void LoadInvoices()
     {
-        if (StatusFilter is null || SenderFilter is null) return;
+        if (_rebuildingFilters || StatusFilter is null || SenderFilter is null) return;
         // Firmennamen aus der Filterauswahl (geladen in Refresh, also nach Stammdatenänderungen) – nicht bei jedem
         // Tastendruck der Suche die Datenbank (Netzlaufwerk) abfragen
         var names = SenderOptions.Where(o => o.Value is not null).ToDictionary(o => o.Value!.Value, o => o.Label);
@@ -138,7 +163,7 @@ public sealed partial class MainViewModel : ObservableObject
         var selectedId = Selected?.Summary.Id;
         Invoices.Clear();
         var lastEdits = _services.Audit.Latest(AuditEntity.Invoice);
-        foreach (var s in _services.Invoices.List(StatusFilter.Value, SenderFilter.Value, Search))
+        foreach (var s in _services.Invoices.List(StatusFilter.Value, SenderFilter.Value, Search, recipientId: RecipientFilter?.Value))
             Invoices.Add(new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")) { LastEdit = lastEdits.GetValueOrDefault(s.Id) });
         Selected = Invoices.FirstOrDefault(r => r.Summary.Id == selectedId);
         UpdateSummary();
@@ -149,7 +174,8 @@ public sealed partial class MainViewModel : ObservableObject
         CountText = Invoices.Count == 1 ? "1 Rechnung" : $"{Invoices.Count} Rechnungen";
         OpenSumText = "offen (nicht versendet): " + De.Euro(OpenSum(Invoices));
         IsEmpty = Invoices.Count == 0;
-        var filtered = StatusFilter?.Value is not null || SenderFilter?.Value is not null || !string.IsNullOrWhiteSpace(Search);
+        var filtered = StatusFilter?.Value is not null || SenderFilter?.Value is not null || RecipientFilter?.Value is not null
+                       || !string.IsNullOrWhiteSpace(Search);
         EmptyText = filtered ? "Keine Rechnungen gefunden." : "Noch keine Rechnungen – mit „Neue Rechnung“ beginnen.";
     }
 
