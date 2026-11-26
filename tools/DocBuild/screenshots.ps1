@@ -300,6 +300,23 @@ Resize $log 1500 900
 Shot $log 'b18-protokoll.png'
 CloseWin $log
 
+# Spalten der Rechnungsliste: Dialog mit zwei zusätzlich eingeblendeten Spalten (abgebrochen, ändert nichts)
+Menu $main 'Rechnung' 'Spalten auswählen…'
+$columns = $null
+$until = (Get-Date).AddSeconds(15)
+do {
+    $columns = $A::RootElement.FindAll($T::Children, (Cond $A::ControlTypeProperty $CT::Window)) |
+        Where-Object { $_.Current.Name -like 'Spalten auswählen*' } | Select-Object -First 1
+    if (-not $columns) { Start-Sleep -Milliseconds 300 }
+} while (-not $columns -and (Get-Date) -lt $until)
+if (-not $columns) { $columns = $main.FindAll($T::Descendants, (Cond $A::ControlTypeProperty $CT::Window)) | Where-Object { $_.Current.Name -like 'Spalten auswählen*' } | Select-Object -First 1 }
+foreach ($name in 'Kundennummer', 'Bestellnummer') {
+    (Find $columns $name $CT::CheckBox).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+}
+Shot $columns 'b19-spalten.png'
+Click $columns 'Abbrechen'
+Start-Sleep -Milliseconds 500
+
 CloseWin $main                         # regulär beenden: der Demo-Ordner wird gelöscht
 Start-Sleep -Seconds 2
 

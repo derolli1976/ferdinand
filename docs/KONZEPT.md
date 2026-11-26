@@ -752,8 +752,10 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 Bildschirmfotos folgen mit S4). S2 erledigt einschließlich der gemeinsamen **Schemaversion 7** aus S4 (SQLite 6 → 7
 mit Sicherung `v6.bak`, SQL Server 2 → 7 mit `ferdinand-update-v7.sql`, Momentaufnahmen, Anleitungen). S3 erledigt
 (ebenfalls in Version 7): `invoice_totals` in beiden Datenbanken, fünf Auswertungssichten und Rolle
-`ferdinand_auswertung` bei SQL Server, Abschnitt „Auswertungen“ in der Einrichtung. Offen: Rest von S4
-(Bildschirmfotos, Version 0.8.0, Prüfliste Terminal Server).
+`ferdinand_auswertung` bei SQL Server, Abschnitt „Auswertungen“ in der Einrichtung. S4 erledigt: alle
+Bildschirmfotos neu (zusätzlich „Spalten auswählen“), Version 0.8.0. **Offen: Test auf dem Terminal Server** nach
+`docs/TESTPLAN-0.8.md` (Update von 0.7.0 auf beiden Wegen, Suche, Spalten mit zwei Benutzern, Auswertungen); die
+Prüfliste wird danach entfernt.
 
 Offen nach der Präsentation: **Variante B** – Stammdaten und Rechnungskopien als einzelne Spalten statt JSON, echte
 Datums- und Zahlentypen in den Tabellen (7–10 PT, Eingriff in Sperr-Trigger, Konflikterkennung und Bestandsdaten;

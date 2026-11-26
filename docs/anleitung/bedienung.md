@@ -81,6 +81,9 @@ Außerdem können Sie eine Spaltenüberschrift mit der Maus an eine andere Stell
 rechten Rand einer Überschrift ändern. FERDInAND merkt sich all das für Sie – im Mehrbenutzerbetrieb an jedem
 Arbeitsplatz, an dem Sie sich anmelden. Excel- und PDF-Export der Liste bleiben davon unberührt.
 
+![Spalten auswählen](bilder/b19-spalten.png)
+*Abb. 2: Spalten auswählen – hier zusätzlich Kundennummer und Bestellnummer*{.bild}
+
 Die **Statusleiste** zeigt die Anzahl der angezeigten Rechnungen, die Summe der **offenen** Rechnungen (finalisiert,
 aber noch nicht versendet; Stornos und Korrekturen sind abgezogen), die Datenbank („Daten: <Datenordner>“ bzw.
 „Datenbank: SQL Server …“), die Ablage und die Version.
@@ -145,7 +148,7 @@ Aktionen, die für die markierte Rechnung nicht passen, sind ausgegraut – z. B
 Häufige Kunden legen Sie einmal unter **Stammdaten → Empfänger…** an und übernehmen sie dann in jede Rechnung.
 
 ![Empfänger](bilder/b02-empfaenger.png)
-*Abb. 2: Empfänger-Stamm*{.bild}
+*Abb. 3: Empfänger-Stamm*{.bild}
 
 - **Neuer Empfänger**, Felder ausfüllen, **Speichern** (unten rechts).
 - Jeder Kunde hat eine **Kundennummer**. Bleibt das Feld leer, vergibt das Programm beim Speichern die nächste freie
@@ -187,7 +190,7 @@ Klicken Sie in der Rechnungsliste auf **Neue Rechnung**. Links erfassen Sie die 
 die Summen, die offenen Hinweise und eine Vorschau der fertigen Rechnung.
 
 ![Rechnungsmaske](bilder/b03-rechnungsmaske.png)
-*Abb. 3: Rechnungsmaske mit dem Beispiel – rechts Summen, Prüfstatus und Vorschau*{.bild}
+*Abb. 4: Rechnungsmaske mit dem Beispiel – rechts Summen, Prüfstatus und Vorschau*{.bild}
 
 1. **Rechnung**
    - **Absendefirma**: die Firma, die die Rechnung stellt. Danach richten sich Briefbogen, Layout und die
@@ -280,13 +283,13 @@ Rundungsdifferenz gibt es hier nicht. Beispiel der Muster Service GmbH (Entwurf 
 | | **Gesamtbetrag** | | | | **610,49 €** |
 
 ![Rechnungsmaske mit Nettopreisen](bilder/b11-nettopreise.png)
-*Abb. 4: Rechnungsmaske einer Firma mit Nettopreisen – „€ netto“ am Preisfeld, Summen von netto zum Gesamtbetrag*{.bild}
+*Abb. 5: Rechnungsmaske einer Firma mit Nettopreisen – „€ netto“ am Preisfeld, Summen von netto zum Gesamtbetrag*{.bild}
 
 Auf der fertigen Rechnung heißt die Spalte dann „Einzelpreis netto“, darüber steht „Einzelpreise und Positionswerte
 in Euro zzgl. Umsatzsteuer“:
 
 ![Rechnung mit Nettopreisen](bilder/b12-netto-pdf.png)
-*Abb. 5: Fertige Rechnung mit Nettopreisen*{.bild}
+*Abb. 6: Fertige Rechnung mit Nettopreisen*{.bild}
 
 #### Wechsel der Preisart
 
@@ -313,7 +316,7 @@ Oben rechts zeigt die Maske laufend, ob die Rechnung vollständig ist. Es gibt z
   nicht; der Status lautet dann „Bereit zum Finalisieren – 1 Hinweis(e) prüfen“.
 
 ![Hinweise](bilder/b04-hinweise.png)
-*Abb. 6: Entwurf mit einem offenen Fehler – die Rechnungsnummer fehlt noch*{.bild}
+*Abb. 7: Entwurf mit einem offenen Fehler – die Rechnungsnummer fehlt noch*{.bild}
 
 Gibt es weder Fehler noch Hinweise, erscheint in Grün **„Bereit zum Finalisieren“**.
 
@@ -342,7 +345,7 @@ Rückfrage – prüfen Sie sie, bevor Sie mit „Ja“ bestätigen. Das Programm
 > (Grundsätze ordnungsmäßiger Buchführung, GoBD). Fehler korrigieren Sie per Storno oder Rechnungskorrektur.
 
 ![Fertige Rechnung](bilder/b05-rechnung-pdf.png)
-*Abb. 7: Die fertige Rechnung als PDF – ohne Wasserzeichen, mit eingebettetem XML*{.bild}
+*Abb. 8: Die fertige Rechnung als PDF – ohne Wasserzeichen, mit eingebettetem XML*{.bild}
 
 ## Steuerfälle
 
@@ -370,7 +373,7 @@ Regeln:
 Die Muster Service GmbH berechnet einer deutschen Baufirma eine Bauleistung für pauschal 1.500,00 €.
 Wählen Sie bei der Position **Reverse Charge (§ 13b UStG)** und tragen Sie beim Empfänger dessen **USt-IdNr.** ein.
 Die Rechnung weist keine Umsatzsteuer aus und trägt den Hinweis „Steuerschuldnerschaft des Leistungsempfängers“
-(siehe Abb. 6).
+(siehe Abb. 7).
 
 ### Beispiel: Innergemeinschaftliche Lieferung
 
@@ -451,10 +454,10 @@ die Anschrift des Kunden inzwischen geändert, bleibt im Storno trotzdem die alt
 Korrektur darf nicht vor dem Datum der Ursprungsrechnung liegen.
 
 ![Storno](bilder/b06-storno.png)
-*Abb. 8: Entwurf einer Stornorechnung (hier zu Rechnung RE-2026-0102) – Positionen und Bezug sind gesperrt*{.bild}
+*Abb. 9: Entwurf einer Stornorechnung (hier zu Rechnung RE-2026-0102) – Positionen und Bezug sind gesperrt*{.bild}
 
 ![Storno als PDF](bilder/b09-storno-pdf.png)
-*Abb. 9: Die fertige Stornorechnung*{.bild}
+*Abb. 10: Die fertige Stornorechnung*{.bild}
 
 In der Liste steht die Ursprungsrechnung danach als **storniert**. Weitere Korrekturen sind nicht mehr möglich.
 
@@ -469,10 +472,10 @@ Beispiel: Der Kunde reklamiert 2 Tsd. der 25 Tsd. Etiketten aus Rechnung RE-2026
 4. Nummer eintragen, **Finalisieren…**. Der Korrekturbetrag ist 25,00 €.
 
 ![Rechnungskorrektur](bilder/b07-teilkorrektur.png)
-*Abb. 10: Entwurf einer Rechnungskorrektur (hier zu Rechnung SV-2026-0040) mit Anzeige des noch nicht korrigierten Betrags*{.bild}
+*Abb. 11: Entwurf einer Rechnungskorrektur (hier zu Rechnung SV-2026-0040) mit Anzeige des noch nicht korrigierten Betrags*{.bild}
 
 ![Korrektur als PDF](bilder/b10-korrektur-pdf.png)
-*Abb. 11: Die fertige Rechnungskorrektur*{.bild}
+*Abb. 12: Die fertige Rechnungskorrektur*{.bild}
 
 Das Programm achtet darauf, dass nicht mehr erstattet wird, als berechnet wurde:
 
@@ -493,7 +496,7 @@ Empfänger und die zu erstattenden Positionen von Hand ein. Eine Betragsprüfung
 sorgfältig mit der Altrechnung abgleichen.
 
 ![Altrechnung](bilder/b08-altrechnung.png)
-*Abb. 12: Leere Korrektur zu einer Altrechnung – Nummer und Datum der Ursprungsrechnung sind frei einzugeben*{.bild}
+*Abb. 13: Leere Korrektur zu einer Altrechnung – Nummer und Datum der Ursprungsrechnung sind frei einzugeben*{.bild}
 
 ## Ausprobieren im Demo-Modus
 
@@ -512,7 +515,7 @@ Storno, eine Teilkorrektur).
 Demo-Modus öfter braucht, legt sich eine Verknüpfung mit diesem Ziel an.
 
 ![Demo-Modus](bilder/b13-demo-modus.png)
-*Abb. 13: Hauptfenster im Demo-Modus – gelbes Hinweisband, „(Demo)“ im Titel*{.bild}
+*Abb. 14: Hauptfenster im Demo-Modus – gelbes Hinweisband, „(Demo)“ im Titel*{.bild}
 
 Was im Demo-Modus gilt:
 
@@ -544,7 +547,7 @@ FERDInAND beim Speichern, ob der Datensatz inzwischen woanders geändert wurde.
   angesehen haben.
 
 ![Konfliktrückfrage](bilder/b15-konflikt.png)
-*Abb. 14: Der Entwurf wurde inzwischen in einer anderen Sitzung geändert*{.bild}
+*Abb. 15: Der Entwurf wurde inzwischen in einer anderen Sitzung geändert*{.bild}
 
 - **Der Entwurf wurde woanders gelöscht**: FERDInAND bietet an, Ihre Eingaben als neuen Entwurf zu speichern.
 - **Der Entwurf wurde woanders finalisiert**: Ein Hinweis erscheint, die Maske schließt sich; die fertige Rechnung
@@ -554,7 +557,7 @@ FERDInAND beim Speichern, ob der Datensatz inzwischen woanders geändert wurde.
   Nummer finalisiert, mit **Abbrechen** bleibt sie Entwurf.
 
 ![Rechnungsnummer vergeben](bilder/b16-rechnungsnummer.png)
-*Abb. 15: Die Rechnungsnummer ist schon vergeben – Vorschlag der nächsten freien Nummer*{.bild}
+*Abb. 16: Die Rechnungsnummer ist schon vergeben – Vorschlag der nächsten freien Nummer*{.bild}
 
 **PDFs im Mehrbenutzerbetrieb.** Die PDF jeder finalisierten Rechnung liegt in der Datenbank; je nach Einrichtung
 zusätzlich als Datei in der Ablage. **PDF öffnen**, **Drucken** und **Im Explorer zeigen** funktionieren in beiden
@@ -563,7 +566,7 @@ wieder verschwindet. **Unverändert prüfen** meldet PDF in der Datenbank und Da
 Ablage oder wurde sie verändert, bietet FERDInAND an, sie aus der Datenbank wiederherzustellen.
 
 ![Datei wiederherstellen](bilder/b14-wiederherstellen.png)
-*Abb. 16: Die Datei fehlt in der Ablage – Wiederherstellen aus der Datenbank*{.bild}
+*Abb. 17: Die Datei fehlt in der Ablage – Wiederherstellen aus der Datenbank*{.bild}
 
 **Wenn der Server nicht erreichbar ist**, meldet FERDInAND beim Start die Ursache und bietet „Erneut versuchen“,
 „Einstellungen ändern“ und „Beenden“ an; während der Arbeit erscheint „Die Datenbank … ist gerade nicht erreichbar.
@@ -583,7 +586,7 @@ Anfangswerte. Dieselbe Zeile und dieselbe Historie zeigen die Fenster **Absendef
 gewählten Eintrag. Rechnungen aus der Zeit vor dem Protokoll (vor Version 0.7.0) haben keine Einträge.
 
 ![Bearbeitungshistorie](bilder/b17-historie.png)
-*Abb. 17: Bearbeitungshistorie eines Entwurfs – zuerst angelegt, dann die Bestellnummer geändert*{.bild}
+*Abb. 18: Bearbeitungshistorie eines Entwurfs – zuerst angelegt, dann die Bestellnummer geändert*{.bild}
 
 **Datei → Protokoll…** zeigt alle Einträge in einem Fenster, die neuesten oben. Eingrenzen lässt sich nach
 **Zeitraum** (vorbelegt: die letzten 30 Tage), **Benutzer**, **Art** (Rechnung, Absendefirma, Empfänger,
@@ -592,7 +595,7 @@ Einstellung) und einem **Suchbegriff** (z. B. Rechnungsnummer, Kunde oder ein ge
 steht im Protokoll. **Als Excel exportieren…** speichert die angezeigten Einträge.
 
 ![Protokoll](bilder/b18-protokoll.png)
-*Abb. 18: Datei → Protokoll – alle Änderungen mit Filtern*{.bild}
+*Abb. 19: Datei → Protokoll – alle Änderungen mit Filtern*{.bild}
 
 ## Häufige Meldungen
 

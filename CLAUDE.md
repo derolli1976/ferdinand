@@ -27,7 +27,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Präsentation am 2026-11-27, danach Entscheidung über 1.0.0.
 - **Geplant vor 1.0.0** (Konzept Kapitel 13): S1 globale Suche und Empfängerfilter sowie S2 Spaltenauswahl je
   Benutzer (mit gemeinsamer Schemaversion 7) und S3 Auswertungssichten (`invoice_totals`, fünf Sichten, Rolle
-  `ferdinand_auswertung`) erledigt; offen: Rest von S4 (Bildschirmfotos, 0.8.0, Prüfliste Terminal Server).
+  `ferdinand_auswertung`) erledigt, Version 0.8.0; offen ist der Test auf dem Terminal Server nach
+  `docs/TESTPLAN-0.8.md` (danach Prüfliste entfernen, Ergebnis ins Konzept).
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
   `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt). Eine LocalDB-Instanz ohne
