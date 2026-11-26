@@ -18,13 +18,13 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 ## Projektstand (Stand 2026-11-26)
 
 - Funktional vollständig für den ersten Einsatz; auf dem Terminal Server getestet. Noch **nicht an Kunden
-  ausgeliefert**. Releases v0.1.0–v0.5.1 gibt es auf GitHub; 1.0.0 bei Auslieferung.
+  ausgeliefert**. Releases v0.1.0–v0.7.0 gibt es auf GitHub; 1.0.0 bei Auslieferung.
 - Review und Refactoring (Altlasten, Fehler, Struktur, Doku) sind abgeschlossen.
 - **Mehrbenutzerbetrieb mit SQL Server** (M1–M5) ist fertig und mit v0.6.0 auf dem Terminal Server getestet
   (2026-11-26, ohne Auffälligkeiten).
-- **Vor 1.0.0: Bearbeitungsprotokoll**, Phasen L1–L4 (Plan in `docs/KONZEPT.md` Kapitel 13). L1 bis L4 sind
-  fertig (Konzept 3.6), Version 0.7.0; offen ist der Test auf dem Terminal Server nach `docs/TESTPLAN-0.7.md`
-  (danach Prüfliste entfernen, Ergebnis ins Konzept).
+- **Bearbeitungsprotokoll** (L1–L4, Konzept 3.6 und Kapitel 13) ist fertig und mit v0.7.0 auf dem Terminal Server
+  getestet (2026-11-26, Update von 0.6.0 mit SQLite und SQL Server, Protokoll mit zwei Benutzern, ohne Auffälligkeiten).
+  Nächster Schritt: Auslieferung als 1.0.0.
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
   `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt). Eine LocalDB-Instanz ohne

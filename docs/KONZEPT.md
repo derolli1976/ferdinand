@@ -719,9 +719,9 @@ Rechnungen, die vor der Einführung entstanden sind, haben keine Historie.
 **Stand 2026-11-26:** L1 bis L3 erledigt (Schema 6 bzw. 2 mit `audit_log`, Migration SQLite 5 → 6, Update-Skript SQL Server
 1 → 2; Protokollierung aller ändernden Abläufe und Anzeige in der Oberfläche, Kapitel 3.6). L4 erledigt: Anleitungen
 („Bearbeitungshistorie und Protokoll“ in „Bedienung“, Update auf 0.7.0 und „Bearbeitungsprotokoll“ in „Einrichtung“),
-alle Bildschirmfotos neu (zusätzlich Historie und Protokollfenster), Version 0.7.0. **Offen: Test auf dem Terminal
-Server** nach `docs/TESTPLAN-0.7.md` (Update von 0.6.0 auf beiden Wegen, Protokoll mit zwei Benutzern); die Prüfliste
-wird danach entfernt.
+alle Bildschirmfotos neu (zusätzlich Historie und Protokollfenster), Version 0.7.0. **Test auf dem Terminal Server**
+mit v0.7.0 am 2026-11-26 erfolgreich (Update von 0.6.0 mit SQLite und SQL Server, Protokoll mit zwei Benutzern);
+Prüfliste entfernt. Damit ist das Bearbeitungsprotokoll abgeschlossen; nächster Schritt ist die Auslieferung als 1.0.0.
 
 **Geplant: Mehrbenutzerbetrieb mit SQL Server** (Entscheidungen in Kapitel 12; Schätzung 17–28 Personentage inkl. PDF-Ablage in der Datenbank):
 
