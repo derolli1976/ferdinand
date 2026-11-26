@@ -33,8 +33,31 @@ internal static class SqliteSchema
         );
         """;
 
-    /// <summary>Umstellung von Schema 6 (FERDInAND 0.7.x) auf 7: Einstellungen je Benutzer.</summary>
-    public static string MigrateFrom6() => UserSettings;
+    /// <summary>
+    /// Summen je Steuergruppe einer finalisierten Rechnung (ab Schema 7), genau wie auf der PDF (Rechenkern); beim
+    /// Finalisieren geschrieben, für ältere Rechnungen beim Start ergänzt. Wie die Rechnung unveränderlich.
+    /// </summary>
+    private static string InvoiceTotals() => $"""
+
+        CREATE TABLE invoice_totals (
+            invoice_id    INTEGER NOT NULL REFERENCES invoices(id),
+            tax_category  TEXT NOT NULL,
+            tax_rate      TEXT NOT NULL,
+            net           TEXT NOT NULL,
+            tax           TEXT NOT NULL,
+            gross         TEXT NOT NULL,                -- Netto + USt der Gruppe (bei Bruttopreisen: erfasstes Brutto)
+            PRIMARY KEY (invoice_id, tax_category, tax_rate)
+        );
+
+        CREATE TRIGGER trg_invoice_totals_no_update BEFORE UPDATE ON invoice_totals
+        BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
+
+        CREATE TRIGGER trg_invoice_totals_no_delete BEFORE DELETE ON invoice_totals
+        BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
+        """;
+
+    /// <summary>Umstellung von Schema 6 (FERDInAND 0.7.x) auf 7: Einstellungen je Benutzer, Summen je Steuergruppe.</summary>
+    public static string MigrateFrom6() => UserSettings + InvoiceTotals();
 
     /// <summary>
     /// Bearbeitungsprotokoll (ab Schema 6): eine Zeile je ändernder Aktion, in derselben Transaktion wie die Änderung
@@ -190,6 +213,6 @@ internal static class SqliteSchema
         WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) <> 'Draft'
         BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
 
-        """ + AuditLog() + UserSettings;
+        """ + AuditLog() + MigrateFrom6();
     }
 }

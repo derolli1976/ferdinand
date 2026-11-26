@@ -149,6 +149,7 @@ Daten dauerhaft an (Bildschirmfotos).
 | `invoices` | Kopf, Status, Art, Preisart, Empfänger-Stand (JSON), Lieferanschrift, Bezug einer Korrektur, Zahlbetrag, Zeitstempel, `pdf_path` (relativ), `pdf_sha256`, `sender_snapshot` |
 | `invoice_lines` | Position 1–3: Bezeichnung, Beschreibung, Menge, Einheit, Einzelpreis, Steuerkategorie, Satz, Befreiungsgrund |
 | `audit_log` | Bearbeitungsprotokoll (ab Schema 6): Zeitpunkt (UTC), Benutzer, Rechner, Art (`invoice`, `sender`, `recipient`, `setting`), Id, Bezeichnung zum Zeitpunkt der Aktion, Aktion, Änderungen (JSON); unveränderbar und nicht löschbar (Trigger, Meldung `audit_log_locked`) |
+| `invoice_totals` | Summen je Steuergruppe einer finalisierten Rechnung (ab Schema 7): Kategorie, Satz, Netto, USt, Brutto – vom Rechenkern beim Finalisieren in derselben Transaktion geschrieben, für ältere Rechnungen beim Start ergänzt (`CompleteTotals`, mehrere Sitzungen gleichzeitig unschädlich); unveränderlich (Trigger), bei SQL Server zusätzlich durch den Fremdschlüssel vor dem Löschen der Rechnung geschützt. Grundlage für Netto/USt in den Auswertungssichten |
 | `user_settings` | Einstellungen je Benutzer (ab Schema 7), Schlüssel `user_name` (ohne Groß-/Kleinschreibung) + `key`: derzeit `invoice_list.columns` (Spalten der Rechnungsliste als JSON: Schlüssel, sichtbar, Breite). Bei SQL Server setzt der Server den Benutzer (`ORIGINAL_LOGIN()`, Vorgabewert und `CurrentUser` im Dialekt), bei SQLite `Database.Actor`. Nicht im Protokoll |
 
 - Beträge, Preise, Mengen als **TEXT in invarianter Kultur** (SQLite würde DECIMAL in `double` wandeln); Datumswerte
@@ -205,6 +206,13 @@ Getestet gegen die eingefrorenen Einrichtungsskripte `tests/Ferdinand.Data.Tests
   existieren, und legt die Rolle `ferdinand_benutzer` an: Lesen/Schreiben im Schema, keine DDL, `schema_info`
   schreibgeschützt. Das Programm führt nie DDL aus; `SqlServerDatabase.EnsureCreated` prüft nur Schema und Version
   (`schema_info`) und meldet sonst „Einrichtungsskript“ bzw. „Update-Skript“ (`IncompatibleDatabaseException`).
+- **Auswertungssichten** (ab Schema 7, nur SQL Server; `SqlServerSchema.ViewBatches`): `v_rechnungen`,
+  `v_rechnungssummen`, `v_positionen`, `v_empfaenger`, `v_absendefirmen` – deutsche Spaltennamen, JSON-Inhalte als
+  einzelne Spalten (`JSON_VALUE`), Datum/Zeitpunkt/Betrag per `TRY_CONVERT` als `date`, `datetimeoffset(7)`,
+  `decimal`; Status, Art und Preisart als deutscher Text; Einheit als Bezeichnung (aus `Units.All`) und Code;
+  Netto/USt aus `invoice_totals` (Entwürfe ohne). Korrekturen/Stornos positiv wie gespeichert. Rolle
+  `ferdinand_auswertung`: nur `SELECT` auf die Sichten (Besitzverkettung, keine Rechte an den Tabellen). Die Sichten
+  sind die stabile Schnittstelle für andere Anwendungen; Änderungen daran nur abwärtsverträglich (Spalten anfügen).
 - **Sortierfolge je Spalte ausdrücklich**, unabhängig von der Datenbank: `Latin1_General_100_CS_AS`, nur Kundennummer
   und Ablagepfad `…_CI_AS` (wie `COLLATE NOCASE`). Suchen (`LIKE`) ohne Groß-/Kleinschreibung über `SearchText`.
 - **Sperr-Trigger** als `AFTER`-Trigger mit `THROW 50001, 'invoice_locked'`; der Vergleich der gesperrten Spalten
@@ -722,6 +730,7 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-26 | Protokoll per Trigger unveränderbar, ohne Löschfrist; Gesamtprotokoll „Datei → Protokoll“ mit Excel-Export; Spalte „Zuletzt bearbeitet von“ in der Liste | Nachvollziehbarkeit auch gelöschter Entwürfe; Datenmenge bei 5 Benutzern gering |
 | 2026-11-26 | Eindeutige Zwischendatei je Schreibvorgang in der Ablage, fremde nie löschen; kein eigenes Bugfix-Release (kommt mit 0.7.0) | Hinweis aus statischer Prüfung (Codex): gleichzeitiges Finalisieren auf denselben Zielpfad teilte sich `<Ziel>.tmp`; nur irreführende Meldungen, keine Datenschäden |
 | 2026-11-26 | Auswertung über Sichten mit deutschen Spaltennamen und echten Typen (Variante A) statt Umbau der Tabellen; Umbau (Variante B) erst nach Bedarf | sofort nutzbare Schnittstelle für Auswertung/zentrale Anwendung ohne Risiko für GoBD-Sperren und Bestandsdaten vor 1.0.0 |
+| 2026-11-26 | Netto/USt für Auswertungen aus einer Tabelle `invoice_totals`, geschrieben vom Rechenkern (beim Finalisieren, ältere beim Start), nicht in SQL nachgerechnet; Sichten enthalten Entwürfe; Rolle `ferdinand_auswertung` liest nur die Sichten; nur SQL Server | dieselben Zahlen wie auf der Rechnung (Rundung je Steuergruppe); Zugriff für Auswertungen ohne Schreib- oder Tabellenrechte |
 | 2026-11-26 | Globale Suche: alle Textfelder der Kopfdaten und Positionen, Datum gegen alle drei Datumsfelder, alle Suchwörter müssen zutreffen, keine Trefferstelle | „irgendwas vom 26.11.“ finden; treffsicher bei mehreren Wörtern; ohne Schemaänderung |
 | 2026-11-26 | Eine gemeinsame Schemaversion für SQLite und SQL Server, ab 7 (SQL Server springt von 2 auf 7) | getrennte Zählung (SQLite 6, SQL Server 2) führt zu Verwechslungen bei IT, Support und Update-Skripten |
 | 2026-11-26 | Filter Empfänger in der Rechnungsliste (Auswahlliste „Kundennummer – Name“) | häufigster Einstieg „alle Rechnungen von Kunde X“ |
@@ -741,9 +750,10 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 
 **Stand 2026-11-26:** S1 erledigt (Suche und Empfängerfilter, Export nennt den Filter; Bedienungsanleitung angepasst,
 Bildschirmfotos folgen mit S4). S2 erledigt einschließlich der gemeinsamen **Schemaversion 7** aus S4 (SQLite 6 → 7
-mit Sicherung `v6.bak`, SQL Server 2 → 7 mit `ferdinand-update-v7.sql`, Momentaufnahmen, Anleitungen); S3 ergänzt
-Version 7 noch vor dem Release um die Sichten (7 ist nirgends im Einsatz). Offen: S3, Rest von S4 (Bildschirmfotos,
-Version 0.8.0, Prüfliste Terminal Server).
+mit Sicherung `v6.bak`, SQL Server 2 → 7 mit `ferdinand-update-v7.sql`, Momentaufnahmen, Anleitungen). S3 erledigt
+(ebenfalls in Version 7): `invoice_totals` in beiden Datenbanken, fünf Auswertungssichten und Rolle
+`ferdinand_auswertung` bei SQL Server, Abschnitt „Auswertungen“ in der Einrichtung. Offen: Rest von S4
+(Bildschirmfotos, Version 0.8.0, Prüfliste Terminal Server).
 
 Offen nach der Präsentation: **Variante B** – Stammdaten und Rechnungskopien als einzelne Spalten statt JSON, echte
 Datums- und Zahlentypen in den Tabellen (7–10 PT, Eingriff in Sperr-Trigger, Konflikterkennung und Bestandsdaten;

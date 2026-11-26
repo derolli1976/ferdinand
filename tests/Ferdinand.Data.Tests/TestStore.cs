@@ -24,12 +24,18 @@ public abstract class TestStore : IDisposable
     public string Raw(string sql) => sql
         .Replace("{invoices}", Sql.Invoices).Replace("{invoice_lines}", Sql.InvoiceLines)
         .Replace("{invoice_documents}", Sql.InvoiceDocuments).Replace("{recipients}", Sql.Recipients)
-        .Replace("{senders}", Sql.Senders).Replace("{settings}", Sql.Settings);
+        .Replace("{senders}", Sql.Senders).Replace("{settings}", Sql.Settings).Replace("{invoice_totals}", Sql.InvoiceTotals);
 
     public void Execute(string sql, object? args = null)
     {
         using var c = Db.Open();
         c.Execute(Raw(sql), args);
+    }
+
+    public IReadOnlyList<T> Query<T>(string sql, object? args = null)
+    {
+        using var c = Db.Open();
+        return c.Query<T>(Raw(sql), args).ToList();
     }
 
     public T? Scalar<T>(string sql, object? args = null)

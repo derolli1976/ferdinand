@@ -244,6 +244,7 @@ public sealed partial class InvoiceRepository(Database db)
                                         pdf_sha256 = @pdfSha256, finalized_at = @finalizedAt
                     WHERE id = @id;
                     """, new { id, snapshot = DbText.ToJson(senderSnapshot), pdfPath, pdfSha256, finalizedAt = DbText.Time(finalizedAt) }, tx);
+                WriteTotals(c, tx, id, current);
             }
             catch (DbException ex) when (Sql.IsDuplicatePdfPath(ex))
             {
@@ -258,6 +259,64 @@ public sealed partial class InvoiceRepository(Database db)
             ]);
             tx.Commit();
         }, () => number);
+    }
+
+    /// <summary>
+    /// Summen je Steuergruppe (Tabelle <c>invoice_totals</c>) – mit dem Rechenkern, also genau wie auf der PDF. Für
+    /// Auswertungen (Sicht <c>v_rechnungssummen</c>); unveränderlich wie die Rechnung.
+    /// </summary>
+    private void WriteTotals(DbConnection c, IDbTransaction tx, long id, Invoice invoice)
+    {
+        foreach (var t in InvoiceCalculator.Calculate(invoice).TaxBreakdowns)
+            c.Execute($"""
+                INSERT INTO {Sql.InvoiceTotals} (invoice_id, tax_category, tax_rate, net, tax, gross)
+                VALUES (@id, @category, @rate, @net, @tax, @gross);
+                """,
+                new
+                {
+                    id, category = t.Category.ToString(), rate = DbText.Dec(t.Rate),
+                    net = DbText.Dec(t.Net), tax = DbText.Dec(t.Tax), gross = DbText.Dec(t.Gross),
+                }, tx);
+    }
+
+    /// <summary>
+    /// Ergänzt die Summen je Steuergruppe für finalisierte Rechnungen, die noch keine haben (vor Schema 7 finalisiert).
+    /// Läuft beim Start; mehrere Sitzungen gleichzeitig sind unschädlich (wer zuerst schreibt, gewinnt – die anderen
+    /// überspringen die Rechnung). Liefert die Zahl der ergänzten Rechnungen.
+    /// </summary>
+    public int CompleteTotals()
+    {
+        List<long> missing;
+        using (var c = db.Open())
+            missing = c.Query<long>($"""
+                SELECT i.id FROM {Sql.Invoices} i
+                WHERE i.status <> 'Draft' AND NOT EXISTS (SELECT 1 FROM {Sql.InvoiceTotals} t WHERE t.invoice_id = i.id);
+                """).ToList();
+        var done = 0;
+        foreach (var invoice in GetMany(missing).Values)
+        {
+            using var c = db.Open();
+            using var tx = db.BeginWrite(c);
+            if (c.ExecuteScalar<long>($"SELECT COUNT(*) FROM {Sql.InvoiceTotals} WHERE invoice_id = @id;", new { id = invoice.Id }, tx) > 0)
+                continue;
+            try
+            {
+                WriteTotals(c, tx, invoice.Id, invoice);
+                tx.Commit();
+                done++;
+            }
+            catch (DbException) when (HasTotals(invoice.Id))
+            {
+                // eine andere Sitzung war schneller
+            }
+        }
+        return done;
+    }
+
+    private bool HasTotals(long id)
+    {
+        using var c = db.Open();
+        return c.ExecuteScalar<long>($"SELECT COUNT(*) FROM {Sql.InvoiceTotals} WHERE invoice_id = @id;", new { id }) > 0;
     }
 
     /// <summary>

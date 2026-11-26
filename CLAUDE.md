@@ -26,8 +26,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   getestet (2026-11-26, Update von 0.6.0 mit SQLite und SQL Server, Protokoll mit zwei Benutzern, ohne Auffälligkeiten).
   Präsentation am 2026-11-27, danach Entscheidung über 1.0.0.
 - **Geplant vor 1.0.0** (Konzept Kapitel 13): S1 globale Suche und Empfängerfilter sowie S2 Spaltenauswahl je
-  Benutzer (mit gemeinsamer Schemaversion 7) erledigt; offen: S3 Auswertungssichten (SQL Server, ergänzen Version 7),
-  Rest von S4 (Bildschirmfotos, 0.8.0, Prüfliste Terminal Server).
+  Benutzer (mit gemeinsamer Schemaversion 7) und S3 Auswertungssichten (`invoice_totals`, fünf Sichten, Rolle
+  `ferdinand_auswertung`) erledigt; offen: Rest von S4 (Bildschirmfotos, 0.8.0, Prüfliste Terminal Server).
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
   `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt). Eine LocalDB-Instanz ohne
@@ -73,7 +73,7 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
 - **Gemeinsame Schemaversion:** Ab 7 (0.8.0) tragen SQLite und SQL Server **dieselbe** Nummer (ein Test prüft das).
   Jede Schemaänderung erhöht beide, auch wenn sich nur eine Datenbank ändert. Im Einsatz sind noch SQLite 6 und SQL
   Server 2 (0.7.0); Version 7 ist bis zum Release von 0.8.0 nirgends im Einsatz und darf bis dahin noch ergänzt
-  werden (S3: Sichten).
+  werden.
 - **Datenbankschema (SQLite):** Die Struktur einer neuen Datenbank ist per `SchemaCompatibilityTests` gegen
   `tests/Ferdinand.Data.Tests/schema-v7.txt` fixiert. Jede Schemaänderung braucht eine neue Version, eine Migration in
   `SqliteDatabase.EnsureCreated` (vorher Sicherung `ferdinand.db.v<alt>.bak`) und eine neue Momentaufnahme.
@@ -95,8 +95,9 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
 - SQL-Server-Testdatenbanken haben absichtlich die Sortierfolge `Latin1_General_100_BIN2`: Textspalten brauchen ein
   ausdrückliches `COLLATE`, und Abfragen auf Systemsichten (`sys.*`, teils `…_CI_AS_KS_WS`) in `CONCAT` o. Ä. ein
   `COLLATE DATABASE_DEFAULT`, sonst „Cannot resolve collation conflict“.
-- SQL Server prüft Fremdschlüssel **vor** `AFTER`-Triggern: Das Löschen einer Rechnung mit PDF in `invoice_documents`
-  scheitert mit Fehler 547, nicht mit `invoice_locked` (gewollt, Konzept 3.4).
+- SQL Server prüft Fremdschlüssel **vor** `AFTER`-Triggern: Das Löschen einer finalisierten Rechnung scheitert ab
+  Schema 7 mit Fehler 547 (Summen in `invoice_totals`, ebenso ein PDF in `invoice_documents`), nicht mit
+  `invoice_locked` (gewollt, Konzept 3.4).
 - Nach UI-Änderungen Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern. Das Skript sichert die echten
   Benutzereinstellungen und stellt sie danach wieder her.
 - UI-Sichtprüfung per PowerShell UI Automation + Screenshot; owned Windows hängen im UIA-Baum unter dem Hauptfenster.

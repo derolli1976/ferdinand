@@ -16,6 +16,10 @@ public sealed class AppServices
         Senders = new SenderRepository(Database);
         Recipients = new RecipientRepository(Database);
         Invoices = new InvoiceRepository(Database);
+        // Summen je Steuergruppe für Rechnungen, die vor Schema 7 finalisiert wurden (Auswertungen); scheitert das, beim
+        // nächsten Start erneut – für die Arbeit mit FERDInAND selbst sind sie nicht nötig
+        try { Invoices.CompleteTotals(); }
+        catch (System.Data.Common.DbException) { }
         var settingsRepository = new SettingsRepository(Database);
         PdfStorage = new PdfStorage(settingsRepository, Invoices.SupportsPdfStorage);
         Workflow = new InvoiceWorkflow(Invoices, Senders, settings.EffectiveArchiveDirectory,

@@ -281,11 +281,57 @@ Aktion wurde nicht ausgeführt.“ Nach einer Unterbrechung genügt es, die Akti
   sqlcmd -S sql01 -d Ferdinand -E -i ferdinand-update-v7.sql
   ```
 
-  Das Skript legt die Tabelle `ferdinand.user_settings` an (Einstellungen je Benutzer, z. B. die Spalten der
-  Rechnungsliste; den Benutzer trägt der Server ein) und meldet „Update auf Schemaversion 7 abgeschlossen“. Ab 0.8.0
+  Das Skript legt die Tabellen `ferdinand.user_settings` (Einstellungen je Benutzer, z. B. die Spalten der
+  Rechnungsliste; den Benutzer trägt der Server ein) und `ferdinand.invoice_totals` (Summen je Steuersatz) an, dazu
+  die Auswertungssichten und die Rolle `ferdinand_auswertung` (Abschnitt „Auswertungen“), und meldet „Update auf
+  Schemaversion 7 abgeschlossen“. Die Summen der bereits finalisierten Rechnungen ergänzt FERDInAND 0.8.0 beim ersten
+  Start selbst. Ab 0.8.0
   zählen beide Betriebsarten dieselbe Schemaversion, deshalb springt SQL Server von 2 auf 7. Steht die Datenbank
   nicht auf Version 2, bricht es ohne Änderung ab. Wer von 0.6.x kommt, führt zuerst `ferdinand-update-v2.sql` und
   dann `ferdinand-update-v7.sql` aus.
+
+### Auswertungen
+
+Für Berichte, Excel-Abfragen oder die Übernahme in andere Anwendungen bietet die Datenbank ab 0.8.0 fünf
+**Sichten** im Schema `ferdinand` – mit deutschen Spaltennamen und echten Datentypen (Datum, Zeitpunkt, Dezimalzahl).
+Sie sind die vorgesehene Schnittstelle: Die Tabellen dahinter können sich mit neuen Versionen ändern, die Sichten
+bleiben stabil.
+
+| Sicht | Inhalt |
+|---|---|
+| `v_rechnungen` | eine Zeile je Rechnung: Status (Entwurf/Finalisiert/Versendet), Art (Rechnung/Korrektur/Storno), Nummer, Firma, Datumsangaben, Empfänger mit Anschrift und Kundennummer, Lieferadresse, Bestellnummer, Referenz, Bezug einer Korrektur, Preisart, `betrag_brutto`, `betrag_netto`, `betrag_ust`, Zeitpunkte, Ablagepfad |
+| `v_rechnungssummen` | je Rechnung und Steuersatz: Netto, USt, Brutto – genau wie auf der Rechnung |
+| `v_positionen` | je Position: Bezeichnung, Beschreibung, Menge, Einheit, Einzelpreis (in der Preisart der Rechnung), Steuersatz |
+| `v_empfaenger` | Empfängerstamm mit Kundennummer und Anschrift |
+| `v_absendefirmen` | Absendefirmen mit Anschrift, Steuer- und Bankdaten (ohne Briefbogen und Layout) |
+
+Hinweise:
+
+- **Entwürfe** sind enthalten (`status = 'Entwurf'`), haben aber noch keine Netto-/USt-Summen. Für Auswertungen
+  meist `WHERE status <> 'Entwurf'`.
+- **Korrekturen und Stornos** sind wie gespeichert **positiv**; ob ein Betrag gutgeschrieben wird, steht in `art`.
+- Bei finalisierten Rechnungen zeigen Empfänger und Firmenname den **Stand der Rechnung**, nicht den heutigen Stamm.
+
+**Zugriff:** Konten für Auswertungen in die Rolle `ferdinand_auswertung` aufnehmen – sie darf nur die Sichten lesen,
+nicht die Tabellen und nichts ändern:
+
+```sql
+CREATE LOGIN [FIRMA\Auswertung] FROM WINDOWS;                 -- falls noch kein Login existiert
+CREATE USER [FIRMA\Auswertung] FOR LOGIN [FIRMA\Auswertung];
+ALTER ROLE ferdinand_auswertung ADD MEMBER [FIRMA\Auswertung];
+```
+
+Beispiel: Umsatz je Kunde und Monat
+
+```sql
+SELECT kundennummer, empfaenger_name, YEAR(rechnungsdatum) AS jahr, MONTH(rechnungsdatum) AS monat,
+       SUM(CASE WHEN art = N'Rechnung' THEN betrag_netto ELSE -betrag_netto END) AS netto
+FROM ferdinand.v_rechnungen
+WHERE status <> N'Entwurf'
+GROUP BY kundennummer, empfaenger_name, YEAR(rechnungsdatum), MONTH(rechnungsdatum);
+```
+
+Im Einzelplatzbetrieb (SQLite) gibt es diese Sichten nicht.
 
 ## Bearbeitungsprotokoll
 

@@ -25,6 +25,7 @@ internal abstract class SqlDialect
     public string InvoiceDocuments => Table("invoice_documents");
     public string AuditLog => Table("audit_log");
     public string UserSettings => Table("user_settings");
+    public string InvoiceTotals => Table("invoice_totals");
 
     /// <summary>
     /// Der Server setzt Zeitpunkt, Benutzer und Rechner im Bearbeitungsprotokoll selbst (SQL Server); sonst schreibt sie

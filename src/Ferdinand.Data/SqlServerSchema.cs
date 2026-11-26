@@ -189,7 +189,7 @@ internal static class SqlServerSchema
         END
         """,
         .. AuditLogBatches(),
-        UserSettingsBatch(),
+        .. Version7Batches(),
         $"""
         CREATE ROLE {Role} AUTHORIZATION dbo;
         GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::{Name} TO {Role};
@@ -252,6 +252,183 @@ internal static class SqlServerSchema
         );
         """;
 
+    /// <summary>Datenbankrolle für Auswertungen: liest nur die Sichten (<c>v_…</c>), nicht die Tabellen.</summary>
+    public const string ReportRole = "ferdinand_auswertung";
+
+    /// <summary>Namen der Auswertungssichten (für Rechte und Tests).</summary>
+    public static readonly IReadOnlyList<string> Views = ["v_rechnungen", "v_rechnungssummen", "v_positionen", "v_empfaenger", "v_absendefirmen"];
+
+    /// <summary>Schema 7: Einstellungen je Benutzer, Summen je Steuergruppe, Auswertungssichten und ihre Rolle.</summary>
+    private static IReadOnlyList<string> Version7Batches() =>
+    [
+        UserSettingsBatch(),
+        $"""
+        -- Summen je Steuergruppe einer finalisierten Rechnung (wie auf der PDF), vom Programm beim Finalisieren geschrieben
+        CREATE TABLE {Name}.invoice_totals (
+            invoice_id    bigint NOT NULL CONSTRAINT fk_invoice_totals_invoice REFERENCES {Name}.invoices(id),
+            tax_category  nvarchar(10) {Cs} NOT NULL,
+            tax_rate      nvarchar(20) {Cs} NOT NULL,
+            net           nvarchar(50) {Cs} NOT NULL,
+            tax           nvarchar(50) {Cs} NOT NULL,
+            gross         nvarchar(50) {Cs} NOT NULL,
+            CONSTRAINT pk_invoice_totals PRIMARY KEY (invoice_id, tax_category, tax_rate)
+        );
+        """,
+        $"""
+        CREATE TRIGGER {Name}.trg_invoice_totals_locked ON {Name}.invoice_totals AFTER UPDATE, DELETE AS
+        BEGIN
+            SET NOCOUNT ON;
+            {Locked}
+        END
+        """,
+        .. ViewBatches(),
+        $"""
+        CREATE ROLE {ReportRole} AUTHORIZATION dbo;
+        {string.Join("\n", Views.Select(v => $"GRANT SELECT ON {Name}.{v} TO {ReportRole};"))}
+        """,
+    ];
+
+    private static string Date(string column) => $"TRY_CONVERT(date, {column}, 23)";
+    private static string Time(string column) => $"TRY_CONVERT(datetimeoffset(7), {column})";
+    private static string Amount(string column) => $"TRY_CONVERT(decimal(18, 2), {column})";
+    private static string Json(string column, string path) => $"JSON_VALUE({column}, '{path}')";
+
+    /// <summary>
+    /// Auswertungssichten (ab Schema 7, nur SQL Server): deutsche Spaltennamen, echte Datentypen, Inhalte der
+    /// JSON-Spalten als einzelne Spalten. Stabile Schnittstelle für Auswertungen und andere Anwendungen; Beträge von
+    /// Korrekturen und Stornos positiv wie gespeichert (Art in <c>art</c>).
+    /// </summary>
+    private static IReadOnlyList<string> ViewBatches()
+    {
+        string Art(string i) => $"CASE WHEN {i}.kind = 'Invoice' THEN N'Rechnung' WHEN {i}.is_cancellation = 1 THEN N'Storno' ELSE N'Korrektur' END";
+        const string PriceMode = "CASE i.price_mode WHEN 'Net' THEN N'netto' ELSE N'brutto' END";
+        var unitLabel = "CASE l.unit_key " + string.Join(" ", Core.Model.Units.All.Select(u => $"WHEN '{u.Key}' THEN N'{u.Label}'"))
+                        + " ELSE l.unit_key END";
+        return
+        [
+            $"""
+            CREATE VIEW {Name}.v_rechnungen AS
+            SELECT i.id,
+                   CASE i.status WHEN 'Draft' THEN N'Entwurf' WHEN 'Finalized' THEN N'Finalisiert' ELSE N'Versendet' END AS status,
+                   {Art("i")} AS art,
+                   i.number AS rechnungsnummer,
+                   i.sender_id AS firma_id,
+                   s.short_name AS firma_kurzname,
+                   COALESCE({Json("i.sender_snapshot", "$.Address.Name")}, {Json("s.data", "$.Address.Name")}) AS firma_name,
+                   {Date("i.invoice_date")} AS rechnungsdatum,
+                   {Date("i.service_date")} AS leistungsdatum,
+                   {Date("i.service_period_start")} AS leistungszeitraum_von,
+                   {Date("i.service_period_end")} AS leistungszeitraum_bis,
+                   {Date("i.due_date")} AS faellig_am,
+                   i.recipient_id AS empfaenger_id,
+                   {Json("i.recipient", "$.CustomerNumber")} AS kundennummer,
+                   {Json("i.recipient", "$.Address.Name")} AS empfaenger_name,
+                   {Json("i.recipient", "$.Address.Line2")} AS empfaenger_zusatz,
+                   {Json("i.recipient", "$.Address.Street")} AS empfaenger_strasse,
+                   {Json("i.recipient", "$.Address.Postcode")} AS empfaenger_plz,
+                   {Json("i.recipient", "$.Address.City")} AS empfaenger_ort,
+                   {Json("i.recipient", "$.Address.CountryCode")} AS empfaenger_land,
+                   {Json("i.recipient", "$.VatId")} AS empfaenger_ust_idnr,
+                   {Json("i.recipient", "$.ElectronicAddress")} AS empfaenger_e_rechnung_adresse,
+                   {Json("i.delivery_address", "$.Name")} AS lieferadresse_name,
+                   {Json("i.delivery_address", "$.Street")} AS lieferadresse_strasse,
+                   {Json("i.delivery_address", "$.Postcode")} AS lieferadresse_plz,
+                   {Json("i.delivery_address", "$.City")} AS lieferadresse_ort,
+                   i.order_number AS bestellnummer,
+                   i.buyer_reference AS ihre_referenz,
+                   i.contact_person AS ansprechpartner,
+                   i.payment_terms AS zahlungsbedingungen,
+                   i.free_text AS freitext,
+                   i.corrected_invoice_id AS ursprungsrechnung_id,
+                   i.corrected_invoice_number AS ursprungsrechnung_nummer,
+                   {Date("i.corrected_invoice_date")} AS ursprungsrechnung_datum,
+                   {PriceMode} AS preisart,
+                   {Amount("i.gross_total")} AS betrag_brutto,
+                   t.netto AS betrag_netto,
+                   t.ust AS betrag_ust,
+                   {Time("i.created_at")} AS erstellt_am,
+                   {Time("i.finalized_at")} AS finalisiert_am,
+                   {Time("i.sent_at")} AS versendet_am,
+                   i.pdf_path AS ablagepfad
+            FROM {Name}.invoices i
+            JOIN {Name}.senders s ON s.id = i.sender_id
+            LEFT JOIN (SELECT invoice_id, SUM({Amount("net")}) AS netto, SUM({Amount("tax")}) AS ust
+                       FROM {Name}.invoice_totals GROUP BY invoice_id) t ON t.invoice_id = i.id;
+            """,
+            $"""
+            CREATE VIEW {Name}.v_rechnungssummen AS
+            SELECT t.invoice_id AS rechnung_id,
+                   i.number AS rechnungsnummer,
+                   {Art("i")} AS art,
+                   t.tax_category AS steuerkategorie,
+                   TRY_CONVERT(decimal(5, 2), t.tax_rate) AS steuersatz,
+                   {Amount("t.net")} AS netto,
+                   {Amount("t.tax")} AS ust,
+                   {Amount("t.gross")} AS brutto
+            FROM {Name}.invoice_totals t
+            JOIN {Name}.invoices i ON i.id = t.invoice_id;
+            """,
+            $"""
+            CREATE VIEW {Name}.v_positionen AS
+            SELECT l.invoice_id AS rechnung_id,
+                   i.number AS rechnungsnummer,
+                   l.position,
+                   l.name AS bezeichnung,
+                   l.description AS beschreibung,
+                   TRY_CONVERT(decimal(18, 4), l.quantity) AS menge,
+                   {unitLabel} AS einheit,
+                   l.unit_key AS einheit_code,
+                   TRY_CONVERT(decimal(18, 4), l.gross_unit_price) AS einzelpreis,
+                   {PriceMode} AS preisart,
+                   l.tax_category AS steuerkategorie,
+                   TRY_CONVERT(decimal(5, 2), l.tax_rate) AS steuersatz,
+                   l.exemption_reason AS befreiungsgrund
+            FROM {Name}.invoice_lines l
+            JOIN {Name}.invoices i ON i.id = l.invoice_id;
+            """,
+            $"""
+            CREATE VIEW {Name}.v_empfaenger AS
+            SELECT r.id,
+                   r.customer_number AS kundennummer,
+                   r.name,
+                   {Json("r.data", "$.Address.Line2")} AS zusatz,
+                   {Json("r.data", "$.Address.Street")} AS strasse,
+                   {Json("r.data", "$.Address.Postcode")} AS plz,
+                   {Json("r.data", "$.Address.City")} AS ort,
+                   {Json("r.data", "$.Address.CountryCode")} AS land,
+                   {Json("r.data", "$.VatId")} AS ust_idnr,
+                   {Json("r.data", "$.DefaultContact")} AS ansprechpartner,
+                   {Json("r.data", "$.ElectronicAddress")} AS e_rechnung_adresse,
+                   {Time("r.updated_at")} AS geaendert_am
+            FROM {Name}.recipients r;
+            """,
+            $"""
+            CREATE VIEW {Name}.v_absendefirmen AS
+            SELECT s.id,
+                   s.short_name AS kurzname,
+                   {Json("s.data", "$.Address.Name")} AS name,
+                   {Json("s.data", "$.Address.Line2")} AS zusatz,
+                   {Json("s.data", "$.Address.Street")} AS strasse,
+                   {Json("s.data", "$.Address.Postcode")} AS plz,
+                   {Json("s.data", "$.Address.City")} AS ort,
+                   {Json("s.data", "$.Address.CountryCode")} AS land,
+                   {Json("s.data", "$.VatId")} AS ust_idnr,
+                   {Json("s.data", "$.TaxNumber")} AS steuernummer,
+                   {Json("s.data", "$.CommercialRegister")} AS handelsregister,
+                   {Json("s.data", "$.Iban")} AS iban,
+                   {Json("s.data", "$.Bic")} AS bic,
+                   {Json("s.data", "$.BankName")} AS bank,
+                   {Json("s.data", "$.ContactName")} AS kontakt_name,
+                   {Json("s.data", "$.ContactPhone")} AS kontakt_telefon,
+                   {Json("s.data", "$.ContactEmail")} AS kontakt_email,
+                   {Json("s.data", "$.ElectronicAddress")} AS e_rechnung_adresse,
+                   CASE {Json("s.data", "$.PriceMode")} WHEN 'Net' THEN N'netto' ELSE N'brutto' END AS preisart,
+                   {Time("s.updated_at")} AS geaendert_am
+            FROM {Name}.senders s;
+            """,
+        ];
+    }
+
     /// <summary>Protokoll: lesen und anfügen, nie ändern oder löschen (zusätzlich zu den Sperr-Triggern).</summary>
     private static string AuditLogRights => $"DENY UPDATE, DELETE ON {Name}.audit_log TO {Role};";
 
@@ -266,8 +443,9 @@ internal static class SqlServerSchema
             "SET ANSI_NULLS ON;\nSET QUOTED_IDENTIFIER ON;",
             $"""
             IF SCHEMA_ID(N'{Name}') IS NOT NULL OR DATABASE_PRINCIPAL_ID(N'{Role}') IS NOT NULL
+               OR DATABASE_PRINCIPAL_ID(N'{ReportRole}') IS NOT NULL
             BEGIN
-                RAISERROR(N'Schema {Name} oder Rolle {Role} existiert bereits – das Skript wurde nicht ausgeführt.', 16, 1);
+                RAISERROR(N'Schema {Name} oder Rolle {Role} bzw. {ReportRole} existiert bereits – das Skript wurde nicht ausgeführt.', 16, 1);
                 SET NOEXEC ON;
             END
             """,
@@ -285,12 +463,12 @@ internal static class SqlServerSchema
         UpdateScript(1, 2, AuditLogBatches(), "audit_log", AuditLogRights, UpdateHeaderV2);
 
     /// <summary>
-    /// Update-Skript von Schemaversion 2 (FERDInAND 0.7.x) auf 7 für die IT: legt die Einstellungen je Benutzer an und
-    /// setzt die Version (ab 7 gemeinsame Zählung mit SQLite). Bricht ohne Änderung ab, wenn die Datenbank nicht auf
-    /// Version 2 steht.
+    /// Update-Skript von Schemaversion 2 (FERDInAND 0.7.x) auf 7 für die IT: legt Einstellungen je Benutzer, Summen je
+    /// Steuergruppe, Auswertungssichten und die Rolle <see cref="ReportRole"/> an und setzt die Version (ab 7 gemeinsame
+    /// Zählung mit SQLite). Bricht ohne Änderung ab, wenn die Datenbank nicht auf Version 2 steht.
     /// </summary>
     public static string UpdateScriptV7() =>
-        UpdateScript(2, 7, [UserSettingsBatch()], "user_settings", null, UpdateHeaderV7);
+        UpdateScript(2, 7, Version7Batches(), "invoice_totals", null, UpdateHeaderV7);
 
     /// <summary>
     /// Gemeinsamer Aufbau der Update-Skripte: Versionsprüfung, eine Transaktion mit <c>XACT_ABORT</c>, Version nur
@@ -334,9 +512,11 @@ internal static class SqlServerSchema
     private const string UpdateHeaderV7 = $"""
         -- FERDInAND: Update der Datenbank auf SQL Server von Schemaversion 2 (FERDInAND 0.7.x) auf 7 (ab 0.8.0)
         --
-        -- Legt im Schema {Name} die Tabelle user_settings (Einstellungen je Benutzer, z. B. Spalten der Rechnungsliste)
-        -- an. Ab Version 7 zählen SQLite und SQL Server dieselbe Schemaversion (daher der Sprung von 2 auf 7). Vorhandene
-        -- Daten bleiben unverändert. Vorher alle Benutzer FERDInAND beenden lassen und die Datenbank sichern; danach
+        -- Legt im Schema {Name} an: user_settings (Einstellungen je Benutzer, z. B. Spalten der Rechnungsliste),
+        -- invoice_totals (Summen je Steuergruppe, ergänzt FERDInAND beim ersten Start für vorhandene Rechnungen), die
+        -- Auswertungssichten v_rechnungen, v_rechnungssummen, v_positionen, v_empfaenger, v_absendefirmen und die Rolle
+        -- {ReportRole} (nur Lesen der Sichten). Ab Version 7 zählen SQLite und SQL Server dieselbe Schemaversion
+        -- (daher der Sprung von 2 auf 7). Vorhandene Daten bleiben unverändert. Vorher alle Benutzer FERDInAND beenden lassen und die Datenbank sichern; danach
         -- FERDInAND auf allen Arbeitsplätzen auf die neue Version aktualisieren. Mit einem Konto mit db_owner-Rechten
         -- ausführen:
         --   sqlcmd -S <Server> -d <Datenbank> -E -i ferdinand-update-v7.sql
@@ -384,6 +564,10 @@ internal static class SqlServerSchema
         --   ALTER ROLE {Role} ADD MEMBER [DOMAENE\Ferdinand-Benutzer];
         -- Die Rolle darf Daten lesen und schreiben, aber keine Tabellen oder Trigger ändern. Mitglieder von db_owner
         -- oder sysadmin könnten die Sperr-Trigger abschalten – Programmbenutzer nicht in diese Rollen aufnehmen.
+        --
+        -- Auswertungen (z. B. andere Anwendungen, Berichte): Konten in die Rolle {ReportRole} aufnehmen – sie liest
+        -- nur die Sichten {Name}.v_rechnungen, v_rechnungssummen, v_positionen, v_empfaenger, v_absendefirmen:
+        --   ALTER ROLE {ReportRole} ADD MEMBER [DOMAENE\Auswertung];
         --
         -- Notfall: vergessene Admin-PIN entfernen
         --   DELETE FROM {Name}.settings WHERE "key" = N'admin_pin';

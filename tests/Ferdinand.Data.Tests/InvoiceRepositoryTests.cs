@@ -1,5 +1,6 @@
 using System.Globalization;
 using Dapper;
+using Ferdinand.Core.Calculation;
 using Ferdinand.Core.Model;
 using System.Data.Common;
 
@@ -202,6 +203,9 @@ public abstract class InvoiceRepositoryTests : IDisposable
         _invoices.MarkFinalized(id, Sender(), "x.pdf", "hash", DateTimeOffset.Now);
 
         var ex = RawSqlFails(sql, new { id });
+        // SQL Server prüft Fremdschlüssel vor AFTER-Triggern: Die Summen (invoice_totals) verhindern das Löschen schon dort
+        if (sql.StartsWith("DELETE FROM {invoices}", StringComparison.Ordinal) && ex is Microsoft.Data.SqlClient.SqlException { Number: 547 })
+            return;
         Assert.Contains("invoice_locked", ex.Message);
     }
 
@@ -620,6 +624,64 @@ public abstract class InvoiceRepositoryTests : IDisposable
     [InlineData("12,345", null)]
     [InlineData("abc", null)]
     public void Search_Amount(string term, string? expected) => Assert.Equal(expected, InvoiceSearch.Amount(term));
+
+    // ------------------------------------------------------------------ Summen je Steuergruppe (Auswertung)
+
+    private IReadOnlyList<(string Category, decimal Rate, decimal Net, decimal Tax, decimal Gross)> Totals(long id) =>
+        _store.Query<(string, string, string, string, string)>(
+                "SELECT tax_category, tax_rate, net, tax, gross FROM {invoice_totals} WHERE invoice_id = @id;", new { id })
+            .Select(t => (t.Item1, DbText.Dec(t.Item2), DbText.Dec(t.Item3), DbText.Dec(t.Item4), DbText.Dec(t.Item5)))
+            .OrderBy(t => t.Item2).ToList();
+
+    private static IReadOnlyList<(string, decimal, decimal, decimal, decimal)> Expected(Invoice invoice) =>
+        InvoiceCalculator.Calculate(invoice).TaxBreakdowns
+            .Select(t => (t.Category.ToString(), t.Rate, t.Net, t.Tax, t.Gross)).OrderBy(t => t.Rate).ToList();
+
+    /// <summary>Summen entfernen wie bei einer vor Schema 7 finalisierten Rechnung (Sperr-Trigger kurz aus).</summary>
+    private void RemoveTotals(long id)
+    {
+        if (_db is SqliteDatabase)
+            _store.Execute("""
+                DROP TRIGGER trg_invoice_totals_no_delete;
+                DELETE FROM invoice_totals WHERE invoice_id = @id;
+                CREATE TRIGGER trg_invoice_totals_no_delete BEFORE DELETE ON invoice_totals
+                BEGIN SELECT RAISE(ABORT, 'invoice_locked'); END;
+                """, new { id });
+        else
+            _store.Execute("""
+                DISABLE TRIGGER ferdinand.trg_invoice_totals_locked ON ferdinand.invoice_totals;
+                DELETE FROM ferdinand.invoice_totals WHERE invoice_id = @id;
+                ENABLE TRIGGER ferdinand.trg_invoice_totals_locked ON ferdinand.invoice_totals;
+                """, new { id });
+    }
+
+    [Fact]
+    public void Finalize_WritesTotalsPerTaxGroup_LikeTheCalculator_Locked()
+    {
+        var id = CreateFinalized("RE-1");
+        Assert.Equal(2, Totals(id).Count);                         // 19 % und steuerfrei, wie die Positionen
+        Assert.Equal(Expected(_invoices.Get(id)!), Totals(id));
+        Assert.Empty(Totals(_invoices.CreateDraft(Draft("RE-2"))));
+
+        Assert.ThrowsAny<System.Data.Common.DbException>(() => _store.Execute("UPDATE {invoice_totals} SET net = '0';"));
+        Assert.ThrowsAny<System.Data.Common.DbException>(() => _store.Execute("DELETE FROM {invoice_totals};"));
+        Assert.Equal(Expected(_invoices.Get(id)!), Totals(id));
+    }
+
+    [Fact]
+    public void CompleteTotals_AddsMissingTotals_OnlyOnce()
+    {
+        var a = CreateFinalized("RE-1");
+        var b = CreateFinalized("RE-2");
+        _invoices.CreateDraft(Draft("RE-3"));
+        RemoveTotals(a);
+        Assert.Empty(Totals(a));
+
+        Assert.Equal(1, _invoices.CompleteTotals());
+        Assert.Equal(Expected(_invoices.Get(a)!), Totals(a));
+        Assert.Equal(Expected(_invoices.Get(b)!), Totals(b));
+        Assert.Equal(0, _invoices.CompleteTotals());
+    }
 
     [Fact]
     public void FinalizedWithoutArchivePath_IsAllowedSeveralTimes()

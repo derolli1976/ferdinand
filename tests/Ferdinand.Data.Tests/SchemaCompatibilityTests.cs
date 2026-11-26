@@ -118,6 +118,10 @@ public sealed partial class SchemaCompatibilityTests : IDisposable
         Assert.Equal("prüfwert", new SettingsRepository(db).Get("admin_pin"));
         Assert.Equal(@"MUSTER\mmuster", new AuditRepository(db).ForEntity(AuditEntity.Invoice, 1)[0].UserName);
 
+        // Summen je Steuergruppe der vor Schema 7 finalisierten Rechnung werden beim Start ergänzt
+        Assert.Equal(1, invoices.CompleteTotals());
+        Assert.Equal(0, invoices.CompleteTotals());
+
         var settings = new UserSettingsRepository(db);
         settings.Set("invoice_list.columns", "[]");
         Assert.Equal("[]", settings.Get("invoice_list.columns"));
