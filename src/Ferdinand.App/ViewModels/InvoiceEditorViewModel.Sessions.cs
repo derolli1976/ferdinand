@@ -67,6 +67,7 @@ public sealed partial class InvoiceEditorViewModel
             try
             {
                 _fingerprint = _services.Invoices.UpdateDraft(invoice with { Id = id }, _fingerprint);
+                RefreshHistory();
                 return true;
             }
             catch (ConcurrencyConflictException) { ResolveConflict(); return false; }
@@ -80,6 +81,7 @@ public sealed partial class InvoiceEditorViewModel
         // Art, Bezug und Storno-Kennzeichen stehen in der Rechnung aus der Maske – sie bleiben auch beim Neuanlegen
         InvoiceId = _services.Invoices.CreateDraft(invoice with { Id = 0 }, out var fingerprint);
         _fingerprint = fingerprint;
+        RefreshHistory();
         return true;
     }
 
@@ -120,6 +122,7 @@ public sealed partial class InvoiceEditorViewModel
         _fingerprint = InvoiceRepository.Fingerprint(current);
         _numberIssue = null;
         FinishLoading();
+        RefreshHistory();
         OnPropertyChanged(nameof(Title));
         PreviewRequested?.Invoke(this, EventArgs.Empty);
     }

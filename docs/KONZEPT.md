@@ -278,8 +278,26 @@ wird die Änderung zurückgenommen. Beide Datenbanken, gleicher Code.
 | `setting` | `setting_changed` (Bezeichnung = Schlüssel) | alter/neuer Wert; `admin_pin` nur als „•••“ |
 
 Bezeichnung (`label`) zum Zeitpunkt der Aktion: Rechnungsnummer bzw. „Entwurf ohne Nummer“, Kürzel der Firma, Name
-und Kundennummer des Empfängers. Lesen: `AuditRepository.ForEntity`. Interne Merker (höchste Kundennummer,
-Datenstand) werden nicht protokolliert.
+und Kundennummer des Empfängers. Interne Merker (höchste Kundennummer, Datenstand) und die interne Verknüpfung
+`RecipientId` werden nicht protokolliert. Änderungen stehen in der Reihenfolge des Modells; bei Anlage und Löschen
+entfallen leere Werte und „false“.
+
+**Lesen:** `AuditRepository.ForEntity` (Historie), `Latest` (letzter Eintrag je Datensatz), `Search(AuditFilter)`
+(Zeitraum als UTC-Text verglichen, Benutzer, Art, Text in Bezeichnung und Änderungen; neueste zuerst, höchstens 5000),
+`Users`.
+
+**Oberfläche** (`AuditTexts` übersetzt Aktionen, Feldschlüssel und Werte; unbekannte Schlüssel erscheinen roh):
+
+- Rechnungsmaske, Absendefirmen, Empfänger: „Zuletzt bearbeitet von DOMÄNE\Benutzer am …“ und der aufklappbare Block
+  „Bearbeitungshistorie (n Einträge)“ (`HistoryView`, `HistoryViewModel`; neueste zuerst, je Eintrag „Feld: alt → neu“).
+  Aktualisiert nach Laden, Speichern, Neuladen bei Konflikt und bei Firmen nach Briefbogen/Layout. Ohne Einträge:
+  „vor Einführung des Protokolls angelegt“. Die Historie zählt in der Maske nicht als ungespeicherte Änderung.
+- Rechnungsliste: Spalte „Zuletzt bearbeitet“ (Benutzer ohne Domäne, Datum), per Rechtsklick auf einen Spaltenkopf
+  ausblendbar; gemerkt in `%APPDATA%\Ferdinand\ui.json` (`UiPreferences`, getrennt von den Einstellungen, die eine
+  Vorgabedatei überdecken kann).
+- „Datei → Protokoll…“ (`AuditLogWindow`): Filter Zeitraum (vorbelegt: letzte 30 Tage), Benutzer, Art, Suche; Liste
+  mit Kurzfassung der Änderungen, darunter alle Änderungen des markierten Eintrags; Excel-Export der gefilterten
+  Einträge (`AuditLogExcel`, eine Zeile je Eintrag, Änderungen mehrzeilig). Lesend, ohne Admin-PIN.
 
 ## 4. Rechenlogik (`InvoiceCalculator`)
 
@@ -698,8 +716,8 @@ Rechnungen, die vor der Einführung entstanden sind, haben keine Historie.
 | L3 | Oberfläche: Rechnungsmaske („Zuletzt bearbeitet von …“, aufklappbare Bearbeitungshistorie), Absendefirmen und Empfänger ebenso, Spalte „Zuletzt bearbeitet von“ in der Liste, Fenster „Datei → Protokoll“ mit Filtern und Excel-Export |
 | L4 | Anleitungen, Bildschirmfotos, Konzept, Version 0.7.0, Prüfliste für den Terminal Server |
 
-**Stand 2026-11-26:** L1 und L2 erledigt (Schema 6 bzw. 2 mit `audit_log`, Migration SQLite 5 → 6, Update-Skript SQL Server
-1 → 2; Protokollierung aller ändernden Abläufe, Kapitel 3.6). Noch ohne Anzeige in der Oberfläche (L3).
+**Stand 2026-11-26:** L1 bis L3 erledigt (Schema 6 bzw. 2 mit `audit_log`, Migration SQLite 5 → 6, Update-Skript SQL Server
+1 → 2; Protokollierung aller ändernden Abläufe und Anzeige in der Oberfläche, Kapitel 3.6). Offen: L4.
 
 **Geplant: Mehrbenutzerbetrieb mit SQL Server** (Entscheidungen in Kapitel 12; Schätzung 17–28 Personentage inkl. PDF-Ablage in der Datenbank):
 

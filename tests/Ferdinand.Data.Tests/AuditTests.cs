@@ -270,6 +270,48 @@ public abstract class AuditTests : IDisposable
         Assert.Equal(_db.Sql.ServerSetsAuditActor ? AuditActor.Current.Machine : "TS-CLIENT-7", machine);
     }
 
+    // ------------------------------------------------------------------ Lesen: zuletzt bearbeitet, Suche, Benutzer
+
+    [Fact]
+    public void Latest_ReturnsLastEntryPerInvoice()
+    {
+        var a = _invoices.CreateDraft(Draft("RE-A"));
+        var b = _invoices.CreateDraft(Draft("RE-B"));
+        _invoices.UpdateDraft(_invoices.Get(a)! with { FreeText = "geändert" });
+
+        var latest = _audit.Latest(AuditEntity.Invoice);
+        Assert.Equal(AuditActions.Updated, latest[a].Action);
+        Assert.Equal(AuditActions.Created, latest[b].Action);
+        Assert.Equal(2, latest.Count);
+    }
+
+    [Fact]
+    public void Search_FiltersByTimeUserEntityAndText_NewestFirst()
+    {
+        var id = _invoices.CreateDraft(Draft("RE-SUCHE"));
+        _invoices.UpdateDraft(_invoices.Get(id)! with { FreeText = "Sonderwunsch Lieferung" });
+        _recipients.Insert(new Recipient { Address = new Address { Name = "Müller GmbH", Street = "Weg", Postcode = "1", City = "Ort" } });
+
+        var all = _audit.Search(new AuditFilter());
+        Assert.True(all.Count >= 4);                                          // Firma, 2× Rechnung, Empfänger
+        Assert.True(all.Zip(all.Skip(1)).All(p => p.First.Id > p.Second.Id)); // neueste zuerst
+
+        Assert.All(_audit.Search(new AuditFilter(Entity: AuditEntity.Invoice)), e => Assert.Equal(AuditEntity.Invoice, e.Entity));
+        Assert.Equal([AuditActions.Updated, AuditActions.Created], _audit.Search(new AuditFilter(Text: "re-suche")).Select(e => e.Action));
+        Assert.Equal(AuditActions.Updated, Assert.Single(_audit.Search(new AuditFilter(Text: "sonderwunsch"))).Action);
+        Assert.Equal(AuditEntity.Recipient, Assert.Single(_audit.Search(new AuditFilter(Text: "Müller"))).Entity);
+
+        var now = DateTimeOffset.Now;
+        Assert.Equal(all.Count, _audit.Search(new AuditFilter(From: now.AddHours(-1), To: now.AddHours(1))).Count);
+        Assert.Empty(_audit.Search(new AuditFilter(From: now.AddDays(1))));
+        Assert.Empty(_audit.Search(new AuditFilter(To: now.AddDays(-1))));
+
+        Assert.Equal([ExpectedUser()], _audit.Users());
+        Assert.Equal(all.Count, _audit.Search(new AuditFilter(UserName: ExpectedUser())).Count);
+        Assert.Empty(_audit.Search(new AuditFilter(UserName: @"DOMAENE\niemand")));
+        Assert.Equal(2, _audit.Search(new AuditFilter(), limit: 2).Count);
+    }
+
     // ------------------------------------------------------------------ Mehrere Benutzer
 
     [Fact]

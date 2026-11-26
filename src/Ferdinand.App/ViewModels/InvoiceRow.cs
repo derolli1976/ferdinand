@@ -38,6 +38,14 @@ public sealed record InvoiceRow(InvoiceSummary Summary, string SenderName)
     public bool IsFinalized => Summary.Status == InvoiceStatus.Finalized;
     /// <summary>Finalisiert oder versendet: die PDF liegt schreibgeschützt in der Ablage.</summary>
     public bool HasArchivedPdf => !IsDraft;
+    /// <summary>Letzter Eintrag im Bearbeitungsprotokoll (Spalte „Zuletzt bearbeitet“); <c>null</c> ohne Einträge.</summary>
+    public AuditEntry? LastEdit { get; init; }
+    /// <summary>z. B. „mmuster, 26.11. 14:32“; leer bei Rechnungen ohne Protokolleintrag.</summary>
+    public string LastEdited => LastEdit is { } e
+        ? $"{AuditTexts.ShortUser(e.UserName)}, {e.At.ToLocalTime().ToString("dd.MM. HH:mm", De.Culture)}"
+        : "";
+    /// <summary>Sortierwert der Spalte „Zuletzt bearbeitet“.</summary>
+    public DateTimeOffset? LastEditedAt => LastEdit?.At;
     /// <summary>Rechnungen lassen sich duplizieren, Korrekturen und Stornos nicht.</summary>
     public bool CanDuplicate => !IsCorrection;
     /// <summary>Nur finalisierte, noch nicht versendete Rechnungen lassen sich als versendet markieren.</summary>

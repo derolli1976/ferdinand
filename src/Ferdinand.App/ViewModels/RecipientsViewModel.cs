@@ -27,6 +27,9 @@ public sealed partial class RecipientsViewModel : MasterDetailViewModel<Recipien
 
     protected override string GuardLabel => Name;
 
+    protected override HistoryViewModel LoadHistory(Recipient item) =>
+        HistoryViewModel.Load(_services.Audit, Data.AuditEntity.Recipient, item.Id);
+
     /// <summary>Bezeichnung des gespeicherten Empfängers für Konfliktmeldungen.</summary>
     private string Subject => $"Der Empfänger „{Selected?.Address.Name ?? Name}“";
 

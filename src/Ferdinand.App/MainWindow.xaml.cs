@@ -12,9 +12,30 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Activated += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, RefreshAfterActivation);
+        DataContextChanged += (_, _) => ApplyColumnPreferences();
     }
 
     private MainViewModel? ViewModel => DataContext as MainViewModel;
+
+    // Spalten sind nicht Teil des visuellen Baums (keine Bindung an das ViewModel) – Sichtbarkeit hier setzen
+    private void ApplyColumnPreferences()
+    {
+        if (ViewModel is { } vm)
+            LastEditedColumn.Visibility = vm.Preferences.ShowLastEditedColumn ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ColumnMenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.ContextMenu { Items: [System.Windows.Controls.MenuItem item, ..] })
+            item.IsChecked = LastEditedColumn.Visibility == Visibility.Visible;
+    }
+
+    private void ToggleLastEditedColumn(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } vm || sender is not System.Windows.Controls.MenuItem item) return;
+        vm.Preferences.ShowLastEditedColumn = item.IsChecked;
+        ApplyColumnPreferences();
+    }
 
     // Doppelklick nur auf Zeilen (nicht auf Spaltenköpfe – die sortieren)
     private void RowDoubleClick(object sender, MouseButtonEventArgs e)

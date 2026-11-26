@@ -23,7 +23,7 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
 - **Mehrbenutzerbetrieb mit SQL Server** (M1–M5) ist fertig und mit v0.6.0 auf dem Terminal Server getestet
   (2026-11-26, ohne Auffälligkeiten).
 - **Vor 1.0.0: Bearbeitungsprotokoll**, Phasen L1–L4 (Plan in `docs/KONZEPT.md` Kapitel 13). L1 (Datenmodell)
-  und L2 (Protokollierung, Konzept 3.6) sind fertig; L3 (Oberfläche) wartet auf Freigabe. Danach 0.7.0.
+  bis L3 (Protokollierung und Oberfläche, Konzept 3.6) sind fertig; L4 (Anleitungen, Bilder, 0.7.0) wartet auf Freigabe.
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
   `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt). Eine LocalDB-Instanz ohne

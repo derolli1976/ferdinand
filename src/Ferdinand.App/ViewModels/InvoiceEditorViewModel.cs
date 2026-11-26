@@ -23,7 +23,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private static readonly HashSet<string> DerivedProperties =
     [
         nameof(IsDirty), nameof(Title), nameof(HasIssues), nameof(HasWarnings), nameof(KindTitle), nameof(StatusText),
-        nameof(CanAddLine), nameof(RecentLines), nameof(PriceModeHint),
+        nameof(CanAddLine), nameof(RecentLines), nameof(PriceModeHint), nameof(History),
     ];
 
     private readonly AppServices _services;
@@ -81,6 +81,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         }
         _loading = false;
         FinishLoading();
+        RefreshHistory();
     }
 
     /// <summary>Nach dem Füllen der Felder: Preisarten merken, Änderungsstand zurücksetzen, prüfen und rechnen.</summary>
@@ -116,6 +117,15 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
 
     /// <summary>Zusätzliche Prüfungen (nur für Tests, z. B. um einen Hinweis zu erzeugen).</summary>
     internal Func<Invoice, IEnumerable<ValidationIssue>>? ExtraChecks { get; set; }
+
+    // ------------------------------------------------------------------ Bearbeitungshistorie
+
+    /// <summary>„Zuletzt bearbeitet von …“ und Bearbeitungshistorie des Entwurfs (nach Laden und Speichern aktualisiert).</summary>
+    [ObservableProperty] public partial HistoryViewModel History { get; private set; } = HistoryViewModel.Unsaved;
+
+    private void RefreshHistory() =>
+        History = HistoryViewModel.Load(_services.Audit, AuditEntity.Invoice, InvoiceId,
+            id => Senders.FirstOrDefault(s => s.Id == id)?.ShortName);
 
     // ------------------------------------------------------------------ Kopf
 

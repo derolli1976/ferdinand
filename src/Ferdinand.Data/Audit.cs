@@ -75,36 +75,49 @@ public static class AuditDiff
     public static IReadOnlyList<AuditChange> ChangesOfJson(string? before, string? after) =>
         Changes(before is null ? null : JsonNode.Parse(before), after is null ? null : JsonNode.Parse(after), []);
 
+    /// <summary>
+    /// Unterschiede in der Reihenfolge des Modells (Deklarationsreihenfolge der Eigenschaften). Ohne vorherigen Stand
+    /// (Anlage) bzw. ohne neuen Stand (Löschen) entfallen leere Werte und „false“ – sie sagen nichts aus.
+    /// </summary>
     private static List<AuditChange> Changes(JsonNode? before, JsonNode? after, string[] ignore)
     {
-        var old = new SortedDictionary<string, string?>(StringComparer.Ordinal);
-        var @new = new SortedDictionary<string, string?>(StringComparer.Ordinal);
-        Flatten(before, "", old);
-        Flatten(after, "", @new);
-        return old.Keys.Union(@new.Keys)
+        var old = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var @new = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var order = new List<string>();
+        Flatten(before, "", old, order);
+        Flatten(after, "", @new, order);
+        return order
             .Where(key => !ignore.Any(i => key == i || key.StartsWith(i + ".", StringComparison.Ordinal) || key.StartsWith(i + "[", StringComparison.Ordinal)))
             .Select(key => new AuditChange(key, old.GetValueOrDefault(key), @new.GetValueOrDefault(key)))
             .Where(c => c.Old != c.New)
-            .OrderBy(c => c.Field, StringComparer.Ordinal)
+            .Where(c => (before is not null && after is not null) || !IsEmpty(c.Old ?? c.New))
             .ToList();
     }
 
-    private static void Flatten(JsonNode? node, string path, IDictionary<string, string?> into)
+    private static bool IsEmpty(string? value) => string.IsNullOrEmpty(value) || value == "false";
+
+    private static void Flatten(JsonNode? node, string path, IDictionary<string, string?> into, List<string> order)
     {
         switch (node)
         {
             case null:
-                if (path.Length > 0) into[path] = null;
+                if (path.Length > 0) Add(path, null);
                 break;
             case JsonObject obj:
-                foreach (var (name, child) in obj) Flatten(child, path.Length == 0 ? name : $"{path}.{name}", into);
+                foreach (var (name, child) in obj) Flatten(child, path.Length == 0 ? name : $"{path}.{name}", into, order);
                 break;
             case JsonArray array:
-                for (var i = 0; i < array.Count; i++) Flatten(array[i], $"{path}[{i}]", into);
+                for (var i = 0; i < array.Count; i++) Flatten(array[i], $"{path}[{i}]", into, order);
                 break;
             case JsonValue value:
-                into[path] = value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : value.ToJsonString();
+                Add(path, value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : value.ToJsonString());
                 break;
+        }
+
+        void Add(string key, string? value)
+        {
+            if (!into.ContainsKey(key) && !order.Contains(key)) order.Add(key);
+            into[key] = value;
         }
     }
 }
@@ -156,6 +169,11 @@ internal static class AuditLog
         string Action, string? Changes);
 }
 
+/// <summary>Filter für <see cref="AuditRepository.Search"/>; <c>null</c> bzw. leer = ohne Einschränkung.</summary>
+/// <param name="To">Ende des Zeitraums (ausschließlich).</param>
+public sealed record AuditFilter(DateTimeOffset? From = null, DateTimeOffset? To = null, string? UserName = null,
+    AuditEntity? Entity = null, string? Text = null);
+
 /// <summary>Liest das Bearbeitungsprotokoll.</summary>
 public sealed class AuditRepository(Database db)
 {
@@ -170,6 +188,56 @@ public sealed class AuditRepository(Database db)
         return c.Query<AuditLog.Row>($"SELECT {Columns} FROM {db.Sql.AuditLog} WHERE entity = @entity AND entity_id = @id ORDER BY id;",
                 new { entity = AuditLog.EntityName(entity), id })
             .Select(AuditLog.ToEntry).ToList();
+    }
+
+    /// <summary>Letzter Eintrag je Datensatz einer Art (z. B. Spalte „Zuletzt bearbeitet“ der Rechnungsliste).</summary>
+    public IReadOnlyDictionary<long, AuditEntry> Latest(AuditEntity entity)
+    {
+        using var c = db.Open();
+        return c.Query<AuditLog.Row>($"""
+                SELECT {Columns} FROM {db.Sql.AuditLog}
+                WHERE id IN (SELECT MAX(id) FROM {db.Sql.AuditLog} WHERE entity = @entity AND entity_id IS NOT NULL GROUP BY entity_id);
+                """, new { entity = AuditLog.EntityName(entity) })
+            .Select(AuditLog.ToEntry)
+            .ToDictionary(e => e.EntityId!.Value);
+    }
+
+    /// <summary>
+    /// Einträge nach Filter, neueste zuerst (Fenster „Protokoll“, Excel-Export). Zeitraum in UTC verglichen; der Text
+    /// wird in Bezeichnung und Änderungen gesucht (ohne Groß-/Kleinschreibung).
+    /// </summary>
+    public IReadOnlyList<AuditEntry> Search(AuditFilter filter, int limit = 5000)
+    {
+        var where = new List<string>();
+        var args = new DynamicParameters();
+        // Zeitpunkte sind UTC-Text (ISO 8601): bis zur Sekunde gleich aufgebaut, daher als Text vergleichbar
+        if (filter.From is { } from) { where.Add("at >= @from"); args.Add("from", Utc(from)); }
+        if (filter.To is { } to) { where.Add("at < @to"); args.Add("to", Utc(to)); }
+        if (!string.IsNullOrWhiteSpace(filter.UserName)) { where.Add("user_name = @user"); args.Add("user", filter.UserName); }
+        if (filter.Entity is { } entity) { where.Add("entity = @entity"); args.Add("entity", AuditLog.EntityName(entity)); }
+        if (!string.IsNullOrWhiteSpace(filter.Text))
+        {
+            where.Add($"({db.Sql.SearchText("label")} LIKE @pattern ESCAPE '\\' OR {db.Sql.SearchText("changes")} LIKE @pattern ESCAPE '\\')");
+            args.Add("pattern", db.Sql.LikeContains(filter.Text));
+        }
+        args.Add("limit", SqlDialect.LimitValue(limit));
+        using var c = db.Open();
+        return c.Query<AuditLog.Row>($"""
+                SELECT {Columns} FROM {db.Sql.AuditLog}
+                {(where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : "")}
+                ORDER BY id DESC {db.Sql.Limit("@limit")};
+                """, args)
+            .Select(AuditLog.ToEntry).ToList();
+    }
+
+    private static string Utc(DateTimeOffset value) =>
+        value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+
+    /// <summary>Alle Benutzer, die im Protokoll vorkommen (Filter), alphabetisch.</summary>
+    public IReadOnlyList<string> Users()
+    {
+        using var c = db.Open();
+        return c.Query<string>($"SELECT DISTINCT user_name FROM {db.Sql.AuditLog};").Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>Alle Einträge einer Art ohne Datensatz-Id (Einstellungen), älteste zuerst.</summary>

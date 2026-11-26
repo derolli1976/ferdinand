@@ -58,6 +58,7 @@ internal sealed class FakeUi : IUiService
     public void ShowRecipients(RecipientsViewModel recipients) => OpenedWindows.Add(recipients);
     public AppSettings? EditSettings(AppSettings current) { OpenedWindows.Add(current); return SettingsResult; }
     public void ShowAbout(AboutViewModel about) => OpenedWindows.Add(about);
+    public void ShowAuditLog(AuditLogViewModel log) => OpenedWindows.Add(log);
     /// <summary>Antworten auf PIN-Abfragen in Reihenfolge (<c>null</c> = Abbrechen); leer = Abbrechen.</summary>
     public Queue<string?> PinAnswers { get; } = new();
     public string? AskPin(string title, string message, bool confirm = false)

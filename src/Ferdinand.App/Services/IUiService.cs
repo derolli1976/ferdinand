@@ -31,6 +31,8 @@ public interface IUiService
     /// <summary>Dialog „Datenbank und Speicherorte“ mit den aktuellen Werten; <c>null</c> bei Abbruch.</summary>
     AppSettings? EditSettings(AppSettings current);
     void ShowAbout(ViewModels.AboutViewModel about);
+    /// <summary>Fenster „Protokoll“ (Bearbeitungsprotokoll, modal).</summary>
+    void ShowAuditLog(ViewModels.AuditLogViewModel log);
     /// <summary>
     /// Fragt eine PIN ab (verdeckte Eingabe). Mit <paramref name="confirm"/> zusätzlich ein Feld zur Wiederholung –
     /// stimmen beide nicht überein, meldet der Dialog das selbst. <c>null</c> bei Abbruch.

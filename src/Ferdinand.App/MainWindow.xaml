@@ -12,6 +12,10 @@
         <KeyBinding Key="P" Modifiers="Control" Command="{Binding PrintCommand}" />
     </Window.InputBindings>
     <Window.Resources>
+        <!-- Rechtsklick auf einen Spaltenkopf der Rechnungsliste: Spalte „Zuletzt bearbeitet“ ein-/ausblenden -->
+        <ContextMenu x:Key="ColumnMenu" Opened="ColumnMenuOpened">
+            <MenuItem Header="Spalte „Zuletzt bearbeitet“ anzeigen" IsCheckable="True" Click="ToggleLastEditedColumn" />
+        </ContextMenu>
         <!-- Symbole (Segoe MDL2 Assets, ab Windows 10 / Server 2019 vorhanden) -->
         <Style x:Key="Glyph" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
@@ -37,6 +41,7 @@
                 <MenuItem Header="_Neue Rechnung" InputGestureText="Strg+N" Command="{Binding NewCommand}" />
                 <MenuItem Header="_Ablage öffnen" Command="{Binding OpenArchiveCommand}" />
                 <MenuItem Header="_Datenbank und Speicherorte…" Command="{Binding EditSettingsCommand}" />
+                <MenuItem Header="Pr_otokoll…" Command="{Binding ShowAuditLogCommand}" />
                 <MenuItem Header="_PDF-Ablage (alle Benutzer)…" Command="{Binding EditPdfStorageCommand}"
                           Visibility="{Binding CanChoosePdfStorage, Converter={StaticResource BoolToVis}}" />
                 <MenuItem Header="_Rechnungsliste">
@@ -217,6 +222,11 @@
             <DataGrid x:Name="InvoiceGrid" Grid.Row="1" ItemsSource="{Binding Invoices}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False"
                       IsReadOnly="True" SelectionMode="Single" CanUserSortColumns="True" PreviewKeyDown="GridPreviewKeyDown"
                       AutomationProperties.Name="Rechnungen">
+                <DataGrid.ColumnHeaderStyle>
+                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                        <Setter Property="ContextMenu" Value="{StaticResource ColumnMenu}" />
+                    </Style>
+                </DataGrid.ColumnHeaderStyle>
                 <DataGrid.RowStyle>
                     <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                         <EventSetter Event="MouseDoubleClick" Handler="RowDoubleClick" />
@@ -298,6 +308,8 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Versendet am" Binding="{Binding SentAt}" SortMemberPath="Summary.SentAt" Width="Auto" MinWidth="120" />
+                    <DataGridTextColumn x:Name="LastEditedColumn" Header="Zuletzt bearbeitet" Binding="{Binding LastEdited}"
+                                        SortMemberPath="LastEditedAt" Width="Auto" MinWidth="140" />
                 </DataGrid.Columns>
             </DataGrid>
 

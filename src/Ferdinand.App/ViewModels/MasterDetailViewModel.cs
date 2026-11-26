@@ -57,8 +57,19 @@ public abstract partial class MasterDetailViewModel<TItem> : ObservableObject wh
             if (value is not null && !Items.Contains(value)) value = Items.FirstOrDefault(i => _idOf(i) == _idOf(value)) ?? value;
             if (!SetProperty(ref _selected, value)) return;
             OnSelectedChanged(value);
+            RefreshHistory();
         }
     }
+
+    /// <summary>„Zuletzt bearbeitet von …“ und Bearbeitungshistorie des ausgewählten Datensatzes.</summary>
+    [ObservableProperty] public partial HistoryViewModel History { get; private set; } = HistoryViewModel.Unsaved;
+
+    /// <summary>Historie des Datensatzes; neue (noch nicht gespeicherte) Datensätze haben keine.</summary>
+    protected abstract HistoryViewModel LoadHistory(TItem item);
+
+    /// <summary>Historie neu laden (nach Auswahl und nach Änderungen ohne neues Laden der Liste, z. B. Briefbogen).</summary>
+    protected void RefreshHistory() =>
+        History = _selected is null || IsNew || _idOf(_selected) == 0 ? HistoryViewModel.Unsaved : LoadHistory(_selected);
 
     /// <summary>Neue Auswahl übernehmen (Bearbeitungsfelder füllen).</summary>
     protected abstract void OnSelectedChanged(TItem? value);

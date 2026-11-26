@@ -26,6 +26,9 @@ public sealed class AppServices
         AdminLock = new AdminLock(settingsRepository);
     }
 
+    /// <summary>Bearbeitungsprotokoll (lesen; geschrieben wird es von den Repositories).</summary>
+    public AuditRepository Audit => new(Database);
+
     /// <summary>PDF-Ablage (nur bei SQL Server wählbar, gilt für alle Benutzer).</summary>
     public PdfStorage PdfStorage { get; }
 

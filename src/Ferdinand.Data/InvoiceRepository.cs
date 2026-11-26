@@ -56,7 +56,8 @@ public sealed partial class InvoiceRepository(Database db)
 
     /// <summary>Felder, die das Protokoll bei Rechnungen nicht als Änderung führt (Status, Zeitstempel, Finalisierungsdaten).</summary>
     private static readonly string[] AuditIgnored =
-        ["Id", "Status", "CreatedAt", "FinalizedAt", "SentAt", "SenderSnapshot", "PdfPath", "PdfSha256", "Recipient.Id", "Recipient.RowVersion"];
+        ["Id", "Status", "CreatedAt", "FinalizedAt", "SentAt", "SenderSnapshot", "PdfPath", "PdfSha256", "RecipientId", "Recipient.Id",
+         "Recipient.RowVersion"]; // RecipientId: interne Verknüpfung, Kundennummer und Name stehen im Protokoll
 
     private static IReadOnlyList<AuditChange> Changes(Invoice? before, Invoice? after) => AuditDiff.Changes(before, after, AuditIgnored);
 

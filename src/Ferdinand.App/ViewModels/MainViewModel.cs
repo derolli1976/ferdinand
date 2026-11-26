@@ -15,14 +15,20 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IUiService _ui;
 
     /// <param name="time">Uhr für die Pause zwischen zwei Aktualisierungen (Tests); Standard: Systemuhr.</param>
-    public MainViewModel(AppServices services, IUiService ui, SettingsStore? settingsStore = null, TimeProvider? time = null)
+    /// <param name="preferences">Persönliche Anzeige-Einstellungen (Tests: eigene Datei); Standard: <c>%APPDATA%</c>.</param>
+    public MainViewModel(AppServices services, IUiService ui, SettingsStore? settingsStore = null, TimeProvider? time = null,
+        UiPreferences? preferences = null)
     {
         _services = services;
         _ui = ui;
         _settingsStore = settingsStore ?? new SettingsStore();
         _time = time ?? TimeProvider.System;
+        Preferences = preferences ?? new UiPreferences();
         Refresh();
     }
+
+    /// <summary>Persönliche Anzeige-Einstellungen (Spalte „Zuletzt bearbeitet“).</summary>
+    public UiPreferences Preferences { get; }
 
     private readonly TimeProvider _time;
     private long _lastLoad;
@@ -131,8 +137,9 @@ public sealed partial class MainViewModel : ObservableObject
         _lastLoad = _time.GetTimestamp();
         var selectedId = Selected?.Summary.Id;
         Invoices.Clear();
+        var lastEdits = _services.Audit.Latest(AuditEntity.Invoice);
         foreach (var s in _services.Invoices.List(StatusFilter.Value, SenderFilter.Value, Search))
-            Invoices.Add(new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")));
+            Invoices.Add(new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")) { LastEdit = lastEdits.GetValueOrDefault(s.Id) });
         Selected = Invoices.FirstOrDefault(r => r.Summary.Id == selectedId);
         UpdateSummary();
     }
@@ -477,4 +484,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     private void About() => _ui.ShowAbout(new AboutViewModel(_services.Settings));
+
+    /// <summary>Fenster „Protokoll“: gesamtes Bearbeitungsprotokoll (lesend, für alle Benutzer).</summary>
+    [RelayCommand]
+    private void ShowAuditLog() => _ui.ShowAuditLog(new AuditLogViewModel(_services, _ui));
 }

@@ -137,7 +137,11 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
     private void Advance(string rowVersion)
     {
         if (_loaded is not null) _loaded = _loaded with { RowVersion = rowVersion };
+        RefreshHistory(); // Briefbogen und Layout ändern die Historie, ohne die Liste neu zu laden
     }
+
+    protected override HistoryViewModel LoadHistory(SenderCompany item) =>
+        HistoryViewModel.Load(_services.Audit, Data.AuditEntity.Sender, item.Id);
 
     /// <summary>Liste neu laden; Auswahl: die Firma <paramref name="selectId"/>, sonst die erste.</summary>
     private void Load(long? selectId = null) =>

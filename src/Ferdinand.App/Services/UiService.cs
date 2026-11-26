@@ -58,6 +58,9 @@ public sealed class UiService : IUiService
     public void ShowAbout(AboutViewModel about) =>
         new AboutWindow(about) { Owner = Owner }.ShowDialog();
 
+    public void ShowAuditLog(AuditLogViewModel log) =>
+        new AuditLogWindow(log) { Owner = Owner }.ShowDialog();
+
     public string? AskPin(string title, string message, bool confirm = false)
     {
         var dialog = new PinWindow(title, message, confirm) { Owner = Owner };
