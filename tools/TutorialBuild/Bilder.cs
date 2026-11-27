@@ -29,21 +29,46 @@ static class Bilder
         var h = (int)Math.Round(src.Height * faktor);
         var dst = new Rectangle((v.Breite - b) / 2, (v.Hoehe - h) / 2, b, h);
 
-        using var leinwand = new Bitmap(v.Breite, v.Hoehe, PixelFormat.Format24bppRgb);
+        using var leinwand = Leinwand(v, dst);
         using (var g = Graphics.FromImage(leinwand))
         {
-            g.Clear(Farbe(v.Hintergrund));
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            for (var i = 12; i >= 1; i--)          // Schatten: mehrere halbdurchsichtige Rahmen
-            {
-                using var pinsel = new SolidBrush(Color.FromArgb(6, 0, 0, 0));
-                g.FillRectangle(pinsel, dst.X - i + 2, dst.Y - i + 4, dst.Width + 2 * i, dst.Height + 2 * i);
-            }
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.DrawImage(bild, dst, src, GraphicsUnit.Pixel);
         }
         leinwand.Save(ziel, ImageFormat.Png);
+    }
+
+    /// <summary>Hintergrund mit weichem Schatten für ein Bild an der Stelle <paramref name="dst"/>.</summary>
+    static Bitmap Leinwand(VideoEinstellung v, Rectangle dst)
+    {
+        var leinwand = new Bitmap(v.Breite, v.Hoehe, PixelFormat.Format24bppRgb);
+        using var g = Graphics.FromImage(leinwand);
+        g.Clear(Farbe(v.Hintergrund));
+        for (var i = 12; i >= 1; i--)          // Schatten: mehrere halbdurchsichtige Rahmen
+        {
+            using var pinsel = new SolidBrush(Color.FromArgb(6, 0, 0, 0));
+            g.FillRectangle(pinsel, dst.X - i + 2, dst.Y - i + 4, dst.Width + 2 * i, dst.Height + 2 * i);
+        }
+        return leinwand;
+    }
+
+    /// <summary>Rahmen für eine Aufnahme: Position und Größe des (ggf. vergrößerten) Ausschnitts im Video.</summary>
+    public static Rectangle AufnahmeZiel(VideoEinstellung v, List<int>? ausschnitt)
+    {
+        var b = v.AufnahmeBereich;
+        var (w, h) = ausschnitt is { Count: 4 } a ? (a[2], a[3]) : (b[2], b[3]);
+        var faktor = Math.Min((v.Breite - 2 * v.Rand) / (double)w, (v.Hoehe - 2 * v.Rand) / (double)h);
+        if (ausschnitt is null) faktor = Math.Min(faktor, 1.0);
+        var zb = (int)Math.Round(w * faktor / 2) * 2;
+        var zh = (int)Math.Round(h * faktor / 2) * 2;
+        return new Rectangle((v.Breite - zb) / 2 / 2 * 2, (v.Hoehe - zh) / 2 / 2 * 2, zb, zh);
+    }
+
+    public static void Rahmen(VideoEinstellung v, Rectangle ziel, string datei)
+    {
+        using var leinwand = Leinwand(v, ziel);
+        leinwand.Save(datei, ImageFormat.Png);
     }
 
     /// <summary>Titelkarte: Zeilen mit „|“ getrennt, erste Zeile groß, die übrigen kleiner darunter.</summary>

@@ -740,6 +740,9 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-27 | Tutorial-Video „Der Rechnungsablauf“ automatisch aus einem Drehbuch (`docs/tutorial/drehbuch.yaml`, Werkzeug `tools/TutorialBuild`): Standbilder und ab V2 echte Aufnahmen per UI-Automation (Variante C), vertonte Sprechtexte, Untertitel und Kapitelmarken | bei jeder Oberflächen- oder Textänderung neu erzeugbar statt von Hand nachzudrehen |
 | 2026-11-27 | Vertonung über ElevenLabs (`eleven_v4`, Stimme „Carla Blum“, nach Hörprobe; Konto vorhanden), Anbieter austauschbar; OpenAI bleibt als Alternative bis zur Abschaltung, Windows-Stimme nur für Probeläufe | Entscheidung des Nutzers; OpenAI schaltet seine Sprachmodelle am 2027-01-06 ab, Claude hat keine Sprachausgabe |
 | 2026-11-27 | Zunächst nur ein Hauptvideo (Überblick, neue Rechnung, Positionen, Vorschau/Prüfhinweise, Finalisieren, PDF und Versand, versendet markieren, Korrektur/Storno, Suche); Video nur lokal unter `artifacts/tutorial`, nicht im Repo und nicht im Release | Umfang klein halten; große Binärdatei, die sich bei jeder Änderung neu ergibt |
+| 2026-11-27 | Aufnahmen im Demo-Modus, Hinweisband, „(Demo)“ im Titel und Wasserzeichen „DEMO“ bleiben sichtbar; Temp-Ordner der App per `subst` auf ein neutrales Laufwerk | keine Änderung am Programm, ehrlich, lädt zum Ausprobieren ein; kein Benutzername in der Statusleiste |
+| 2026-11-27 | Aufnahme in C# in `TutorialBuild` statt PowerShell; echte, gleitende Mausbewegungen, echte Klicks, Tippen Zeichen für Zeichen; Elemente über Name oder Beschriftung | Aktionen prüft schon `pruefen`, ein Werkzeug; viele Felder haben nur eine Beschriftung; Klick-Markierung erst in V4 |
+| 2026-11-27 | Aufnahmen werden nur neu gemacht, wenn sich Aktionen, Einstellungen oder die App ändern – nicht bei Textänderungen (längerer Ton hält das letzte Bild) | eine Textkorrektur soll nicht minutenlang Maus und Tastatur belegen |
 
 ## 13. Offene Punkte und nächste Schritte
 
@@ -767,13 +770,16 @@ Prüfliste wird danach entfernt.
 | Phase | Inhalt | Aufwand |
 |---|---|---|
 | V1 | Drehbuchformat, Vertonung (Anbieter austauschbar, Zwischenspeicher), Untertitel, Kapitelmarken, Zusammenschnitt aus Standbildern; erstes Video mit den Bildern der Bedienungsanleitung | 1,5 PT |
-| V2 | Bewegte Szenen: Aufnahme mit ffmpeg im Demo-Modus (keine echten Anmeldenamen oder Pfade im Bild), sichtbare Mausbewegung, Tippen, Dauer nach Tonlänge; gemeinsame UIA-Hilfsfunktionen mit `screenshots.ps1`; Zoom und Markierungen | 1,5–2 PT |
+| V2 | Bewegte Szenen: Aufnahme mit ffmpeg im Demo-Modus (keine echten Anmeldenamen oder Pfade im Bild), echte Maus- und Tastatureingabe, Dauer nach Tonlänge; Aufnahme in C# in `TutorialBuild` (nicht in `screenshots.ps1`); Zoom auf feste Ausschnitte | 1,5–2 PT |
 | V3 | Vollständiges Drehbuch zum Rechnungsablauf (5–8 min), Text und Aussprache abstimmen | 1 PT |
-| V4 | Doku, Feinschliff | 0,5 PT |
+| V4 | Doku, Feinschliff, ggf. Klick-Markierung am Mauszeiger | 0,5 PT |
 
 **Stand 2026-11-27:** V1 erledigt – `tools/TutorialBuild`, `docs/tutorial/`; erstes Video (4:53 min) mit ElevenLabs
 gebaut und geprüft (Bild und Ton gleich lang, Untertitel, 9 Kapitel, −16 LUFS). Ursprünglich war OpenAI vorgesehen; da
-OpenAI die Sprachmodelle von `/v1/audio/speech` am 6. Januar 2027 abschaltet, vertont jetzt ElevenLabs.
+OpenAI die Sprachmodelle von `/v1/audio/speech` am 6. Januar 2027 abschaltet, vertont jetzt ElevenLabs. V2 erledigt
+(2026-11-27): Aufnahmen im Demo-Modus mit echter Maus- und Tastatureingabe (C# in `TutorialBuild`, Elemente über Name
+oder Beschriftung), Temp-Ordner per `subst` auf neutralem Laufwerk; Kapitel 2 und 3 werden live aufgenommen, die
+übrigen bleiben bis V3 Standbilder. Ohne Änderung am Programm.
 
 Offen nach der Präsentation: **Variante B** – Stammdaten und Rechnungskopien als einzelne Spalten statt JSON, echte
 Datums- und Zahlentypen in den Tabellen (7–10 PT, Eingriff in Sperr-Trigger, Konflikterkennung und Bestandsdaten;

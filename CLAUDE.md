@@ -29,9 +29,9 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Benutzer (mit gemeinsamer Schemaversion 7) und S3 Auswertungssichten (`invoice_totals`, fünf Sichten, Rolle
   `ferdinand_auswertung`) erledigt, Version 0.8.0; offen ist der Test auf dem Terminal Server nach
   `docs/TESTPLAN-0.8.md` (danach Prüfliste entfernen, Ergebnis ins Konzept).
-- **Tutorial-Video** (Konzept Kapitel 13, Phasen V1–V4): V1 erledigt (`tools/TutorialBuild`, Drehbuch
-  `docs/tutorial/drehbuch.yaml`, Video nur lokal unter `artifacts/tutorial`). Nächste Phase V2 (echte Aufnahmen im
-  Demo-Modus). Stimme: ElevenLabs `eleven_v4`, „Carla Blum“ (`ELEVENLABS_API_KEY`).
+- **Tutorial-Video** (Konzept Kapitel 13, Phasen V1–V4): V1 und V2 erledigt (`tools/TutorialBuild`, Drehbuch
+  `docs/tutorial/drehbuch.yaml`, Video nur lokal unter `artifacts/tutorial`). Aufnahmen im Demo-Modus für Kapitel 2–3;
+  nächste Phase V3 (vollständiges Drehbuch). Stimme: ElevenLabs `eleven_v4`, „Carla Blum“ (`ELEVENLABS_API_KEY`).
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
   `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt). Eine LocalDB-Instanz ohne
@@ -109,7 +109,9 @@ dotnet run --project tools/TutorialBuild            # Tutorial-Video (docs/tutor
   Falsche XAML-Bindungspfade fallen beim Build nicht auf – nach Umbauten an ViewModels die Fenster ansehen.
 - UI-Tests per Maus (Drag & Drop): `SetProcessDpiAwarenessContext(-4)` (Per-Monitor-V2) setzen, sonst passen
   UIA-Koordinaten und `SetCursorPos` bei Bildschirmskalierung nicht zusammen.
-- MessageBox-Schaltflächen sind per UIA nicht erreichbar → Fenster per `SetForegroundWindow` + `SendKeys "{ENTER}"`.
+- MessageBox-Schaltflächen haben kein Invoke-Pattern; sie erscheinen aber als `Pane` mit Namen „OK“/„Ja“ und lassen
+  sich per Mausklick auf ihr Rechteck bestätigen – oder Fenster per `SetForegroundWindow` + `SendKeys "{ENTER}"`.
+  Vorher nie ALT als „Eingabe“ senden: Im Dialog aktiviert ALT das Systemmenü, das Enter landet dort.
 - PowerShell-5-Skripte mit Umlauten oder „…“ als **UTF-8 mit BOM** speichern.
 - Worktree-Isolation des Agent-Tools scheitert hier (Laufwerksbuchstabe groß/klein) → Worktrees selbst neben dem
   Repo anlegen (`<repo>-wt-*`), Mustang-Jar hineinkopieren und die Agents dort arbeiten lassen. Änderungen per Patch
@@ -121,6 +123,8 @@ dotnet run --project tools/TutorialBuild            # Tutorial-Video (docs/tutor
   Grund löschen – die Stimme klingt bei jedem Aufruf anders und kostet. API-Schlüssel nur als Benutzervariable, nie
   ausgeben oder in Dateien schreiben; das Werkzeug liest sie auch, wenn die Shell sie noch nicht kennt (ebenso ffmpeg
   aus dem Benutzer-PATH). Probelauf ohne Kosten: `--anbieter windows`.
+  `aufnehmen` und `bauen` (bei geänderten Aktionen oder neuer App) steuern Maus und Tastatur – den Nutzer vorher
+  warnen und nie ungeprüft hinter andere Befehle hängen.
 - GateGuard (ECC-Plugin) ist für dieses Projekt abgeschaltet (`.claude/settings.json`).
 
 ## Git

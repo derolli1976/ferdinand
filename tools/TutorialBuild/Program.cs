@@ -3,13 +3,16 @@
 //   vertonen           nur die Sprechtexte vertonen (Zwischenspeicher unter artifacts/tutorial/ton)
 //   bauen              vertonen, schneiden, kontrollieren → artifacts/tutorial/<datei>.mp4 (Vorgabe)
 //   probe              einen Text mit mehreren Stimmen/Modellen vertonen → artifacts/tutorial/proben
+//   aufnehmen          Schritte mit „aktionen“ neu aufnehmen (App im Demo-Modus; sonst nur, wenn sich etwas geändert hat)
 //   stimmen            Stimmen des ElevenLabs-Kontos auflisten (voice_id für das Drehbuch), optional --suche <text>
-// Optionen: --drehbuch <pfad>, --anbieter elevenlabs|openai|windows (überschreibt das Drehbuch),
+// Optionen: --publish (App für die Aufnahme neu veröffentlichen), --drehbuch <pfad>, --anbieter elevenlabs|openai|windows (überschreibt das Drehbuch),
 //           probe: --stimmen a,b  --modelle m1,m2  --text "…"
+using System.Net.Http;
 using System.Text;
 using TutorialBuild;
 
 Console.OutputEncoding = Encoding.UTF8;
+Win32.SetProcessDpiAwarenessContext(new IntPtr(-4));   // Per-Monitor-V2: UIA- und Mauskoordinaten in echten Pixeln
 var repo = RepoSuchen();
 var optionen = Optionen(args.Skip(1).ToArray());
 var befehl = args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal) ? args[0] : "bauen";
@@ -46,14 +49,19 @@ try
         case "bauen":
             var toene = await new Vertoner(buch, Path.Combine(ausgabe, "ton"), anbieter).AlleAsync();
             var name = buch.Datei + (anbieter is not null && anbieter != buch.Stimme.Anbieter ? "-" + anbieter : "");
-            var mp4 = new Schnitt(buch, repo, ausgabe).Bauen(toene, name);
+            var aufnahmen = new Aufnahme(buch, repo, ausgabe).Holen(toene, erzwingen: false, optionen.ContainsKey("publish"));
+            var mp4 = new Schnitt(buch, repo, ausgabe).Bauen(toene, name, aufnahmen);
             Console.WriteLine($"Fertig: {mp4}");
+            return 0;
+        case "aufnehmen":
+            var vertont = await new Vertoner(buch, Path.Combine(ausgabe, "ton"), anbieter).AlleAsync();
+            new Aufnahme(buch, repo, ausgabe).Holen(vertont, erzwingen: true, optionen.ContainsKey("publish"));
             return 0;
         case "probe":
             await Probe(buch, anbieter ?? buch.Stimme.Anbieter, optionen, Path.Combine(ausgabe, "proben"));
             return 0;
         default:
-            Console.Error.WriteLine("Aufruf: TutorialBuild [pruefen | vertonen | bauen | probe | stimmen] [--drehbuch <pfad>] [--anbieter elevenlabs|openai|windows]");
+            Console.Error.WriteLine("Aufruf: TutorialBuild [pruefen | vertonen | aufnehmen | bauen | probe | stimmen] [--publish] [--drehbuch <pfad>] [--anbieter elevenlabs|openai|windows]");
             return 1;
     }
 }

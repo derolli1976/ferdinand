@@ -1,14 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Erzeugt das Tutorial-Video aus dem Drehbuch docs/tutorial/drehbuch.yaml: Sprechtexte vertonen (OpenAI oder
-    Windows-Stimme), Bilder zu Videostücken, eine Tonspur für den ganzen Film, Untertitel und Kapitelmarken (ffmpeg).
+    Erzeugt das Tutorial-Video aus dem Drehbuch docs/tutorial/drehbuch.yaml: Sprechtexte vertonen (ElevenLabs, OpenAI
+    oder Windows-Stimme), Schritte in der App aufnehmen (Demo-Modus, UI-Automation) oder aus Bildern erzeugen, eine
+    Tonspur für den ganzen Film, Untertitel und Kapitelmarken (ffmpeg).
     Aufruf siehe docs/tutorial/README.md. Wie DocBuild nicht Teil von Ferdinand.slnx und der Release-Action.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- UI-Automation (System.Windows.Automation) für die Aufnahmen -->
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- UseWPF schaltet diese impliziten usings ab -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="System.Drawing.Common" Version="11.0.0" />
     <PackageReference Include="System.Speech" Version="11.0.0" />

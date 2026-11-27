@@ -20,7 +20,7 @@ sealed class Schnitt(Drehbuch buch, string repo, string ausgabe)
 
     static string F(double d) => d.ToString("0.###", CultureInfo.InvariantCulture);
 
-    public string Bauen(List<Vertonung> toene, string name)
+    public string Bauen(List<Vertonung> toene, string name, Dictionary<string, AufnahmeStueck> aufnahmen)
     {
         Directory.CreateDirectory(Path.Combine(arbeit, "bilder"));
         Directory.CreateDirectory(Path.Combine(arbeit, "stuecke"));
@@ -34,6 +34,9 @@ sealed class Schnitt(Drehbuch buch, string repo, string ausgabe)
         {
             var (kapitel, schritt) = paare[i];
             var dauer = v.PauseVor + toene[i].Dauer + (schritt.PauseNach ?? v.PauseNach);
+            if (schritt.Aktionen is not null)
+                dauer = Math.Max(dauer, aufnahmen.TryGetValue(schritt.Id, out var a) ? a.Dauer
+                    : throw new TutorialException($"Aufnahme für Schritt „{schritt.Id}“ fehlt."));
             var bilder = (int)Math.Ceiling(dauer * fps - 1e-9);
             stuecke.Add(new Stueck(kapitel, toene[i], bilder, zeit, v.PauseVor));
             zeit += bilder / (double)fps;
@@ -43,11 +46,13 @@ sealed class Schnitt(Drehbuch buch, string repo, string ausgabe)
         var liste = new StringBuilder();
         for (var i = 0; i < stuecke.Count; i++)
         {
-            var bild = Sichtbild(stuecke[i].Ton.Schritt);
+            var schritt = stuecke[i].Ton.Schritt;
             var vorher = i > 0 ? Sichtschluessel(stuecke[i - 1].Ton.Schritt) : null;
             var nachher = i + 1 < stuecke.Count ? Sichtschluessel(stuecke[i + 1].Ton.Schritt) : null;
             var eigen = Sichtschluessel(stuecke[i].Ton.Schritt);
-            var datei = Videostueck(bild, stuecke[i].Bilder, einblenden: vorher != eigen, ausblenden: nachher != eigen);
+            var datei = schritt.Aktionen is not null
+                ? Aufnahmestueck(aufnahmen[schritt.Id], schritt.Ausschnitt, stuecke[i].Bilder, einblenden: vorher != eigen, ausblenden: nachher != eigen)
+                : Videostueck(Sichtbild(schritt), stuecke[i].Bilder, einblenden: vorher != eigen, ausblenden: nachher != eigen);
             liste.Append("file '").Append(datei.Replace('\\', '/').Replace("'", "'\\''")).Append("'\n");
         }
         var listeDatei = Path.Combine(arbeit, "stuecke.txt");
@@ -77,8 +82,10 @@ sealed class Schnitt(Drehbuch buch, string repo, string ausgabe)
         return mp4;
     }
 
+    /// <summary>Gleicher Schlüssel = gleiches Bild bzw. durchgehende Aufnahme: dazwischen keine Blende.</summary>
     static string? Sichtschluessel(Schritt s) =>
-        s.Titelkarte is { } t ? "titel:" + t : "bild:" + s.Bild + ":" + string.Join(",", s.Ausschnitt ?? []);
+        s.Titelkarte is { } t ? "titel:" + t
+        : (s.Aktionen is not null ? "aufnahme:" : "bild:" + s.Bild + ":") + string.Join(",", s.Ausschnitt ?? []);
 
     /// <summary>Fertiges Bild im Videoformat (zwischengespeichert nach Inhalt und Einstellungen).</summary>
     string Sichtbild(Schritt s)
@@ -120,6 +127,42 @@ sealed class Schnitt(Drehbuch buch, string repo, string ausgabe)
         ]);
         File.Move(ziel + ".tmp.mp4", ziel, overwrite: true);
         return ziel;
+    }
+
+    /// <summary>
+    /// Stück aus einer Aufnahme: ab dem Vorlauf, ggf. Ausschnitt vergrößert, auf den Rahmen-Hintergrund gelegt; reicht
+    /// die Aufnahme nicht ganz, wird das letzte Bild gehalten.
+    /// </summary>
+    string Aufnahmestueck(AufnahmeStueck a, List<int>? ausschnitt, int bilder, bool einblenden, bool ausblenden)
+    {
+        var fps = v.BilderProSekunde;
+        var ziel = Bilder.AufnahmeZiel(v, ausschnitt);
+        var rahmen = Path.Combine(arbeit, "bilder", "rahmen-" + Hash(JsonSerializer.Serialize(v), ziel.ToString()) + ".png");
+        if (!File.Exists(rahmen)) Bilder.Rahmen(v, ziel, rahmen);
+
+        var b = v.AufnahmeBereich;
+        var zuschnitt = ausschnitt is { Count: 4 } s ? $"crop={s[2]}:{s[3]}:{s[0]}:{s[1]}," : "";
+        var skalieren = ausschnitt is not null || ziel.Width != b[2] ? $"scale={ziel.Width}:{ziel.Height}:flags=lanczos," : "";
+        var blende = Math.Min((int)Math.Round(v.Blende * fps), bilder / 3);
+        var farbe = "0x" + v.Hintergrund[1..];
+        var blenden = (einblenden && blende > 0 ? $"fade=t=in:s=0:n={blende}:color={farbe}," : "")
+                    + (ausblenden && blende > 0 ? $"fade=t=out:s={bilder - blende}:n={blende}:color={farbe}," : "");
+        var filter = $"[1:v]setpts=PTS-STARTPTS,fps={fps},{zuschnitt}{skalieren}tpad=stop_mode=clone:stop_duration={F(bilder / (double)fps + 1)}[c];" +
+                     $"[0:v][c]overlay={ziel.X}:{ziel.Y}:eof_action=repeat,{blenden}format=yuv420p[v]";
+        var info = new FileInfo(a.Datei);
+        var datei = Path.Combine(arbeit, "stuecke", a.Id + "-" + Hash(filter, bilder.ToString(CultureInfo.InvariantCulture), F(a.Vorlauf),
+                                 info.Length.ToString(CultureInfo.InvariantCulture), info.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture)) + ".mp4");
+        if (File.Exists(datei)) return datei;
+        Umgebung.Ausfuehren(Umgebung.Ffmpeg,
+        [
+            "-y", "-v", "error", "-loop", "1", "-framerate", fps.ToString(CultureInfo.InvariantCulture), "-i", rahmen,
+            "-ss", F(a.Vorlauf), "-i", a.Datei,
+            "-filter_complex", filter, "-map", "[v]", "-frames:v", bilder.ToString(CultureInfo.InvariantCulture),
+            "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-r", fps.ToString(CultureInfo.InvariantCulture),
+            "-video_track_timescale", (fps * 1000).ToString(CultureInfo.InvariantCulture), datei + ".tmp.mp4",
+        ]);
+        File.Move(datei + ".tmp.mp4", datei, overwrite: true);
+        return datei;
     }
 
     void Tonspur(List<Stueck> stuecke, string ziel)

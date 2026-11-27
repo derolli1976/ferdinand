@@ -72,6 +72,10 @@ sealed class Drehbuch
         if (Video.BilderProSekunde <= 0 || Ton.Abtastrate % Video.BilderProSekunde != 0)
             fehler.Add($"video.bilder_pro_sekunde muss {Ton.Abtastrate} ohne Rest teilen (z. B. 25, 30 oder 60).");
         if (!Regex.IsMatch(Video.Hintergrund, "^#[0-9A-Fa-f]{6}$")) fehler.Add("video.hintergrund im Format #RRGGBB angeben.");
+        if (Video.AufnahmeBereich is not { Count: 4 } ab || ab[2] <= 0 || ab[3] <= 0 || ab[2] % 2 != 0 || ab[3] % 2 != 0
+            || ab[2] > Video.Breite - 2 * Video.Rand || ab[3] > Video.Hoehe - 2 * Video.Rand)
+            fehler.Add("video.aufnahme_bereich [x, y, breite, höhe]: gerade Maße, höchstens Videogröße abzüglich Rand.");
+        if (Video.TippenProSekunde is <= 0 or > 50) fehler.Add("video.tippen_pro_sekunde zwischen 1 und 50.");
         if (Kapitel.Count == 0) fehler.Add("Keine Kapitel.");
 
         var ids = new HashSet<string>();
@@ -86,20 +90,27 @@ sealed class Drehbuch
                 else if (!ids.Add(schritt.Id)) fehler.Add($"{name}: id kommt doppelt vor.");
                 if (string.IsNullOrWhiteSpace(schritt.Text)) fehler.Add($"{name}: text fehlt.");
                 else if (Sprechtext(schritt.Text).Length > 4000) fehler.Add($"{name}: text zu lang (höchstens 4000 Zeichen).");
-                var bilder = (schritt.Bild is null ? 0 : 1) + (schritt.Titelkarte is null ? 0 : 1);
-                if (bilder != 1) fehler.Add($"{name}: genau eins von bild und titelkarte angeben.");
+                var bilder = (schritt.Bild is null ? 0 : 1) + (schritt.Titelkarte is null ? 0 : 1) + (schritt.Aktionen is null ? 0 : 1);
+                if (bilder != 1) fehler.Add($"{name}: genau eins von bild, titelkarte und aktionen angeben.");
+                (int W, int H)? flaeche = null;
                 if (schritt.Bild is not null)
                 {
                     var datei = Path.Combine(repo, schritt.Bild);
                     if (!File.Exists(datei)) fehler.Add($"{name}: Bild {schritt.Bild} nicht gefunden.");
-                    else if (schritt.Ausschnitt is { } a)
-                    {
-                        var (w, h) = Bilder.Groesse(datei);
-                        if (a.Count != 4 || a[2] <= 0 || a[3] <= 0 || a[0] < 0 || a[1] < 0 || a[0] + a[2] > w || a[1] + a[3] > h)
-                            fehler.Add($"{name}: ausschnitt [x, y, breite, höhe] muss im Bild liegen ({w} × {h}).");
-                    }
+                    else flaeche = Bilder.Groesse(datei);
                 }
-                else if (schritt.Ausschnitt is not null) fehler.Add($"{name}: ausschnitt nur zusammen mit bild.");
+                else if (schritt.Aktionen is not null)
+                {
+                    flaeche = (Video.AufnahmeBereich[2], Video.AufnahmeBereich[3]);
+                    for (var i = 0; i < schritt.Aktionen.Count; i++)
+                        if (schritt.Aktionen[i].Pruefen() is { } f) fehler.Add($"{name}, Aktion {i + 1}: {f}");
+                }
+                if (schritt.Ausschnitt is { } a)
+                {
+                    if (flaeche is not { } fl) { if (schritt.Bild is null) fehler.Add($"{name}: ausschnitt nur zusammen mit bild oder aktionen."); }
+                    else if (a.Count != 4 || a[2] <= 0 || a[3] <= 0 || a[0] < 0 || a[1] < 0 || a[0] + a[2] > fl.W || a[1] + a[3] > fl.H)
+                        fehler.Add($"{name}: ausschnitt [x, y, breite, höhe] muss im Bild liegen ({fl.W} × {fl.H}).");
+                }
                 if (schritt.PauseNach is < 0 or > 10) fehler.Add($"{name}: pause_nach zwischen 0 und 10 Sekunden.");
             }
         }
@@ -143,6 +154,63 @@ sealed class VideoEinstellung
     public double PauseNach { get; set; } = 0.7;
     /// <summary>Überblendung beim Bildwechsel (Sekunden, 0 = harter Schnitt).</summary>
     public double Blende { get; set; } = 0.25;
+    /// <summary>Bildschirmbereich der Aufnahmen [x, y, breite, höhe] in Pixeln; die App-Fenster werden genau darauf gelegt.</summary>
+    public List<int> AufnahmeBereich { get; set; } = [40, 16, 1840, 1000];
+    public double TippenProSekunde { get; set; } = 12;
+    /// <summary>Kurze Pause nach jeder Aktion (Sekunden), damit man sieht, was passiert ist.</summary>
+    public double AktionPause { get; set; } = 0.4;
+}
+
+/// <summary>
+/// Eine Bedienaktion einer Aufnahme; genau ein Feld ist gesetzt. Elemente werden über ihren Namen gefunden
+/// („Neue Rechnung“, „Rechnungsnummer“) oder über eine Beschriftung: „Bezeichnung#2“ = zweite Beschriftung dieses
+/// Namens, „Menge / Einheit / Preis&gt;3“ = drittes Eingabeelement rechts davon (beides kombinierbar).
+/// </summary>
+sealed class Aktion
+{
+    /// <summary>Element anklicken (Schaltfläche, Feld, Optionsfeld …).</summary>
+    public string? Klick { get; set; }
+    /// <summary>In ein Feld tippen (vorhandenen Inhalt ersetzen); ohne feld in das Feld mit dem Fokus.</summary>
+    public Eingabe? Tippen { get; set; }
+    /// <summary>Auswahlliste öffnen und den Eintrag wählen, der wert enthält.</summary>
+    public Eingabe? Waehlen { get; set; }
+    /// <summary>Menüpfad, z. B. [Rechnung, Als versendet markieren].</summary>
+    public List<string>? Menue { get; set; }
+    /// <summary>Mauszeiger auf ein Element bewegen (darauf zeigen).</summary>
+    public string? Zeigen { get; set; }
+    /// <summary>Auf ein Fenster warten, dessen Titel so beginnt, und es auf den Aufnahmebereich legen.</summary>
+    public string? Fenster { get; set; }
+    /// <summary>Meldung (Titel beginnt so) mit Eingabe bestätigen – MessageBox-Schaltflächen sind per UIA nicht erreichbar.</summary>
+    public string? Bestaetigen { get; set; }
+    /// <summary>Taste: ENTER, TAB, ESC, F5, DOWN, UP … oder Kombination wie STRG+S.</summary>
+    public string? Taste { get; set; }
+    /// <summary>Sekunden warten.</summary>
+    public double? Warten { get; set; }
+
+    public string? Pruefen()
+    {
+        var gesetzt = new object?[] { Klick, Tippen, Waehlen, Menue, Zeigen, Fenster, Bestaetigen, Taste, Warten }.Count(x => x is not null);
+        if (gesetzt != 1) return "genau eine Aktion je Eintrag (klick, tippen, waehlen, menue, zeigen, fenster, bestaetigen, taste, warten).";
+        if (Tippen is { } t && t.Text is null) return "tippen braucht text.";
+        if (Waehlen is { } w && (string.IsNullOrWhiteSpace(w.Feld) || string.IsNullOrWhiteSpace(w.Wert))) return "waehlen braucht feld und wert.";
+        if (Menue is { Count: < 2 }) return "menue braucht mindestens zwei Einträge.";
+        if (Taste is { } k && !Bediener.TasteGueltig(k)) return $"Taste „{k}“ unbekannt.";
+        if (Warten is < 0 or > 30) return "warten zwischen 0 und 30 Sekunden.";
+        return null;
+    }
+
+    public override string ToString() =>
+        Klick is not null ? $"klick {Klick}" : Tippen is not null ? $"tippen {Tippen.Feld} = {Tippen.Text}" :
+        Waehlen is not null ? $"waehlen {Waehlen.Feld} = {Waehlen.Wert}" : Menue is not null ? "menue " + string.Join(" → ", Menue) :
+        Zeigen is not null ? $"zeigen {Zeigen}" : Fenster is not null ? $"fenster {Fenster}" :
+        Bestaetigen is not null ? $"bestaetigen {Bestaetigen}" : Taste is not null ? $"taste {Taste}" : $"warten {Warten}";
+}
+
+sealed class Eingabe
+{
+    public string? Feld { get; set; }
+    public string? Text { get; set; }
+    public string? Wert { get; set; }
 }
 
 sealed class Kapitel
@@ -161,6 +229,8 @@ sealed class Schritt
     public List<int>? Ausschnitt { get; set; }
     /// <summary>Statt eines Bildes eine Titelkarte; Zeilen mit „|“ trennen (erste Zeile groß).</summary>
     public string? Titelkarte { get; set; }
+    /// <summary>Statt eines Bildes eine Aufnahme: diese Aktionen laufen in der App (Demo-Modus), während der Text gesprochen wird.</summary>
+    public List<Aktion>? Aktionen { get; set; }
     public double? PauseNach { get; set; }
 }
 

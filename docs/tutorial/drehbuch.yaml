@@ -2,7 +2,9 @@
 # Jeder Schritt: Sprechtext + was währenddessen zu sehen ist (bild mit optionalem ausschnitt [x, y, breite, höhe]
 # in Bildpixeln, oder titelkarte mit Zeilen getrennt durch „|“). Ändert sich ein Text, wird nur dieser Schritt neu
 # vertont. Die id eines Schritts nie wiederverwenden, sie benennt die Tondatei.
-# Stand Phase V1: Bilder aus der Bedienungsanleitung; ab V2 echte Aufnahmen aus dem Demo-Modus.
+# Ab Phase V2: Schritte mit „aktionen“ werden in der App aufgenommen (Demo-Modus); Elemente über ihren Namen
+# („Neue Rechnung“) oder ihre Beschriftung („Menge / Einheit / Preis>2“ = zweites Element rechts davon,
+# „Bezeichnung#2“ = zweite Beschriftung dieses Namens). Übrige Schritte: Bilder aus der Bedienungsanleitung.
 
 titel: "FERDInAND – Der Rechnungsablauf"
 datei: FERDInAND-Rechnungsablauf
@@ -67,20 +69,24 @@ kapitel:
   - titel: Neue Rechnung anlegen
     schritte:
       - id: neu-maske
-        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
+        aktionen:
+          - klick: Neue Rechnung
+          - fenster: Neue Rechnung
         text: >
           Mit „Neue Rechnung“ öffnet sich die Rechnungsmaske. Links erfassen Sie die Rechnung, rechts sehen Sie
           laufend die Summen, den Prüfstatus und eine Vorschau.
       - id: neu-kopf
-        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
-        ausschnitt: [0, 30, 1000, 520]
+        aktionen:
+          - waehlen: { feld: "Absendefirma>1", wert: Etiketten }
+          - tippen: { feld: Rechnungsnummer, text: RE-2026-0106 }
         text: >
           Wählen Sie zuerst die Absendefirma. Danach richten sich Briefbogen und Layout, und ob Sie Preise brutto
           oder netto eingeben. Die Rechnungsnummer vergeben Sie selbst; jede Nummer gibt es je Firma nur einmal.
           Im Entwurf darf sie noch fehlen.
       - id: neu-empfaenger
-        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
-        ausschnitt: [0, 195, 1000, 520]
+        aktionen:
+          - waehlen: { feld: Empfänger aus Stamm, wert: Kunde AG }
+          - zeigen: Neuer Kunde
         text: >
           Den Kunden wählen Sie unter „Aus Stamm“, oder Sie tippen seine Kundennummer ein. Die Anschrift wird
           übernommen und lässt sich für diese Rechnung noch anpassen. Für einen ganz neuen Kunden klicken Sie auf
@@ -89,21 +95,28 @@ kapitel:
   - titel: Positionen erfassen
     schritte:
       - id: pos-leistung
-        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
-        ausschnitt: [0, 540, 1000, 445]
+        aktionen:
+          - zeigen: Leistungsdatum
+          - tippen: { feld: Bestellnummer, text: BEST-4712 }
         text: >
           Tragen Sie das Leistungsdatum oder einen Leistungszeitraum ein, dazu Bestellnummer und Referenz des
           Kunden, falls vorhanden. Darunter folgen die Positionen – höchstens drei je Rechnung.
       - id: pos-preis
-        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
-        ausschnitt: [0, 540, 1000, 445]
+        aktionen:
+          - tippen: { feld: "Bezeichnung>1", text: Etiketten }
+          - tippen: { feld: "Beschreibung>1", text: "Format 50 × 30 mm" }
+          - tippen: { feld: "Menge / Einheit / Preis>1", text: "25" }
+          - waehlen: { feld: "Menge / Einheit / Preis>2", wert: Tsd. Stk }
+          - tippen: { feld: "Menge / Einheit / Preis>3", text: "12,50" }
         text: >
           Jede Position hat eine Bezeichnung, eine Menge, eine Einheit und einen Preis. Bei der Einheit Tsd. Stk gilt
           der Preis je tausend Stück: 25 tausend Etiketten zu 12 Euro 50 ergeben 312 Euro 50. Ob der Preis brutto
           oder netto gemeint ist, steht direkt neben dem Preisfeld.
       - id: pos-frueher
-        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
-        ausschnitt: [0, 540, 1000, 445]
+        aktionen:
+          - klick: + Weitere Position
+          - waehlen: { feld: "Bezeichnung#2>2", wert: Fachbuch }
+          - klick: Speichern
         text: >
           Rechts neben der Bezeichnung bietet eine Liste frühere Positionen an. Ein Klick übernimmt Bezeichnung,
           Beschreibung, Einheit, Preis und Steuer. Mit „Speichern“ liegt die Rechnung als Entwurf in der Liste.

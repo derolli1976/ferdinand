@@ -4,6 +4,7 @@
 // und kostet. Die Nachbartexte gehen bei ElevenLabs als Kontext mit (gleichmäßige Betonung), zählen aber nicht zum
 // Schlüssel: eine Textänderung vertont nur ihren eigenen Schritt neu.
 using System.Globalization;
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
