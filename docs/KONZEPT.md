@@ -764,6 +764,15 @@ Datums- und Zahlentypen in den Tabellen (7–10 PT, Eingriff in Sperr-Trigger, K
 SQLite bliebe bei Text). Nur, wenn die Sichten aus S3 für Auswertung bzw. die zentrale Anwendung nicht reichen; ein
 Import in FERDInAND wäre ein eigenes Vorhaben (Kundennummern, Protokoll).
 
+Idee, vorerst zurückgestellt (2026-11-27): **Datenbank schon im Installer einrichten.** Nur bei „Für alle Benutzer“:
+eigene Seite nach dem Kopieren der Dateien (Einzelplatz mit Datenordner oder SQL Server mit Server, Datenbank,
+Verschlüsselung, PDF-Ablage), „Verbindung testen“ über das installierte Programm (neuer Schalter, z. B.
+`Ferdinand.exe --check-database …`, gleiche Prüfung wie beim Start inkl. Schemaversion), schreibt
+`%ProgramData%\Ferdinand\ferdinand.settings.json`; bei Updates vorhandene Werte anzeigen. Optional Parameter für die
+unbeaufsichtigte Installation (`/DBMODE=sqlserver /SERVER=… /DATABASE=…`). Einschränkung: Der Test läuft mit dem
+installierenden Konto (meist Admin) und beweist nicht die Rechte der Benutzer (Rolle `ferdinand_benutzer`).
+Schätzung 1,5–2,5 PT.
+
 **Geplant vor 1.0.0: Bearbeitungsprotokoll** (Entscheidungen 2026-11-26 in Kapitel 12; Schätzung 8–11,5 Personentage inkl.
 Gesamtprotokoll). Wer wann was geändert hat, an jeder Rechnung, jedem Stammdatensatz und jeder ändernden Aktion
 (Rechnungen: angelegt/dupliziert/Storno/Korrektur, gespeichert, gelöscht, finalisiert, versendet, Datei
