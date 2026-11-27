@@ -29,6 +29,9 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Benutzer (mit gemeinsamer Schemaversion 7) und S3 Auswertungssichten (`invoice_totals`, fünf Sichten, Rolle
   `ferdinand_auswertung`) erledigt, Version 0.8.0; offen ist der Test auf dem Terminal Server nach
   `docs/TESTPLAN-0.8.md` (danach Prüfliste entfernen, Ergebnis ins Konzept).
+- **Tutorial-Video** (Konzept Kapitel 13, Phasen V1–V4): V1 erledigt (`tools/TutorialBuild`, Drehbuch
+  `docs/tutorial/drehbuch.yaml`, Video nur lokal unter `artifacts/tutorial`). Nächste Phase V2 (echte Aufnahmen im
+  Demo-Modus). Stimme: ElevenLabs `eleven_v4`, „Carla Blum“ (`ELEVENLABS_API_KEY`).
 - Zwei Instanzen auf SQL Server ausprobieren: LocalDB-Datenbank mit dem Einrichtungsskript anlegen,
   `ferdinand.settings.json` mit `DatabaseKind`, `SqlServerConnectionString` und `ArchiveDirectory` neben eine
   `publish`-EXE legen (Vorgabedatei, echte Benutzereinstellungen bleiben unberührt). Eine LocalDB-Instanz ohne
@@ -49,6 +52,7 @@ dotnet publish src/Ferdinand.App -c Release -r win-x64 --self-contained -o artif
 dotnet run --project tools/DemoData -- <Ordner>     # fiktive Demodaten (DemoSeeder)
 artifacts/app/Ferdinand.exe --demo                  # Demo-Modus (temporär, nichts bleibt erhalten)
 dotnet run --project tools/DocBuild                 # Anleitungen als PDF
+dotnet run --project tools/TutorialBuild            # Tutorial-Video (docs/tutorial/README.md)
 ```
 
 - .NET 10 SDK; App-Projekt zielt auf `net10.0-windows10.0.19041.0` (für `Windows.Data.Pdf` im Layout-Editor).
@@ -113,6 +117,10 @@ dotnet run --project tools/DocBuild                 # Anleitungen als PDF
   `git diff HEAD --name-status` prüfen und von Hand nachziehen.
 - Dateien mit Backslashes (Pfade in C#-Kommentaren, XAML, Inno Setup) nicht per Python-Heredoc ersetzen
   (`\f`, `\e` werden zu Steuerzeichen) – Edit-Werkzeug verwenden.
+- Tutorial-Video: Vertonte Schritte liegen in `artifacts/tutorial/ton` (Schlüssel aus Stimme und Text). Nicht ohne
+  Grund löschen – die Stimme klingt bei jedem Aufruf anders und kostet. API-Schlüssel nur als Benutzervariable, nie
+  ausgeben oder in Dateien schreiben; das Werkzeug liest sie auch, wenn die Shell sie noch nicht kennt (ebenso ffmpeg
+  aus dem Benutzer-PATH). Probelauf ohne Kosten: `--anbieter windows`.
 - GateGuard (ECC-Plugin) ist für dieses Projekt abgeschaltet (`.claude/settings.json`).
 
 ## Git

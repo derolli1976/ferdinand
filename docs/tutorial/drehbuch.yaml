@@ -1,0 +1,193 @@
+# Drehbuch des Tutorial-Videos „Der Rechnungsablauf“ – Aufbau und Aufruf siehe README.md.
+# Jeder Schritt: Sprechtext + was währenddessen zu sehen ist (bild mit optionalem ausschnitt [x, y, breite, höhe]
+# in Bildpixeln, oder titelkarte mit Zeilen getrennt durch „|“). Ändert sich ein Text, wird nur dieser Schritt neu
+# vertont. Die id eines Schritts nie wiederverwenden, sie benennt die Tondatei.
+# Stand Phase V1: Bilder aus der Bedienungsanleitung; ab V2 echte Aufnahmen aus dem Demo-Modus.
+
+titel: "FERDInAND – Der Rechnungsablauf"
+datei: FERDInAND-Rechnungsablauf
+
+stimme:
+  anbieter: elevenlabs
+  modell: eleven_v4
+  stimme: rKiu7lQ4c5P3az3745s3   # voice_id (Liste: TutorialBuild stimmen)
+  tempo: 1.0                # ElevenLabs: 0,7 bis 1,2
+  stabilitaet: 0.5          # niedriger = lebendiger, höher = gleichmäßiger
+  aehnlichkeit: 0.75
+  stil: 0.0
+  seed: 4711                # möglichst gleiche Ergebnisse bei erneuter Vertonung (nicht garantiert)
+  # Nur für OpenAI (anbieter: openai, modell: gpt-4o-mini-tts, stimme: marin; abgeschaltet ab 2027-01-06):
+  anweisung: >
+    Sprich auf Deutsch, ruhig, freundlich und klar wie eine erfahrene Kollegin, die einer neuen Mitarbeiterin
+    ein Programm am Bildschirm zeigt. Natürliches, eher gemächliches Tempo, kurze Pausen an Satzenden.
+    Keine Werbestimme, nicht übertrieben betont.
+
+# Nur für die Sprachausgabe; Untertitel behalten die Schreibweise.
+aussprache:
+  FERDInAND: Ferdinand
+  ZUGFeRD: Zugferd
+  "PDF/A-3": "PDF A drei"
+  "Tsd. Stk": "tausend Stück"
+  "z. B.": "zum Beispiel"
+  GoBD: "G O B D"
+  "Strg+P": "Steuerung P"
+  XML: "X M L"
+
+video:
+  breite: 1920
+  hoehe: 1080
+  bilder_pro_sekunde: 30
+  hintergrund: "#EEF1F5"
+  rand: 40
+  max_vergroesserung: 1.25
+  pause_vor: 0.3
+  pause_nach: 0.7
+  blende: 0.25
+
+kapitel:
+  - titel: Überblick
+    schritte:
+      - id: start
+        titelkarte: "FERDInAND|Der Rechnungsablauf – von der ersten Eingabe bis zum Versand"
+        text: >
+          Willkommen bei FERDInAND. In diesem Video schreiben wir gemeinsam eine Rechnung: vom Anlegen über das
+          Finalisieren bis zum Versand. Alle Firmen, Kunden und Beträge sind erfunden.
+      - id: ueberblick-liste
+        bild: docs/anleitung/bilder/b01-rechnungsliste.png
+        text: >
+          Nach dem Start sehen Sie die Liste aller Rechnungen, die neuesten oben. Oben finden Sie das Menü und die
+          Werkzeugleiste mit den wichtigsten Aktionen, darunter die Filter und das Suchfeld.
+      - id: ueberblick-status
+        bild: docs/anleitung/bilder/b01-rechnungsliste.png
+        ausschnitt: [1100, 160, 686, 380]
+        text: >
+          Jede Rechnung durchläuft drei Stufen. Ein Entwurf lässt sich beliebig ändern. Eine finalisierte Rechnung
+          ist fertig abgelegt und unveränderlich. Und eine versendete Rechnung ist beim Kunden angekommen.
+
+  - titel: Neue Rechnung anlegen
+    schritte:
+      - id: neu-maske
+        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
+        text: >
+          Mit „Neue Rechnung“ öffnet sich die Rechnungsmaske. Links erfassen Sie die Rechnung, rechts sehen Sie
+          laufend die Summen, den Prüfstatus und eine Vorschau.
+      - id: neu-kopf
+        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
+        ausschnitt: [0, 30, 1000, 520]
+        text: >
+          Wählen Sie zuerst die Absendefirma. Danach richten sich Briefbogen und Layout, und ob Sie Preise brutto
+          oder netto eingeben. Die Rechnungsnummer vergeben Sie selbst; jede Nummer gibt es je Firma nur einmal.
+          Im Entwurf darf sie noch fehlen.
+      - id: neu-empfaenger
+        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
+        ausschnitt: [0, 195, 1000, 520]
+        text: >
+          Den Kunden wählen Sie unter „Aus Stamm“, oder Sie tippen seine Kundennummer ein. Die Anschrift wird
+          übernommen und lässt sich für diese Rechnung noch anpassen. Für einen ganz neuen Kunden klicken Sie auf
+          „Neuer Kunde“; die Kundennummer vergibt das Programm beim Speichern.
+
+  - titel: Positionen erfassen
+    schritte:
+      - id: pos-leistung
+        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
+        ausschnitt: [0, 540, 1000, 445]
+        text: >
+          Tragen Sie das Leistungsdatum oder einen Leistungszeitraum ein, dazu Bestellnummer und Referenz des
+          Kunden, falls vorhanden. Darunter folgen die Positionen – höchstens drei je Rechnung.
+      - id: pos-preis
+        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
+        ausschnitt: [0, 540, 1000, 445]
+        text: >
+          Jede Position hat eine Bezeichnung, eine Menge, eine Einheit und einen Preis. Bei der Einheit Tsd. Stk gilt
+          der Preis je tausend Stück: 25 tausend Etiketten zu 12 Euro 50 ergeben 312 Euro 50. Ob der Preis brutto
+          oder netto gemeint ist, steht direkt neben dem Preisfeld.
+      - id: pos-frueher
+        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
+        ausschnitt: [0, 540, 1000, 445]
+        text: >
+          Rechts neben der Bezeichnung bietet eine Liste frühere Positionen an. Ein Klick übernimmt Bezeichnung,
+          Beschreibung, Einheit, Preis und Steuer. Mit „Speichern“ liegt die Rechnung als Entwurf in der Liste.
+
+  - titel: Vorschau und Prüfhinweise
+    schritte:
+      - id: pruef-summen
+        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
+        ausschnitt: [690, 30, 1176, 660]
+        text: >
+          Rechts oben stehen der Gesamtbetrag und die enthaltene Umsatzsteuer. Die Vorschau zeigt die Rechnung so,
+          wie sie gedruckt wird – auf dem Briefbogen der Firma und mit dem Wasserzeichen „Entwurf“.
+      - id: pruef-fehler
+        bild: docs/anleitung/bilder/b04-hinweise.png
+        text: >
+          Fehlt noch etwas, meldet die Maske es sofort. Rote Fehler verhindern das Finalisieren – hier fehlt zum
+          Beispiel die Rechnungsnummer. Gelbe Hinweise sind ungewöhnlich, aber erlaubt. Speichern als Entwurf geht
+          jederzeit.
+
+  - titel: Finalisieren
+    schritte:
+      - id: final-knopf
+        bild: docs/anleitung/bilder/b03-rechnungsmaske.png
+        ausschnitt: [1000, 700, 866, 285]
+        text: >
+          Steht oben „Bereit zum Finalisieren“, klicken Sie auf „Finalisieren“ und bestätigen die Rückfrage.
+          FERDInAND erzeugt jetzt die E-Rechnung: eine PDF-Datei mit eingebetteten Rechnungsdaten im
+          ZUGFeRD-Format.
+      - id: final-pdf
+        bild: docs/anleitung/bilder/b05-rechnung-pdf.png
+        text: >
+          Die Rechnung wird schreibgeschützt abgelegt und gegen jede Änderung gesperrt. Das verlangen die
+          Grundsätze ordnungsmäßiger Buchführung. Fehler beheben Sie später nur noch per Storno oder
+          Rechnungskorrektur.
+
+  - titel: PDF öffnen und versenden
+    schritte:
+      - id: versand-explorer
+        bild: docs/anleitung/bilder/b01-rechnungsliste.png
+        ausschnitt: [0, 30, 1100, 520]
+        text: >
+          Zum Versenden markieren Sie die Rechnung in der Liste und wählen im Menü „Rechnung“ den Eintrag „Im
+          Explorer zeigen“. Von dort ziehen Sie die PDF einfach in Ihre E-Mail. Verschickt wird nur die PDF – die
+          Rechnungsdaten stecken darin.
+      - id: versand-drucken
+        bild: docs/anleitung/bilder/b05-rechnung-pdf.png
+        text: >
+          Mit „PDF öffnen“ sehen Sie die fertige Rechnung, mit „Drucken“ geht sie für den Postversand an den
+          Drucker.
+
+  - titel: Als versendet markieren
+    schritte:
+      - id: versendet
+        bild: docs/anleitung/bilder/b01-rechnungsliste.png
+        ausschnitt: [0, 160, 1786, 380]
+        text: >
+          Ist die Rechnung verschickt, klicken Sie auf „Als versendet markieren“. Vorgeschlagen ist das heutige
+          Datum; haben Sie früher verschickt, wählen Sie den richtigen Tag. In der Liste steht danach „Versendet“,
+          und Sie sehen jederzeit, welche Rechnungen noch offen sind.
+
+  - titel: Rechnungskorrektur und Storno
+    schritte:
+      - id: korrektur-storno
+        bild: docs/anleitung/bilder/b06-storno.png
+        text: >
+          War eine finalisierte Rechnung ganz falsch, stornieren Sie sie. Es entsteht der Entwurf einer
+          Stornorechnung mit allen Positionen der Ursprungsrechnung. Sie tragen eine eigene Nummer ein und
+          finalisieren.
+      - id: korrektur-teil
+        bild: docs/anleitung/bilder/b07-teilkorrektur.png
+        text: >
+          Soll nur ein Teil erstattet werden, etwa nach einer Reklamation, wählen Sie „Rechnungskorrektur“ und
+          tragen den erstatteten Betrag ein. Die Originalrechnung bleibt in beiden Fällen unverändert.
+
+  - titel: Rechnungen suchen
+    schritte:
+      - id: suche
+        bild: docs/anleitung/bilder/b01-rechnungsliste.png
+        ausschnitt: [0, 100, 1240, 450]
+        text: >
+          Mit Status, Firma und Empfänger schränken Sie die Liste ein. Das Suchfeld durchsucht alle Angaben einer
+          Rechnung, auch Positionen, Datumsangaben und Beträge. Mehrere Suchwörter müssen alle vorkommen.
+      - id: ende
+        titelkarte: "FERDInAND|Mehr in der Bedienungsanleitung: Menü „Hilfe“ oder Taste F1"
+        text: >
+          Das war der Weg einer Rechnung in FERDInAND. Alle Einzelheiten finden Sie in der Bedienungsanleitung,
+          im Menü „Hilfe“ oder mit der Taste F1. Viel Erfolg!

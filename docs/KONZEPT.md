@@ -737,6 +737,9 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-26 | Eine gemeinsame Schemaversion für SQLite und SQL Server, ab 7 (SQL Server springt von 2 auf 7) | getrennte Zählung (SQLite 6, SQL Server 2) führt zu Verwechslungen bei IT, Support und Update-Skripten |
 | 2026-11-26 | Filter Empfänger in der Rechnungsliste (Auswahlliste „Kundennummer – Name“) | häufigster Einstieg „alle Rechnungen von Kunde X“ |
 | 2026-11-26 | Spaltenauswahl und -reihenfolge je Benutzer in der Datenbank (ersetzt `ui.json`) | gleiche Ansicht an jedem Arbeitsplatz des Terminal Servers bzw. nach Neuanmeldung |
+| 2026-11-27 | Tutorial-Video „Der Rechnungsablauf“ automatisch aus einem Drehbuch (`docs/tutorial/drehbuch.yaml`, Werkzeug `tools/TutorialBuild`): Standbilder und ab V2 echte Aufnahmen per UI-Automation (Variante C), vertonte Sprechtexte, Untertitel und Kapitelmarken | bei jeder Oberflächen- oder Textänderung neu erzeugbar statt von Hand nachzudrehen |
+| 2026-11-27 | Vertonung über ElevenLabs (`eleven_v4`, Stimme „Carla Blum“, nach Hörprobe; Konto vorhanden), Anbieter austauschbar; OpenAI bleibt als Alternative bis zur Abschaltung, Windows-Stimme nur für Probeläufe | Entscheidung des Nutzers; OpenAI schaltet seine Sprachmodelle am 2027-01-06 ab, Claude hat keine Sprachausgabe |
+| 2026-11-27 | Zunächst nur ein Hauptvideo (Überblick, neue Rechnung, Positionen, Vorschau/Prüfhinweise, Finalisieren, PDF und Versand, versendet markieren, Korrektur/Storno, Suche); Video nur lokal unter `artifacts/tutorial`, nicht im Repo und nicht im Release | Umfang klein halten; große Binärdatei, die sich bei jeder Änderung neu ergibt |
 
 ## 13. Offene Punkte und nächste Schritte
 
@@ -758,6 +761,19 @@ mit Sicherung `v6.bak`, SQL Server 2 → 7 mit `ferdinand-update-v7.sql`, Moment
 Bildschirmfotos neu (zusätzlich „Spalten auswählen“), Version 0.8.0. **Offen: Test auf dem Terminal Server** nach
 `docs/TESTPLAN-0.8.md` (Update von 0.7.0 auf beiden Wegen, Suche, Spalten mit zwei Benutzern, Auswertungen); die
 Prüfliste wird danach entfernt.
+
+**Tutorial-Video** (Entscheidungen 2026-11-27 in Kapitel 12; Schätzung 4,5–5 PT):
+
+| Phase | Inhalt | Aufwand |
+|---|---|---|
+| V1 | Drehbuchformat, Vertonung (Anbieter austauschbar, Zwischenspeicher), Untertitel, Kapitelmarken, Zusammenschnitt aus Standbildern; erstes Video mit den Bildern der Bedienungsanleitung | 1,5 PT |
+| V2 | Bewegte Szenen: Aufnahme mit ffmpeg im Demo-Modus (keine echten Anmeldenamen oder Pfade im Bild), sichtbare Mausbewegung, Tippen, Dauer nach Tonlänge; gemeinsame UIA-Hilfsfunktionen mit `screenshots.ps1`; Zoom und Markierungen | 1,5–2 PT |
+| V3 | Vollständiges Drehbuch zum Rechnungsablauf (5–8 min), Text und Aussprache abstimmen | 1 PT |
+| V4 | Doku, Feinschliff | 0,5 PT |
+
+**Stand 2026-11-27:** V1 erledigt – `tools/TutorialBuild`, `docs/tutorial/`; erstes Video (4:53 min) mit ElevenLabs
+gebaut und geprüft (Bild und Ton gleich lang, Untertitel, 9 Kapitel, −16 LUFS). Ursprünglich war OpenAI vorgesehen; da
+OpenAI die Sprachmodelle von `/v1/audio/speech` am 6. Januar 2027 abschaltet, vertont jetzt ElevenLabs.
 
 Offen nach der Präsentation: **Variante B** – Stammdaten und Rechnungskopien als einzelne Spalten statt JSON, echte
 Datums- und Zahlentypen in den Tabellen (7–10 PT, Eingriff in Sperr-Trigger, Konflikterkennung und Bestandsdaten;

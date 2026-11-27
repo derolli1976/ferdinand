@@ -15,12 +15,14 @@ Hauptrechner. Alles, was dafür nötig ist, steht hier oder liegt im Repo – es
 | PowerShell 7 (`pwsh`) | Skripte wie auf dem Hauptrechner und in der Release-Action | Die Skripte im Repo laufen dank UTF-8-BOM auch unter Windows PowerShell 5.1. winget installiert `pwsh` evtl. als App-Paket (`%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe`), nicht unter `C:\Program Files\PowerShell\7` |
 | Inno Setup 6 | nur für den Installer lokal | optional, sonst baut ihn die Release-Action. winget installiert es evtl. benutzerlokal: `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
 | GitHub CLI `gh` | Releases, PRs | optional, danach `gh auth login` |
+| ffmpeg | Tutorial-Video (`tools/TutorialBuild`) | optional; benutzerlokal per winget, danach Shell bzw. VS Code neu starten (PATH). Notfalls `FFMPEG_PATH` auf den `bin`-Ordner setzen |
 
 Kurz per `winget` (PowerShell):
 
 ```powershell
 winget install Git.Git Microsoft.VisualStudioCode Microsoft.DotNet.SDK.10 EclipseAdoptium.Temurin.17.JDK Microsoft.PowerShell
 winget install JRSoftware.InnoSetup GitHub.cli   # optional
+winget install Gyan.FFmpeg                       # optional, für das Tutorial-Video
 ```
 
 ### SQL Server LocalDB 2019
@@ -54,6 +56,19 @@ sqllocaldb stop MSSQLLocalDB -k
 sqllocaldb delete MSSQLLocalDB
 sqllocaldb create MSSQLLocalDB -s
 ```
+
+### Vertonung des Tutorial-Videos (optional)
+
+Die Sprechtexte vertont ElevenLabs. Den API-Schlüssel nur als **Benutzer-Umgebungsvariable** hinterlegen – nie ins
+Repo, in eine Datei oder in den Chat:
+
+```powershell
+# fragt den Schlüssel ab, ohne ihn in die Befehlshistorie zu schreiben
+[Environment]::SetEnvironmentVariable('ELEVENLABS_API_KEY', (Read-Host 'ElevenLabs-Schlüssel'), 'User')
+```
+
+`TutorialBuild` liest die Variable auch, wenn die Shell sie noch nicht kennt. Ohne Schlüssel geht ein Probelauf mit der
+Windows-Stimme (`--anbieter windows`). Einzelheiten in `docs/tutorial/README.md`.
 
 ## 2. Repo holen und vorbereiten
 

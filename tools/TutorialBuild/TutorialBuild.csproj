@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Erzeugt das Tutorial-Video aus dem Drehbuch docs/tutorial/drehbuch.yaml: Sprechtexte vertonen (OpenAI oder
+    Windows-Stimme), Bilder zu Videostücken, eine Tonspur für den ganzen Film, Untertitel und Kapitelmarken (ffmpeg).
+    Aufruf siehe docs/tutorial/README.md. Wie DocBuild nicht Teil von Ferdinand.slnx und der Release-Action.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" Version="11.0.0" />
+    <PackageReference Include="System.Speech" Version="11.0.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+  </ItemGroup>
+
+</Project>
