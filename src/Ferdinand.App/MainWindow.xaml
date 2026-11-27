@@ -261,12 +261,12 @@
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Nummer" local:ListColumn.Key="number" Binding="{Binding Number}" Width="Auto" MinWidth="130">
+                    <DataGridTextColumn Header="Nummer" local:ListColumn.Key="number" Binding="{Binding Number}" Width="Auto" MinWidth="32">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold" /></Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="Art" local:ListColumn.Key="kind" Binding="{Binding Kind}" Width="0.8*" MinWidth="150">
+                    <DataGridTextColumn Header="Art" local:ListColumn.Key="kind" Binding="{Binding Kind}" Width="220" MinWidth="32">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -274,14 +274,14 @@
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="Datum" local:ListColumn.Key="date" Binding="{Binding Date}" SortMemberPath="Summary.InvoiceDate" Width="Auto" MinWidth="104" />
-                    <DataGridTextColumn Header="Firma" local:ListColumn.Key="sender" Binding="{Binding SenderName}" Width="Auto" MinWidth="100" />
-                    <DataGridTextColumn Header="Empfänger" local:ListColumn.Key="recipient" Binding="{Binding Recipient}" Width="*" MinWidth="160">
+                    <DataGridTextColumn Header="Datum" local:ListColumn.Key="date" Binding="{Binding Date}" SortMemberPath="Summary.InvoiceDate" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Firma" local:ListColumn.Key="sender" Binding="{Binding SenderName}" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Empfänger" local:ListColumn.Key="recipient" Binding="{Binding Recipient}" Width="260" MinWidth="32">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="Betrag" local:ListColumn.Key="amount" Binding="{Binding Amount}" SortMemberPath="Summary.GrossTotal" Width="Auto" MinWidth="112">
+                    <DataGridTextColumn Header="Betrag" local:ListColumn.Key="amount" Binding="{Binding Amount}" SortMemberPath="Summary.GrossTotal" Width="Auto" MinWidth="32">
                         <DataGridTextColumn.HeaderStyle>
                             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource RightHeader}">
                                 <Setter Property="ContextMenu" Value="{StaticResource ColumnMenu}" />
@@ -294,7 +294,7 @@
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTemplateColumn Header="Status" local:ListColumn.Key="status" SortMemberPath="Status" Width="250" MinWidth="250" CanUserSort="True">
+                    <DataGridTemplateColumn Header="Status" local:ListColumn.Key="status" SortMemberPath="Status" Width="250" MinWidth="32" CanUserSort="True">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -321,22 +321,22 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Versendet am" local:ListColumn.Key="sent_at" Binding="{Binding SentAt}" SortMemberPath="Summary.SentAt" Width="Auto" MinWidth="120" />
+                    <DataGridTextColumn Header="Versendet am" local:ListColumn.Key="sent_at" Binding="{Binding SentAt}" SortMemberPath="Summary.SentAt" Width="Auto" MinWidth="32" />
                     <DataGridTextColumn Header="Zuletzt bearbeitet" local:ListColumn.Key="last_edited" Binding="{Binding LastEdited}"
-                                        SortMemberPath="LastEditedAt" Width="Auto" MinWidth="140" />
+                                        SortMemberPath="LastEditedAt" Width="Auto" MinWidth="32" />
                     <!-- Wählbare Spalten (Spalten auswählen…), standardmäßig ausgeblendet; Schlüssel siehe InvoiceListColumns -->
-                    <DataGridTextColumn Header="Kundennummer" local:ListColumn.Key="customer_number" Binding="{Binding CustomerNumber}" Width="Auto" MinWidth="110" />
-                    <DataGridTextColumn Header="Leistungsdatum" local:ListColumn.Key="service_date" Binding="{Binding ServiceDate}" SortMemberPath="ServiceDateSort" Width="Auto" MinWidth="110" />
-                    <DataGridTextColumn Header="Fällig am" local:ListColumn.Key="due_date" Binding="{Binding DueDate}" SortMemberPath="Summary.Details.DueDate" Width="Auto" MinWidth="100" />
-                    <DataGridTextColumn Header="Bestellnummer" local:ListColumn.Key="order_number" Binding="{Binding OrderNumber}" Width="Auto" MinWidth="110" />
-                    <DataGridTextColumn Header="Ihre Referenz" local:ListColumn.Key="buyer_reference" Binding="{Binding BuyerReference}" Width="Auto" MinWidth="110" />
-                    <DataGridTextColumn Header="Ansprechpartner" local:ListColumn.Key="contact_person" Binding="{Binding ContactPerson}" Width="Auto" MinWidth="120" />
-                    <DataGridTextColumn Header="Zahlungsbedingungen" local:ListColumn.Key="payment_terms" Binding="{Binding PaymentTerms}" Width="200" MinWidth="120" />
-                    <DataGridTextColumn Header="Lieferadresse" local:ListColumn.Key="delivery_address" Binding="{Binding DeliveryAddress}" Width="220" MinWidth="120" />
-                    <DataGridTextColumn Header="Ursprungsrechnung" local:ListColumn.Key="corrected_invoice" Binding="{Binding CorrectedInvoice}" Width="Auto" MinWidth="140" />
-                    <DataGridTextColumn Header="Preisart" local:ListColumn.Key="price_mode" Binding="{Binding PriceMode}" Width="Auto" MinWidth="80" />
-                    <DataGridTextColumn Header="Erstellt am" local:ListColumn.Key="created_at" Binding="{Binding CreatedAt}" SortMemberPath="Summary.Details.CreatedAt" Width="Auto" MinWidth="130" />
-                    <DataGridTextColumn Header="Finalisiert am" local:ListColumn.Key="finalized_at" Binding="{Binding FinalizedAt}" SortMemberPath="Summary.Details.FinalizedAt" Width="Auto" MinWidth="130" />
+                    <DataGridTextColumn Header="Kundennummer" local:ListColumn.Key="customer_number" Binding="{Binding CustomerNumber}" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Leistungsdatum" local:ListColumn.Key="service_date" Binding="{Binding ServiceDate}" SortMemberPath="ServiceDateSort" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Fällig am" local:ListColumn.Key="due_date" Binding="{Binding DueDate}" SortMemberPath="Summary.Details.DueDate" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Bestellnummer" local:ListColumn.Key="order_number" Binding="{Binding OrderNumber}" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Ihre Referenz" local:ListColumn.Key="buyer_reference" Binding="{Binding BuyerReference}" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Ansprechpartner" local:ListColumn.Key="contact_person" Binding="{Binding ContactPerson}" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Zahlungsbedingungen" local:ListColumn.Key="payment_terms" Binding="{Binding PaymentTerms}" Width="200" MinWidth="32" />
+                    <DataGridTextColumn Header="Lieferadresse" local:ListColumn.Key="delivery_address" Binding="{Binding DeliveryAddress}" Width="220" MinWidth="32" />
+                    <DataGridTextColumn Header="Ursprungsrechnung" local:ListColumn.Key="corrected_invoice" Binding="{Binding CorrectedInvoice}" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Preisart" local:ListColumn.Key="price_mode" Binding="{Binding PriceMode}" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Erstellt am" local:ListColumn.Key="created_at" Binding="{Binding CreatedAt}" SortMemberPath="Summary.Details.CreatedAt" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Finalisiert am" local:ListColumn.Key="finalized_at" Binding="{Binding FinalizedAt}" SortMemberPath="Summary.Details.FinalizedAt" Width="Auto" MinWidth="32" />
                 </DataGrid.Columns>
             </DataGrid>
 

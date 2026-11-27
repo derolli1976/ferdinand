@@ -583,7 +583,9 @@ sichtbar, Breite nur bei von Hand gesetzter fester Breite) in `user_settings` (`
 Spaltenköpfe und Menü „Rechnung“), durch Ziehen der Spaltenköpfe (`ColumnReordered`) und Breitenänderung (verzögert
 1 s); das Fenster schreibt nur bei echter Änderung. Ohne gespeicherten Wert gilt einmalig `%APPDATA%\Ferdinand\ui.json`
 (ausgeblendete Spalte „Zuletzt bearbeitet“ bis 0.7.x). Datenbankfehler beim Lesen/Schreiben: still Standard. Die
-Listenabfrage liefert dafür weitere Kopfdaten (`InvoiceListDetails`). Excel/PDF-Export bleibt fest.
+Listenabfrage liefert dafür weitere Kopfdaten (`InvoiceListDetails`). Excel/PDF-Export bleibt fest. Keine Stern-Breiten
+(Startbreiten fest oder Auto): Breitenänderungen ändern die Gesamtbreite, die Liste scrollt waagerecht; Mindestbreite
+jeder Spalte 32 px (Innenabstand + ein Zeichen), die Überschrift darf abgeschnitten sein (Testrückmeldung 0.8.0).
 
 **Export** (Datei → Rechnungsliste): aktueller Filter ohne die 500er-Grenze, in der Sortierung der Ansicht. Excel
 `.xlsx` (Open XML SDK) mit echten Datums- und Zahlenwerten, Autofilter und Summenformeln; PDF A4 quer mit

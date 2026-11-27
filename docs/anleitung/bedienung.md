@@ -71,7 +71,8 @@ Aktionen, die für diese Rechnung möglich sind.
 
 Welche Spalten die Liste zeigt und in welcher Reihenfolge, stellen Sie selbst ein: **Rechtsklick auf eine
 Spaltenüberschrift → Spalten auswählen…** (oder **Rechnung → Spalten auswählen…**). Ein Haken blendet eine Spalte
-ein, **Nach oben**/**Nach unten** ändert die Reihenfolge, **Standard** stellt die ursprüngliche Ansicht wieder her.
+ein; zum Verschieben auf den Namen der Spalte klicken und **Nach oben**/**Nach unten** wählen. **Standard** stellt die
+ursprüngliche Ansicht wieder her.
 Zur Auswahl stehen außer den obigen Spalten alle Kopfdaten einer Rechnung: Kundennummer, Leistungsdatum (bzw.
 -zeitraum), Fällig am, Bestellnummer, Ihre Referenz, Ansprechpartner, Zahlungsbedingungen, Lieferadresse,
 Ursprungsrechnung, Preisart (brutto/netto), Erstellt am und Finalisiert am. **Nummer** und **Status** bleiben immer

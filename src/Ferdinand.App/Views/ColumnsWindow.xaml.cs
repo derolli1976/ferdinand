@@ -13,4 +13,8 @@ public partial class ColumnsWindow : Window
     }
 
     private void Accept(object sender, RoutedEventArgs e) => DialogResult = true;
+
+    // Nicht als erledigt markieren: Der Haken soll weiterhin umschalten
+    private void ItemPressed(object sender, System.Windows.Input.MouseButtonEventArgs e) =>
+        ((System.Windows.Controls.ListBoxItem)sender).IsSelected = true;
 }

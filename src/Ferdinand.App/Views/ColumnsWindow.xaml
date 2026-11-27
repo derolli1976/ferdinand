@@ -6,7 +6,7 @@
         WindowStartupLocation="CenterOwner" ResizeMode="CanResize" ShowInTaskbar="False">
     <DockPanel Margin="24,20">
         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,12"
-                   Text="Haken = Spalte wird angezeigt. Die Reihenfolge ändern Sie mit „Nach oben“/„Nach unten“ oder durch Ziehen der Spaltenköpfe in der Liste. Die Einstellung gilt für Sie an jedem Arbeitsplatz." />
+                   Text="Haken = Spalte wird angezeigt. Zum Verschieben auf den Namen klicken und „Nach oben“/„Nach unten“ wählen – oder die Spaltenköpfe in der Liste ziehen. Die Einstellung gilt für Sie an jedem Arbeitsplatz." />
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="OK" Style="{StaticResource Primary}" IsDefault="True" Click="Accept" />
             <Button Content="Abbrechen" IsCancel="True" Margin="0,2,0,2" />
@@ -19,10 +19,20 @@
         </StackPanel>
         <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Spalten"
                  VirtualizingPanel.IsVirtualizing="False">
+            <!-- Ein Klick auf eine Zeile (auch auf Haken oder Text) wählt sie aus – sonst bliebe „Nach oben/unten“ gesperrt -->
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ItemPressed" />
+                </Style>
+            </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <CheckBox IsChecked="{Binding IsVisible}" IsEnabled="{Binding CanToggle}" Content="{Binding Header}"
-                              AutomationProperties.Name="{Binding Header}" Margin="2,3" />
+                    <!-- Haken = sichtbar; ein Klick auf den Namen wählt nur die Zeile aus (zum Verschieben) -->
+                    <StackPanel Orientation="Horizontal" Margin="2,3">
+                        <CheckBox IsChecked="{Binding IsVisible}" IsEnabled="{Binding CanToggle}" VerticalAlignment="Center"
+                                  AutomationProperties.Name="{Binding Header}" />
+                        <TextBlock Text="{Binding Header}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                    </StackPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
