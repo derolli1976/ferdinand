@@ -58,16 +58,17 @@ public sealed partial class MainViewModel : ObservableObject
     public const string DemoBanner =
         "DEMO-MODUS – fiktive Beispieldaten. Alle Änderungen werden beim Beenden verworfen; erzeugte PDFs tragen das Wasserzeichen „DEMO“.";
 
-    public IReadOnlyList<Option<InvoiceStatus?>> StatusOptions { get; } =
+    public IReadOnlyList<Option<StatusChoice>> StatusOptions { get; } =
     [
-        new(null, "Alle"), new(InvoiceStatus.Draft, "Entwürfe"), new(InvoiceStatus.Finalized, "Finalisiert (nicht versendet)"),
-        new(InvoiceStatus.Sent, "Versendet"),
+        new(new(null), "Alle"), new(new(InvoiceStatus.Draft), "Entwürfe"),
+        new(new(InvoiceStatus.Draft, ReviewStatus.InReview), "Zur Prüfung"), new(new(InvoiceStatus.Draft, ReviewStatus.Approved), "Freigegeben"),
+        new(new(InvoiceStatus.Finalized), "Finalisiert (nicht versendet)"), new(new(InvoiceStatus.Sent), "Versendet"),
     ];
 
     public ObservableCollection<Option<long?>> SenderOptions { get; } = [];
     public ObservableCollection<InvoiceRow> Invoices { get; } = [];
 
-    [ObservableProperty] public partial Option<InvoiceStatus?>? StatusFilter { get; set; }
+    [ObservableProperty] public partial Option<StatusChoice>? StatusFilter { get; set; }
     [ObservableProperty] public partial Option<long?>? SenderFilter { get; set; }
 
     /// <summary>Empfänger aus dem Stamm, sortiert nach Name; „Alle Empfänger“ zuerst.</summary>
@@ -98,7 +99,7 @@ public sealed partial class MainViewModel : ObservableObject
         nameof(ShowPdfInExplorerCommand), nameof(SavePdfAsCommand))]
     public partial InvoiceRow? Selected { get; set; }
 
-    partial void OnStatusFilterChanged(Option<InvoiceStatus?>? value) => LoadInvoices();
+    partial void OnStatusFilterChanged(Option<StatusChoice>? value) => LoadInvoices();
     partial void OnSenderFilterChanged(Option<long?>? value) => LoadInvoices();
     partial void OnRecipientFilterChanged(RecipientFilterOption? value) => LoadInvoices();
     partial void OnSearchChanged(string value) => LoadInvoices();
@@ -163,7 +164,8 @@ public sealed partial class MainViewModel : ObservableObject
         var selectedId = Selected?.Summary.Id;
         Invoices.Clear();
         var lastEdits = _services.Audit.Latest(AuditEntity.Invoice);
-        foreach (var s in _services.Invoices.List(StatusFilter.Value, SenderFilter.Value, Search, recipientId: RecipientFilter?.Value))
+        foreach (var s in _services.Invoices.List(StatusFilter.Value.Status, SenderFilter.Value, Search, recipientId: RecipientFilter?.Value,
+                     reviewStatus: StatusFilter.Value.Review))
             Invoices.Add(new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")) { LastEdit = lastEdits.GetValueOrDefault(s.Id) });
         Selected = Invoices.FirstOrDefault(r => r.Summary.Id == selectedId);
         UpdateSummary();
@@ -174,7 +176,7 @@ public sealed partial class MainViewModel : ObservableObject
         CountText = Invoices.Count == 1 ? "1 Rechnung" : $"{Invoices.Count} Rechnungen";
         OpenSumText = "offen (nicht versendet): " + De.Euro(OpenSum(Invoices));
         IsEmpty = Invoices.Count == 0;
-        var filtered = StatusFilter?.Value is not null || SenderFilter?.Value is not null || RecipientFilter?.Value is not null
+        var filtered = StatusFilter?.Value.Status is not null || SenderFilter?.Value is not null || RecipientFilter?.Value is not null
                        || !string.IsNullOrWhiteSpace(Search);
         EmptyText = filtered ? "Keine Rechnungen gefunden." : "Noch keine Rechnungen – mit „Neue Rechnung“ beginnen.";
     }

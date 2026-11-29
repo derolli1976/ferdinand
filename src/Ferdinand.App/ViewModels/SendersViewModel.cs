@@ -20,6 +20,7 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
         nameof(ShortName), nameof(Name), nameof(Street), nameof(Postcode), nameof(City), nameof(CountryCode), nameof(VatId),
         nameof(TaxNumber), nameof(CommercialRegister), nameof(Iban), nameof(Bic), nameof(BankName), nameof(ContactName),
         nameof(ContactPhone), nameof(ContactEmail), nameof(ElectronicAddress), nameof(PriceMode),
+        nameof(RequireReview),
     ];
 
     private readonly AppServices _services;
@@ -62,6 +63,8 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
     [ObservableProperty] public partial string ElectronicAddress { get; set; } = "";
     /// <summary>Preisart neuer Rechnungen (bestehende Rechnungen und Entwürfe behalten ihre).</summary>
     [ObservableProperty] public partial PriceMode PriceMode { get; set; } = PriceMode.Gross;
+    /// <summary>Rechnungen vor dem Finalisieren prüfen lassen (Vier-Augen-Prinzip).</summary>
+    [ObservableProperty] public partial bool RequireReview { get; set; }
     public IReadOnlyList<Option<PriceMode>> PriceModeOptions { get; } =
         Enum.GetValues<PriceMode>().Select(m => new Option<PriceMode>(m, PriceTexts.Label(m))).ToList();
     [ObservableProperty] public partial string TemplateInfo { get; set; } = "";
@@ -156,6 +159,7 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
         ContactName = s.ContactName ?? ""; ContactPhone = s.ContactPhone ?? ""; ContactEmail = s.ContactEmail ?? "";
         ElectronicAddress = s.ElectronicAddress ?? "";
         PriceMode = s.PriceMode;
+        RequireReview = s.RequireReview;
         TemplateInfo = TemplateText(s.Id);
     }
 
@@ -174,6 +178,7 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
         Iban = Text(Iban), Bic = OrNull(Bic), BankName = OrNull(BankName), ContactName = OrNull(ContactName),
         ContactPhone = OrNull(ContactPhone), ContactEmail = OrNull(ContactEmail), ElectronicAddress = OrNull(ElectronicAddress),
         PriceMode = PriceMode,
+        RequireReview = RequireReview,
         RowVersion = IsNew ? null : _loaded?.RowVersion,
     };
 

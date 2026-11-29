@@ -47,7 +47,7 @@ public sealed class InvoiceListExportUiTests : AppTestContext
         Services.Invoices.CreateDraft(Samples.All().First().Invoice with { SenderId = SenderId, Number = "RE-C" });
         var main = new MainViewModel(Services, Ui);
 
-        main.StatusFilter = main.StatusOptions.Single(o => o.Value == InvoiceStatus.Finalized);
+        main.StatusFilter = main.StatusOptions.Single(o => o.Value.Status == InvoiceStatus.Finalized);
         Assert.Equal(["RE-A", "RE-B"], main.ListEntries().Select(e => e.Number).Order());
         Assert.Equal("Status: " + main.StatusFilter.Label, main.ListInfo().Filter);
 

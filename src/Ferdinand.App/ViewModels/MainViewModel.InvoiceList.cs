@@ -17,7 +17,8 @@ public sealed partial class MainViewModel
     internal IReadOnlyList<InvoiceListEntry> ListEntries()
     {
         var names = _services.Senders.List().ToDictionary(s => s.Id, s => s.ShortName);
-        var rows = _services.Invoices.List(StatusFilter?.Value, SenderFilter?.Value, Search, limit: -1, recipientId: RecipientFilter?.Value)
+        var rows = _services.Invoices.List(StatusFilter?.Value.Status, SenderFilter?.Value, Search, limit: -1, recipientId: RecipientFilter?.Value,
+                reviewStatus: StatusFilter?.Value.Review)
             .Select(s => new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")))
             .ToList();
         // alle Rechnungen mit Positionen in einem Durchgang laden (nicht je Zeile)
@@ -56,7 +57,7 @@ public sealed partial class MainViewModel
     internal InvoiceListInfo ListInfo()
     {
         var parts = new List<string>();
-        if (StatusFilter?.Value is not null) parts.Add("Status: " + StatusFilter.Label);
+        if (StatusFilter?.Value.Status is not null) parts.Add("Status: " + StatusFilter.Label);
         if (SenderFilter?.Value is not null) parts.Add("Firma: " + SenderFilter.Label);
         if (RecipientFilter?.Value is not null) parts.Add("Empfänger: " + RecipientFilter.Label);
         if (!string.IsNullOrWhiteSpace(Search)) parts.Add($"Suche: „{Search.Trim()}“");

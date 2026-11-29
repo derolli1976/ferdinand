@@ -280,6 +280,9 @@
                                     <DataTrigger Binding="{Binding HasWarnings}" Value="True">
                                         <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsAwaitingReview}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding HasIssues}" Value="True">
                                         <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
                                     </DataTrigger>
@@ -312,6 +315,27 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <!-- Prüfung vor dem Finalisieren (Einstellung der Absendefirma) -->
+                    <Border BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="6" Background="{StaticResource CardBackground}"
+                            Padding="8,6" Margin="0,6,0,0" Visibility="{Binding ShowReview, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Text="Prüfung vor dem Finalisieren" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding ReviewInfo}" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.Name="Prüfstatus" />
+                            <TextBlock Text="{Binding ReviewSelfHint}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,2,0,0"
+                                       Visibility="{Binding HasReviewSelfHint, Converter={StaticResource BoolToVis}}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <Button Content="Zur Prüfung einreichen" Command="{Binding SubmitForReviewCommand}"
+                                        Visibility="{Binding CanSubmitForReview, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="Speichern und zur Prüfung einreichen – finalisiert wird erst nach der Freigabe" />
+                                <Button Content="Freigeben…" Command="{Binding ApproveCommand}"
+                                        Visibility="{Binding CanApprove, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="Die Rechnung ist geprüft und richtig – danach kann sie finalisiert werden" />
+                                <Button Content="Zurückweisen…" Command="{Binding RejectCommand}"
+                                        Visibility="{Binding CanReject, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="Mit Begründung zurück an die Bearbeitung (wieder normaler Entwurf)" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

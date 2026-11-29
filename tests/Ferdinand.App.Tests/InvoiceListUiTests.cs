@@ -22,7 +22,7 @@ public sealed class InvoiceListUiTests : AppTestContext
         var main = new MainViewModel(Services, Ui);
         Assert.Equal(2, main.Invoices.Count);
 
-        main.StatusFilter = main.StatusOptions.Single(o => o.Value == InvoiceStatus.Draft);
+        main.StatusFilter = main.StatusOptions.Single(o => o.Value == new StatusChoice(InvoiceStatus.Draft));
         Assert.Equal("RE-B", Assert.Single(main.Invoices).Number);
 
         main.StatusFilter = main.StatusOptions[0];

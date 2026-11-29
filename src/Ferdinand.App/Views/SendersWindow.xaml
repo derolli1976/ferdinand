@@ -87,7 +87,7 @@
                             <ColumnDefinition Width="170" /><ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
-                            <RowDefinition /><RowDefinition />
+                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Text="Einzelpreise erfassen als" Style="{StaticResource FieldLabel}" />
                         <ComboBox Grid.Column="1" HorizontalAlignment="Left" MinWidth="260" ItemsSource="{Binding PriceModeOptions}"
@@ -95,6 +95,10 @@
                                   IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Preisart" />
                         <TextBlock Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,0"
                                    Text="Gilt für neue Rechnungen dieser Firma. Bestehende Rechnungen und Entwürfe behalten ihre Preisart; Korrekturen und Stornos die der Ursprungsrechnung." />
+                        <CheckBox Grid.Row="2" Grid.Column="1" Margin="0,8,0,0" IsChecked="{Binding RequireReview}" IsEnabled="{Binding CanEdit}"
+                                  Content="Rechnungen vor dem Finalisieren prüfen lassen (Vier-Augen-Prinzip)" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,0"
+                                   Text="Rechnungen, Korrekturen und Stornos werden zur Prüfung eingereicht und erst nach der Freigabe finalisiert. Jede Änderung nach der Freigabe erfordert eine neue Prüfung." />
                     </Grid>
                 </GroupBox>
                 <GroupBox Header="Kontakt">

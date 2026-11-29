@@ -393,7 +393,7 @@ public sealed class MultiSessionUiTests : AppTestContext
         CreateDraft(SenderId, "RE-1");
         CreateDraft(SenderId, "RE-2");
         var main = new MainViewModel(Services, Ui, time: time);
-        main.StatusFilter = main.StatusOptions.Single(o => o.Value == InvoiceStatus.Draft);
+        main.StatusFilter = main.StatusOptions.Single(o => o.Value == new StatusChoice(InvoiceStatus.Draft));
         main.Search = "RE";
         main.Selected = main.Invoices.Single(r => r.Number == "RE-1");
 
@@ -404,7 +404,7 @@ public sealed class MultiSessionUiTests : AppTestContext
         time.Advance(MainViewModel.ActivationPause);
         main.RefreshOnActivation();
         Assert.Equal(3, main.Invoices.Count);
-        Assert.Equal(InvoiceStatus.Draft, main.StatusFilter!.Value);
+        Assert.Equal(new StatusChoice(InvoiceStatus.Draft), main.StatusFilter!.Value);
         Assert.Equal("RE", main.Search);
         Assert.Equal("RE-1", main.Selected?.Number);
     }

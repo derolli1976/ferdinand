@@ -92,7 +92,7 @@ public sealed partial class InvoiceRepository(Database db)
             c.Execute($"UPDATE {Sql.Invoices} SET {string.Join(", ", UpdateColumns.Select(col => $"{col} = {Param(col)}"))} WHERE id = @Id;", row, tx);
             c.Execute($"DELETE FROM {Sql.InvoiceLines} WHERE invoice_id = @Id;", new { invoice.Id }, tx);
             InsertLines(c, tx, invoice.Id, invoice.Lines);
-            var after = Get(c, tx, invoice.Id)!;
+            var after = WithdrawStaleApproval(c, tx, Get(c, tx, invoice.Id)!);
             fingerprint = Fingerprint(after);
             // ohne Unterschied kein Eintrag (Speichern eines unveränderten Entwurfs)
             if (Changes(before, after) is { Count: > 0 } changes)
@@ -199,6 +199,11 @@ public sealed partial class InvoiceRepository(Database db)
         return CorrectionRules.StateOf(row.Count, row.Cancelled == 1, DbText.Dec(row.Total ?? "0"), corrected);
     }
 
+    /// <summary>Meldung, wenn eine prüfpflichtige Rechnung nicht freigegeben ist.</summary>
+    public const string NotApprovedMessage =
+        "Die Rechnung ist nicht freigegeben. Bei dieser Absendefirma muss eine Rechnung vor dem Finalisieren geprüft und " +
+        "freigegeben werden (nach jeder Änderung erneut).";
+
     // ------------------------------------------------------------------ Statuswechsel
 
     /// <summary>
@@ -218,8 +223,11 @@ public sealed partial class InvoiceRepository(Database db)
     /// Das PDF, in derselben Transaktion gespeichert (nur bei <see cref="SqlDialect.SupportsPdfStorage"/>, sonst
     /// <see cref="NotSupportedException"/>); <c>null</c> speichert keins.
     /// </param>
+    /// <param name="requireApproval">
+    /// Prüfung vorgeschrieben (Absendefirma): nur eine freigegebene, seitdem unveränderte Rechnung wird gesperrt.
+    /// </param>
     public void MarkFinalized(long id, SenderCompany senderSnapshot, string? pdfPath, string pdfSha256, DateTimeOffset finalizedAt,
-        string? expectedFingerprint = null, byte[]? pdf = null)
+        string? expectedFingerprint = null, byte[]? pdf = null, bool requireApproval = false)
     {
         if (pdf is not null && !Sql.SupportsPdfStorage)
             throw new NotSupportedException("Diese Datenbank speichert keine PDFs.");
@@ -236,6 +244,8 @@ public sealed partial class InvoiceRepository(Database db)
             if (expectedFingerprint is not null && Fingerprint(current) != expectedFingerprint)
                 throw new FinalizeConflictException(
                     "Der Entwurf wurde während des Finalisierens geändert (z. B. in einer anderen Sitzung). Bitte prüfen und erneut finalisieren.");
+            if (requireApproval && current.DocumentType == DocumentType.Invoice && !IsApproved(current))
+                throw new FinalizeConflictException(NotApprovedMessage);
             if (current.Kind == InvoiceKind.Correction && current.CorrectedInvoiceId is long originalId
                 && Get(c, tx, originalId) is { } original
                 && CorrectionRules.ValidateBalance(current, original, FinalCorrectionsOf(c, tx, originalId)) is { Count: > 0 } conflicts)
@@ -408,15 +418,17 @@ public sealed partial class InvoiceRepository(Database db)
     /// <summary>
     /// Rechnungsliste, neueste zuerst; <paramref name="limit"/> &lt; 0 = alle (Export). <paramref name="search"/>: alle
     /// Wörter müssen vorkommen (Kopfdaten, Empfänger, Positionen, Datum, Betrag – siehe <see cref="InvoiceSearch"/>).
-    /// Nur Belege der <paramref name="documentType"/> (Vorgabe: Rechnungen).
+    /// Nur Belege der <paramref name="documentType"/> (Vorgabe: Rechnungen); <paramref name="reviewStatus"/> filtert
+    /// Entwürfe nach Prüfstatus.
     /// </summary>
     public IReadOnlyList<InvoiceSummary> List(InvoiceStatus? status = null, long? senderId = null, string? search = null, int limit = 500,
-        long? recipientId = null, DocumentType documentType = DocumentType.Invoice)
+        long? recipientId = null, DocumentType documentType = DocumentType.Invoice, ReviewStatus? reviewStatus = null)
     {
         using var c = db.Open();
         var args = new DynamicParameters(new
         {
             status = status?.ToString(), senderId, recipientId, limit = SqlDialect.LimitValue(limit), documentType = documentType.ToString(),
+            review = reviewStatus?.ToString(),
         });
         var searchCondition = InvoiceSearch.Condition(Sql, InvoiceSearch.Parse(search), args);
         // Korrekturstand aller Rechnungen in einem Durchgang (statt drei Unterabfragen je Zeile)
@@ -433,6 +445,7 @@ public sealed partial class InvoiceRepository(Database db)
                            GROUP BY corrected_invoice_id) x ON x.corrected_invoice_id = i.id
                 WHERE i.document_type = @documentType
                   AND (@status IS NULL OR i.status = @status)
+                  AND (@review IS NULL OR i.review_status = @review)
                   AND (@senderId IS NULL OR i.sender_id = @senderId)
                   AND (@recipientId IS NULL OR i.recipient_id = @recipientId){searchCondition}
                 ORDER BY i.invoice_date DESC, i.id DESC

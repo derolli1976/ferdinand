@@ -17,6 +17,8 @@ public sealed record InvoiceRow(InvoiceSummary Summary, string SenderName)
     public InvoiceStatus StatusKind => Summary.Status;
     public string StatusText => Summary.Status switch
     {
+        InvoiceStatus.Draft when Summary.ReviewStatus == ReviewStatus.InReview => "Zur Prüfung",
+        InvoiceStatus.Draft when Summary.ReviewStatus == ReviewStatus.Approved => "Freigegeben",
         InvoiceStatus.Draft => "Entwurf",
         InvoiceStatus.Finalized => "Finalisiert",
         _ => "Versendet",

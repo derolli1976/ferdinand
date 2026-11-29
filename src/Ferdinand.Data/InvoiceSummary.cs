@@ -7,7 +7,7 @@ public sealed record InvoiceSummary(
     long Id, InvoiceStatus Status, InvoiceKind Kind, long SenderId, string? Number,
     string RecipientName, DateOnly InvoiceDate, decimal GrossTotal, DateTimeOffset? SentAt,
     bool IsCancellation = false, string? CorrectedInvoiceNumber = null, CorrectionState CorrectionState = CorrectionState.None,
-    string? CustomerNumber = null, InvoiceListDetails? Details = null);
+    string? CustomerNumber = null, InvoiceListDetails? Details = null, ReviewStatus ReviewStatus = ReviewStatus.None);
 
 /// <summary>
 /// Weitere Kopfdaten für wählbare Spalten der Rechnungsliste (Liste je Benutzer, siehe <c>InvoiceListColumns</c>).

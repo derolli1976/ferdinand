@@ -453,7 +453,35 @@ erneut geprüft.
 Entwurf ──Finalisieren──▶ Finalisiert ──als versendet markieren──▶ Versendet
    ▲ Vorschau jederzeit          │
    └── Duplizieren / Storno / Rechnungskorrektur erzeugen neue Entwürfe
+
+mit Prüfung (Einstellung der Absendefirma):
+Entwurf ──einreichen──▶ zur Prüfung ──freigeben──▶ freigegeben ──Finalisieren──▶ Finalisiert
+   ▲                        │  ▲                        │
+   └──── zurückweisen ──────┘  └──── Änderung ──────────┘   (zurückweisen auch aus „freigegeben“)
 ```
+
+### 7.0 Prüfung vor dem Finalisieren (Vier-Augen-Prinzip)
+
+Je Absendefirma einschaltbar (`SenderCompany.RequireReview`, Vorgabe aus; „Absendefirmen → Rechnungen“). Gilt für
+Rechnungen, Korrekturen und Stornos, nicht für Angebote. Der Prüfstatus ist kein eigener Status: Die Rechnung bleibt
+`Draft` und änderbar (Kapitel 3.1).
+
+- **Einreichen** (`InvoiceRepository.SubmitForReview`, Maske „Zur Prüfung einreichen“, speichert vorher): nur ohne
+  laufende Prüfung; entfernt einen früheren Vermerk.
+- **Freigeben** (`Approve`, Maske „Freigeben…“ mit Bestätigung): nur aus „zur Prüfung“; speichert den
+  Inhalts-Fingerabdruck (`ContentFingerprint`: ohne Prüf- und Entscheidungsfelder). Vorerst darf jeder freigeben, auch
+  die eigene Einreichung – dann zeigt die Maske einen gelben Hinweis und die Bestätigung eine Warnung.
+- **Zurückweisen** (`Reject`, Maske „Zurückweisen…“): Grund ist Pflicht, die Rechnung wird wieder normaler Entwurf;
+  die Maske zeigt „Zurückgewiesen von … am …: Grund“. Auch eine Freigabe lässt sich zurückweisen.
+- **Ändern:** in „zur Prüfung“ direkt erlaubt (Status bleibt). Speichern einer freigegebenen Rechnung mit anderem
+  Inhalt setzt sie in derselben Transaktion zurück auf „zur Prüfung“ (`WithdrawStaleApproval`, im Protokoll als
+  Feldänderung „Prüfstatus“).
+- **Finalisieren** nur aus dem freigegebenen, seitdem unveränderten Stand: geprüft in der Maske, im Workflow und
+  endgültig in `MarkFinalized(requireApproval)` innerhalb der Schreibsperre.
+- Alle Schritte mit Konfliktprüfung (Fingerabdruck) und im Protokoll (`review_submitted`, `review_approved`,
+  `review_rejected`); wer eingereicht hat, liest die Maske dort ab (`AuditRepository.CurrentUser` für den Vergleich:
+  bei SQL Server `ORIGINAL_LOGIN()`).
+- Rechnungsliste: Status „Zur Prüfung“ bzw. „Freigegeben“ statt „Entwurf“, beides auch als Filter.
 
 ### 7.1 Prüfen
 
@@ -832,6 +860,10 @@ Schätzung 11–17 PT). Das Tutorial-Video pausiert so lange.
 | F5 | Anleitungen, Bildschirmfotos, Version, Prüfliste Terminal Server | 1–2 PT |
 
 Offen bis F4: Bezug auf das Angebot im XML (kein passendes Pflichtfeld; ggf. Freitext) und Ablageordner der Angebote.
+
+**Stand 2026-11-29 (F3):** Prüfablauf erledigt (Kapitel 7.0): Einstellung je Firma, Einreichen/Freigeben/Zurückweisen
+in der Maske, Rückfall auf „zur Prüfung“ bei Änderung, Finalisieren nur freigegeben (Maske, Workflow, Datenbank-
+Transaktion), Status und Filter in der Liste, Protokoll. Ohne Schemaänderung.
 
 **Stand 2026-11-29 (F2):** Schemaversion 8 für beide Datenbanken erledigt (Kapitel 3.1–3.4): Spalten für Angebote,
 Prüfung und eigene Auftragsnummer, Sperr-Trigger mit Angebotsentscheidung, Nummern je Belegart, Migration SQLite 7 → 8

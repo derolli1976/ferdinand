@@ -25,6 +25,9 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         nameof(IsDirty), nameof(Title), nameof(HasIssues), nameof(HasWarnings), nameof(KindTitle), nameof(StatusText),
         nameof(CanAddLine), nameof(RecentLines), nameof(PriceModeHint), nameof(History), nameof(OrderNumberLabel),
         nameof(BuyerReferenceLabel), nameof(ServiceDateLabel), nameof(SellerOrderReferenceLabel),
+        // Prüfbereich (InvoiceEditorViewModel.Review.cs)
+        nameof(ReviewStatus), nameof(ReviewInfo), nameof(ReviewSelfHint), nameof(RequiresReview), nameof(ShowReview),
+        nameof(CanSubmitForReview), nameof(CanApprove), nameof(CanReject), nameof(HasReviewSelfHint), nameof(IsAwaitingReview),
     ];
 
     private readonly AppServices _services;
@@ -83,6 +86,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         _loading = false;
         FinishLoading();
         RefreshHistory();
+        RefreshReview();
     }
 
     /// <summary>Nach dem Füllen der Felder: Preisarten merken, Änderungsstand zurücksetzen, prüfen und rechnen.</summary>
@@ -226,6 +230,8 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     public string KindTitle => CorrectionTexts.Title(IsCorrection ? InvoiceKind.Correction : InvoiceKind.Invoice, IsCancellation);
     public string StatusText =>
         HasIssues ? $"{Issues.Count} Fehler – noch nicht finalisierbar"
+        : RequiresReview && ReviewStatus == ReviewStatus.None ? "Bereit zur Prüfung – vor dem Finalisieren einreichen"
+        : RequiresReview && ReviewStatus == ReviewStatus.InReview ? "Zur Prüfung eingereicht – wartet auf Freigabe"
         : HasWarnings ? $"Bereit zum Finalisieren – {Warnings.Count} Hinweis(e) prüfen"
         : "Bereit zum Finalisieren";
 
@@ -241,6 +247,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(BuyerReferenceLabel));
         OnPropertyChanged(nameof(ServiceDateLabel));
         OnPropertyChanged(nameof(SellerOrderReferenceLabel));
+        RaiseReviewState();
         // Wechsel der Firma durch den Benutzer: deren Preisart übernehmen (beim Laden bleibt die gespeicherte)
         // Schon erfasste Preise behalten ihre Preisart → Warnung (PriceModeWarnings), bis sie neu eingegeben sind
         if (!_loading && value is not null && !IsLinkedCorrection && value.PriceMode != PriceMode)
@@ -328,6 +335,11 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             CheckLayoutNow();
             Recalculate();
             var label = $"{KindTitle} {Number.Trim()}".TrimEnd();
+            if (NotApprovedProblem() is { } notApproved)
+            {
+                _ui.Error($"{label} kann noch nicht finalisiert werden:\n• {notApproved}");
+                return;
+            }
             if (HasIssues)
             {
                 _ui.Error($"{label} kann noch nicht finalisiert werden:\n• " + string.Join("\n• ", Issues));

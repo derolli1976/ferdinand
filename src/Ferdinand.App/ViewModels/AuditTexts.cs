@@ -36,6 +36,9 @@ public static partial class AuditTexts
         AuditActions.TemplateRemoved => "Briefbogen entfernt",
         AuditActions.LayoutChanged => "Layout geändert",
         AuditActions.SettingChanged => "Einstellung geändert",
+        AuditActions.ReviewSubmitted => "zur Prüfung eingereicht",
+        AuditActions.ReviewApproved => "freigegeben",
+        AuditActions.ReviewRejected => "zurückgewiesen",
         _ => action,
     };
 
@@ -47,7 +50,7 @@ public static partial class AuditTexts
         ["OrderNumber"] = "Bestellnummer", ["BuyerReference"] = "Ihre Referenz", ["ContactPerson"] = "Ansprechpartner",
         ["SellerOrderReference"] = "Unsere Auftragsnummer", ["DocumentType"] = "Belegart", ["ValidUntil"] = "Gültig bis",
         ["IntroText"] = "Einleitung", ["OfferId"] = "Angebot", ["OfferDecision"] = "Entscheidung", ["ReviewStatus"] = "Prüfstatus",
-        ["ReviewNote"] = "Prüfvermerk",
+        ["ReviewNote"] = "Prüfvermerk", ["RequireReview"] = "Rechnungen prüfen lassen",
         ["PaymentTerms"] = "Zahlungsbedingungen", ["DueDate"] = "Fällig am", ["FreeText"] = "Freitext", ["PriceMode"] = "Preisart",
         ["SenderId"] = "Absendefirma", ["RecipientId"] = "Empfänger aus dem Stamm", ["Kind"] = "Art",
         ["CorrectedInvoiceId"] = "Bezug (Ursprungsrechnung)", ["IsCancellation"] = "Storno",

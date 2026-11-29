@@ -38,6 +38,11 @@ public sealed record SenderCompany
     /// <summary>Preisart neuer Rechnungen dieser Firma (Brutto- oder Nettoeinzelpreise).</summary>
     public PriceMode PriceMode { get; init; } = PriceMode.Gross;
     /// <summary>
+    /// Rechnungen (auch Korrekturen und Stornos) vor dem Finalisieren prüfen lassen (Vier-Augen-Prinzip): Finalisieren
+    /// nur aus dem freigegebenen Stand.
+    /// </summary>
+    public bool RequireReview { get; init; }
+    /// <summary>
     /// Bearbeitungsstand des Stammsatzes (Spalte <c>updated_at</c>) für die Konfliktprüfung beim Speichern: wird beim
     /// Lesen gesetzt und beim Speichern verglichen. Nicht Teil der gespeicherten Daten (kein JSON, kein Fingerprint).
     /// </summary>

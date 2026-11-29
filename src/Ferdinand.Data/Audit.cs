@@ -41,6 +41,9 @@ public static class AuditActions
     public const string TemplateRemoved = "template_removed";
     public const string LayoutChanged = "layout_changed";
     public const string SettingChanged = "setting_changed";
+    public const string ReviewSubmitted = "review_submitted";
+    public const string ReviewApproved = "review_approved";
+    public const string ReviewRejected = "review_rejected";
 }
 
 /// <summary>Ein geändertes Feld: neutraler Schlüssel (z. B. <c>Lines[0].Quantity</c>), alter und neuer Wert als Text.</summary>
@@ -180,6 +183,17 @@ public sealed class AuditRepository(Database db)
     private const string Columns =
         "id AS Id, at AS At, user_name AS UserName, machine AS Machine, entity AS Entity, entity_id AS EntityId, " +
         "label AS Label, action AS Action, changes AS Changes";
+
+    /// <summary>
+    /// Angemeldeter Benutzer, wie er im Protokoll steht: bei SQL Server der Login laut Server (<c>ORIGINAL_LOGIN()</c>),
+    /// bei SQLite <see cref="Database.Actor"/>.
+    /// </summary>
+    public string CurrentUser()
+    {
+        if (!db.Sql.ServerSetsAuditActor) return db.Actor.UserName;
+        using var c = db.Open();
+        return c.ExecuteScalar<string>("SELECT ORIGINAL_LOGIN();") ?? "";
+    }
 
     /// <summary>Alle Einträge eines Datensatzes, älteste zuerst.</summary>
     public IReadOnlyList<AuditEntry> ForEntity(AuditEntity entity, long id)

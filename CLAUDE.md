@@ -31,8 +31,10 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   0.9.0 nach F5 (Update 7 → 8, Prüfliste kommt mit F5).
 - **Kundenfeedback nach der Präsentation** (Konzept Kapitel 13, Phasen F1–F5): Layout (Textarten, Nummer im Titel,
   Beschriftungen, aus Beispielrechnung), dann Schema 8 mit Prüfstatus („zur Prüfung“/„freigegeben“) und Angebot als
-  Dokumenttyp. F1 (Layout) und F2 (Schemaversion 8) umgesetzt, Version 0.9.0 (nicht ausgeliefert); nächste Phase F3
-  (Prüfablauf). Kundendokumente nie ins Repo einchecken.
+  Dokumenttyp. F1 (Layout), F2 (Schemaversion 8) und F3 (Prüfablauf) umgesetzt, Version 0.9.0 (nicht
+  ausgeliefert); nächste Phase F4 (Angebot). Zurückgestellt auf Wunsch des Nutzers: Anleitungen und
+  Bildschirmfotos (Layout-Editor, Maske mit Auftragsnummer und Prüfbereich, Einrichtung mit `ferdinand-update-v8.sql`)
+  – vor dem Release in F5 nachziehen. Push nach `digicreate` steht seit `2c057a7` aus (Nutzer macht ihn vom Büro aus). Kundendokumente nie ins Repo einchecken.
 - **Tutorial-Video** (Konzept Kapitel 13, Phasen V1–V4): V1 und V2 erledigt (`tools/TutorialBuild`, Drehbuch
   `docs/tutorial/drehbuch.yaml`, Video nur lokal unter `artifacts/tutorial`). Aufnahmen im Demo-Modus für Kapitel 2–3;
   **pausiert** wegen F1–F5, danach V3 (vollständiges Drehbuch). Stimme: ElevenLabs `eleven_v4`, „Carla Blum“ (`ELEVENLABS_API_KEY`).

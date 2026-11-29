@@ -164,7 +164,8 @@ internal static class InvoiceMapping
             new InvoiceListDetails(DbText.Date(r.ServiceDate), DbText.Date(r.ServicePeriodStart), DbText.Date(r.ServicePeriodEnd),
                 DbText.Date(r.DueDate), r.OrderNumber, r.BuyerReference, r.ContactPerson, r.PaymentTerms,
                 DbText.FromJson<Address>(r.DeliveryAddress), DbText.Date(r.CorrectedInvoiceDate), Enum.Parse<PriceMode>(r.PriceMode),
-                DbText.Time(r.CreatedAt)!.Value, DbText.Time(r.FinalizedAt), r.SellerOrderReference));
+                DbText.Time(r.CreatedAt)!.Value, DbText.Time(r.FinalizedAt), r.SellerOrderReference),
+            r.ReviewStatus is null ? Core.Model.ReviewStatus.None : Enum.Parse<ReviewStatus>(r.ReviewStatus));
     }
 
     public static LineSuggestion ToSuggestion(SuggestionRow r)

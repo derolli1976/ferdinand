@@ -68,6 +68,7 @@ public sealed partial class InvoiceEditorViewModel
             {
                 _fingerprint = _services.Invoices.UpdateDraft(invoice with { Id = id }, _fingerprint);
                 RefreshHistory();
+                RefreshReview(); // eine Änderung nach der Freigabe macht die Rechnung wieder „zur Prüfung“
                 return true;
             }
             catch (ConcurrencyConflictException) { ResolveConflict(); return false; }
@@ -82,6 +83,7 @@ public sealed partial class InvoiceEditorViewModel
         InvoiceId = _services.Invoices.CreateDraft(invoice with { Id = 0 }, out var fingerprint);
         _fingerprint = fingerprint;
         RefreshHistory();
+        RefreshReview();
         return true;
     }
 
@@ -123,6 +125,7 @@ public sealed partial class InvoiceEditorViewModel
         _numberIssue = null;
         FinishLoading();
         RefreshHistory();
+        RefreshReview();
         OnPropertyChanged(nameof(Title));
         PreviewRequested?.Invoke(this, EventArgs.Empty);
     }

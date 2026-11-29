@@ -107,6 +107,8 @@ public sealed class InvoiceWorkflow
 
         var sender = _senders.Get(invoice.SenderId);
         if (sender is null) return FinalizeResult.Failed([SenderMissing]);
+        if (RequiresReview(sender, invoice) && !InvoiceRepository.IsApproved(invoice))
+            return FinalizeResult.Failed([new("Review", InvoiceRepository.NotApprovedMessage)]);
         var original = OriginalOf(invoice);
 
         // Hinweise (IssueSeverity.Warning) blockieren nicht – sie stehen im Ergebnis bei den Warnungen
@@ -137,6 +139,10 @@ public sealed class InvoiceWorkflow
             return lockFailure;
         return new FinalizeResult(true, [], path, [.. checkWarnings, .. doc.Warnings]);
     }
+
+    /// <summary>Muss die Rechnung vor dem Finalisieren freigegeben werden? (Einstellung der Absendefirma, nur Rechnungen)</summary>
+    public static bool RequiresReview(SenderCompany sender, Invoice invoice) =>
+        sender.RequireReview && invoice.DocumentType == DocumentType.Invoice;
 
     private static readonly ValidationIssue NoArchive = new("Archive",
         "Es ist keine Ablage für die Rechnungsdateien eingestellt. Bitte unter „Datei → Datenbank und Speicherorte“ eine " +
@@ -219,7 +225,7 @@ public sealed class InvoiceWorkflow
         {
             // relativ speichern: die Ablage darf später umziehen (anderes Laufwerk/Server); das PDF in derselben Transaktion
             _invoices.MarkFinalized(invoice.Id, sender, relative, doc.Sha256, _time.GetLocalNow(), InvoiceRepository.Fingerprint(invoice),
-                                    pdfForDatabase);
+                                    pdfForDatabase, requireApproval: RequiresReview(sender, invoice));
             return null;
         }
         catch (Exception ex) when (ex is DuplicateInvoiceNumberException or DuplicatePdfPathException or FinalizeConflictException)

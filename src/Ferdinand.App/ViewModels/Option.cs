@@ -1,7 +1,12 @@
+using Ferdinand.Core.Model;
+
 namespace Ferdinand.App.ViewModels;
 
 /// <summary>Eintrag einer Auswahlliste: Wert und angezeigter Text.</summary>
 public sealed record Option<T>(T Value, string Label);
+
+/// <summary>Statusfilter der Rechnungsliste: Status und bei Entwürfen wahlweise der Prüfstatus.</summary>
+public sealed record StatusChoice(InvoiceStatus? Status, ReviewStatus? Review = null);
 
 /// <summary>
 /// Eintrag der Empfängerauswahl in der Rechnungsliste: angezeigt „Kundennummer – Name“, Tastatursuche über den Namen
