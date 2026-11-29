@@ -105,7 +105,10 @@ dotnet run --project tools/TutorialBuild            # Tutorial-Video (docs/tutor
   ferdinand-einrichtung-v<alt>.sql` einfrieren (vorhanden: v1, v2, v7) – dagegen wird das Update getestet; die alten
   Momentaufnahmen (`sqlserver-schema-v1.txt`, `-v2.txt`, `-v7.txt`) bleiben. Was ein älteres Update-Skript erzeugt
   (z. B. die Sichten von Schema 7, `ViewBatchesV7`), bleibt eingefroren, sonst ändert sich das eingecheckte Skript.
-  Trigger und Sichten im Update per `DROP` + `CREATE` ersetzen (Rechte auf Sichten neu vergeben). Nur Sprachmittel von SQL Server 2019 verwenden
+  Trigger und Sichten im Update per `DROP` + `CREATE` ersetzen (Rechte auf Sichten neu vergeben), und zwar mit
+  `guarded: true`: `sqlcmd` ohne `-b` und Management Studio laufen nach einem Fehler mit dem nächsten Batch weiter –
+  ohne Wächter liefe z. B. das `DROP TRIGGER` nach der zurückgenommenen Transaktion einzeln. Solche Fälle mit
+  `RunScriptContinuing` testen (`RunScript` bricht beim ersten Fehler ab). Nur Sprachmittel von SQL Server 2019 verwenden
   (kein `IS DISTINCT FROM`, kein `RTRIM` mit Zeichenliste).
 - Momentaufnahmen nicht parallel zu anderen Schematests neu schreiben: Mit `FERDINAND_UPDATE_SNAPSHOTS=1` können
   Migrationstests fehlschlagen, weil die Datei gerade geschrieben wird – danach normal wiederholen.
@@ -120,6 +123,8 @@ dotnet run --project tools/TutorialBuild            # Tutorial-Video (docs/tutor
   Benutzereinstellungen und stellt sie danach wieder her.
 - UI-Sichtprüfung per PowerShell UI Automation + Screenshot; owned Windows hängen im UIA-Baum unter dem Hauptfenster.
   Falsche XAML-Bindungspfade fallen beim Build nicht auf – nach Umbauten an ViewModels die Fenster ansehen.
+- WPF schließt ein Fenster zu Ende, wenn die Behandlung von `Closing` eine Ausnahme wirft (ungespeicherte Eingaben
+  wären weg). Rückfragen beim Schließen deshalb immer über `WindowClosing.MayClose` bzw. `ConfirmWith` führen.
 - UI-Tests per Maus (Drag & Drop): `SetProcessDpiAwarenessContext(-4)` (Per-Monitor-V2) setzen, sonst passen
   UIA-Koordinaten und `SetCursorPos` bei Bildschirmskalierung nicht zusammen.
 - MessageBox-Schaltflächen haben kein Invoke-Pattern; sie erscheinen aber als `Pane` mit Namen „OK“/„Ja“ und lassen

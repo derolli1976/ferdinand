@@ -141,19 +141,25 @@ public partial class InvoiceEditorWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
+        if (!this.MayClose(ConfirmClose)) e.Cancel = true;
+    }
+
+    /// <summary>Rückfrage „Jetzt speichern?“; <c>false</c>, wenn das Fenster offen bleiben soll.</summary>
+    private bool ConfirmClose()
+    {
         // Kundennummer bindet erst beim Verlassen des Feldes – eine gerade getippte Nummer vor der Prüfung übernehmen
         if (!_closingConfirmed) CustomerNumberBox.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
-        if (_closingConfirmed || !_vm.IsDirty) return;
+        if (_closingConfirmed || !_vm.IsDirty) return true;
 
         var answer = MessageBox.Show(this, "Die Änderungen sind noch nicht gespeichert. Jetzt speichern?", AppInfo.Name,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-        if (answer == MessageBoxResult.Cancel) { e.Cancel = true; return; }
-        if (answer != MessageBoxResult.Yes) return;
+        if (answer == MessageBoxResult.Cancel) return false;
+        if (answer != MessageBoxResult.Yes) return true;
         _inClosing = true;
         try
         {
             // Scheitert das Speichern, bleibt das Fenster offen – außer der Entwurf wurde inzwischen finalisiert
-            if (!_vm.TrySave() && !_vm.MustClose) e.Cancel = true;
+            return _vm.TrySave() || _vm.MustClose;
         }
         finally { _inClosing = false; }
     }

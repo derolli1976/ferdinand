@@ -19,6 +19,13 @@ public partial class App : System.Windows.Application
     /// <summary>Dienste der laufenden Sitzung (für die Meldung bei Datenbankausfall); <c>null</c> während des Starts.</summary>
     private AppServices? _services;
 
+    /// <summary>
+    /// Meldung, wenn <paramref name="ex"/> bedeutet, dass die Datenbank der laufenden Sitzung nicht erreichbar ist
+    /// (<see cref="DatabaseMessages.Unavailable"/>); sonst <c>null</c>.
+    /// </summary>
+    internal static string? DatabaseUnavailable(Exception ex) =>
+        Current is App { _services: { } services } ? DatabaseMessages.Unavailable(services.Settings, ex) : null;
+
     /// <summary>Startparameter des Demo-Modus.</summary>
     public const string DemoArgument = "--demo";
 

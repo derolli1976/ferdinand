@@ -8,9 +8,10 @@
 -- ferdinand_auswertung werden neu vergeben. Vorhandene Daten bleiben unverändert (alle Belege werden Rechnungen).
 -- Vorher alle Benutzer FERDInAND beenden lassen und die Datenbank sichern; danach FERDInAND auf allen
 -- Arbeitsplätzen auf die neue Version aktualisieren. Mit einem Konto mit db_owner-Rechten ausführen:
---   sqlcmd -S <Server> -d <Datenbank> -E -i ferdinand-update-v8.sql
+--   sqlcmd -S <Server> -d <Datenbank> -E -b -i ferdinand-update-v8.sql
 -- Steht die Datenbank auf einer älteren Schemaversion, vorher die Update-Skripte bis Version 7 ausführen.
--- Bricht ohne Änderung ab, wenn die Datenbank nicht auf Schemaversion 7 steht.
+-- Bricht ohne Änderung ab, wenn die Datenbank nicht auf Schemaversion 7 steht. Scheitert ein Schritt, wird
+-- alles zurückgenommen, und die weiteren Schritte werden nicht ausgeführt (auch ohne -b und in Management Studio).
 --
 -- Dieses Skript wird aus dem Programmcode erzeugt (SqlServerSchema.UpdateScriptV8) – nicht von Hand ändern.
 
@@ -41,6 +42,13 @@ ALTER TABLE ferdinand.invoices ADD
     review_note nvarchar(max) COLLATE Latin1_General_100_CS_AS NULL;
 GO
 
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
+GO
+
 ALTER TABLE ferdinand.invoices ADD
     CONSTRAINT ck_invoices_offer_kind CHECK (document_type = 'Invoice' OR kind = 'Invoice'),
     CONSTRAINT ck_invoices_offer_ref CHECK (offer_id IS NULL OR document_type = 'Invoice'),
@@ -51,7 +59,21 @@ CREATE UNIQUE INDEX ux_invoices_sender_number ON ferdinand.invoices(sender_id, d
 CREATE INDEX ix_invoices_offer ON ferdinand.invoices(offer_id) WHERE offer_id IS NOT NULL;
 GO
 
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
+GO
+
 DROP TRIGGER ferdinand.trg_invoices_locked;
+GO
+
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
 GO
 
 CREATE TRIGGER ferdinand.trg_invoices_locked ON ferdinand.invoices AFTER UPDATE AS
@@ -71,11 +93,25 @@ BEGIN
 END
 GO
 
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
+GO
+
 DROP VIEW ferdinand.v_rechnungen;
 DROP VIEW ferdinand.v_rechnungssummen;
 DROP VIEW ferdinand.v_positionen;
 DROP VIEW ferdinand.v_empfaenger;
 DROP VIEW ferdinand.v_absendefirmen;
+GO
+
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
 GO
 
 CREATE VIEW ferdinand.v_rechnungen AS
@@ -131,6 +167,13 @@ LEFT JOIN (SELECT invoice_id, SUM(TRY_CONVERT(decimal(18, 2), net)) AS netto, SU
 WHERE i.document_type = 'Invoice';
 GO
 
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
+GO
+
 CREATE VIEW ferdinand.v_rechnungssummen AS
 SELECT t.invoice_id AS rechnung_id,
        i.number AS rechnungsnummer,
@@ -143,6 +186,13 @@ SELECT t.invoice_id AS rechnung_id,
 FROM ferdinand.invoice_totals t
 JOIN ferdinand.invoices i ON i.id = t.invoice_id
 WHERE i.document_type = 'Invoice';
+GO
+
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
 GO
 
 CREATE VIEW ferdinand.v_positionen AS
@@ -164,6 +214,13 @@ JOIN ferdinand.invoices i ON i.id = l.invoice_id
 WHERE i.document_type = 'Invoice';
 GO
 
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
+GO
+
 CREATE VIEW ferdinand.v_empfaenger AS
 SELECT r.id,
        r.customer_number AS kundennummer,
@@ -178,6 +235,13 @@ SELECT r.id,
        JSON_VALUE(r.data, '$.ElectronicAddress') AS e_rechnung_adresse,
        TRY_CONVERT(datetimeoffset(7), r.updated_at) AS geaendert_am
 FROM ferdinand.recipients r;
+GO
+
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
 GO
 
 CREATE VIEW ferdinand.v_absendefirmen AS
@@ -202,6 +266,13 @@ SELECT s.id,
        CASE JSON_VALUE(s.data, '$.PriceMode') WHEN 'Net' THEN N'netto' ELSE N'brutto' END AS preisart,
        TRY_CONVERT(datetimeoffset(7), s.updated_at) AS geaendert_am
 FROM ferdinand.senders s;
+GO
+
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
 GO
 
 CREATE VIEW ferdinand.v_angebote AS
@@ -238,6 +309,13 @@ JOIN ferdinand.senders s ON s.id = i.sender_id
 WHERE i.document_type = 'Offer';
 GO
 
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
+GO
+
 CREATE VIEW ferdinand.v_angebotspositionen AS
 SELECT l.invoice_id AS angebot_id,
        i.number AS angebotsnummer,
@@ -255,6 +333,13 @@ SELECT l.invoice_id AS angebot_id,
 FROM ferdinand.invoice_lines l
 JOIN ferdinand.invoices i ON i.id = l.invoice_id
 WHERE i.document_type = 'Offer';
+GO
+
+IF @@TRANCOUNT = 0
+BEGIN
+    RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+    SET NOEXEC ON;
+END
 GO
 
 IF @@TRANCOUNT = 1 AND OBJECT_ID(N'ferdinand.v_angebote', N'V') IS NOT NULL

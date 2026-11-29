@@ -691,14 +691,34 @@ internal static class SqlServerSchema
     /// Version 7 steht.
     /// </summary>
     public static string UpdateScriptV8() =>
-        UpdateScript(7, 8, Version8Batches(), "v_angebote", GrantViews(Views).Replace("\n", "\n    "), UpdateHeaderV8, checkType: "V");
+        UpdateScript(7, 8, Version8Batches(), "v_angebote", GrantViews(Views).Replace("\n", "\n    "), UpdateHeaderV8, checkType: "V",
+            guarded: true);
+
+    /// <summary>
+    /// Wächter zwischen den Änderungs-Batches: <c>XACT_ABORT</c> nimmt bei einem Fehler die Transaktion zurück, aber
+    /// <c>sqlcmd</c> ohne <c>-b</c> und Management Studio führen die folgenden Batches trotzdem aus – dann einzeln und
+    /// ohne Transaktion (z. B. <c>DROP TRIGGER</c> des Sperr-Triggers). Ist die Transaktion weg, überspringt
+    /// <c>NOEXEC</c> alles Weitere bis zum Ende des Skripts.
+    /// </summary>
+    private const string UpdateGuard = """
+        IF @@TRANCOUNT = 0
+        BEGIN
+            RAISERROR(N'Das Update ist fehlgeschlagen und wurde vollständig zurückgenommen (siehe Meldung oben). Die weiteren Schritte wurden nicht ausgeführt.', 16, 1);
+            SET NOEXEC ON;
+        END
+        """;
 
     /// <summary>
     /// Gemeinsamer Aufbau der Update-Skripte: Versionsprüfung, eine Transaktion mit <c>XACT_ABORT</c>, Version nur
     /// setzen, wenn die Transaktion noch offen und <paramref name="checkTable"/> angelegt ist – sonst zurücknehmen.
     /// </summary>
+    /// <param name="guarded">
+    /// Nach jedem Änderungs-Batch <see cref="UpdateGuard"/> einfügen. Pflicht für Skripte, die Vorhandenes entfernen
+    /// oder ersetzen (ab v8). Die Skripte v2 und v7 sind veröffentlicht und bleiben wortgleich; sie legen nur an – nach
+    /// einem Fehler bleiben dort höchstens Reste, kein Schutz geht verloren.
+    /// </param>
     private static string UpdateScript(int from, int to, IReadOnlyList<string> changes, string checkTable, string? rights, string header,
-        string checkType = "U")
+        string checkType = "U", bool guarded = false)
     {
         var batches = new List<string>
         {
@@ -713,7 +733,11 @@ internal static class SqlServerSchema
             """,
             "BEGIN TRANSACTION;",
         };
-        batches.AddRange(changes);
+        foreach (var change in changes)
+        {
+            batches.Add(change);
+            if (guarded) batches.Add(UpdateGuard);
+        }
         var rightsLine = rights is null ? "" : $"\n    {rights}";
         // Version nur setzen, wenn alles geklappt hat (Transaktion offen, Tabelle vorhanden) – sonst zurücknehmen
         batches.Add($"""
@@ -744,9 +768,10 @@ internal static class SqlServerSchema
         -- {ReportRole} werden neu vergeben. Vorhandene Daten bleiben unverändert (alle Belege werden Rechnungen).
         -- Vorher alle Benutzer FERDInAND beenden lassen und die Datenbank sichern; danach FERDInAND auf allen
         -- Arbeitsplätzen auf die neue Version aktualisieren. Mit einem Konto mit db_owner-Rechten ausführen:
-        --   sqlcmd -S <Server> -d <Datenbank> -E -i ferdinand-update-v8.sql
+        --   sqlcmd -S <Server> -d <Datenbank> -E -b -i ferdinand-update-v8.sql
         -- Steht die Datenbank auf einer älteren Schemaversion, vorher die Update-Skripte bis Version 7 ausführen.
-        -- Bricht ohne Änderung ab, wenn die Datenbank nicht auf Schemaversion 7 steht.
+        -- Bricht ohne Änderung ab, wenn die Datenbank nicht auf Schemaversion 7 steht. Scheitert ein Schritt, wird
+        -- alles zurückgenommen, und die weiteren Schritte werden nicht ausgeführt (auch ohne -b und in Management Studio).
         --
         -- Dieses Skript wird aus dem Programmcode erzeugt (SqlServerSchema.UpdateScriptV8) – nicht von Hand ändern.
 

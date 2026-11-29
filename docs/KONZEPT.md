@@ -212,7 +212,11 @@ Für den Mehrbenutzerbetrieb (bis 5 Benutzer, SQL Server ab 2019, Kompatibilitä
 und `ferdinand-update-v8.sql` (7 → 8: Spalten und Regeln für Angebote, Prüfung und Auftragsnummer, Sperr-Trigger und
 Nummernindex neu, Sichten neu samt Leserechten), erzeugt aus `SqlServerSchema.UpdateScriptV2`/`V7`/`V8` über einen
 gemeinsamen Aufbau (`UpdateScript`: prüft die Ausgangsversion, `XACT_ABORT`, setzt die Version nur bei Erfolg – bei
-v8 geprüft über die neue Sicht `v_angebote` –, sonst vollständig zurückgenommen). Getestet gegen die eingefrorenen
+v8 geprüft über die neue Sicht `v_angebote` –, sonst vollständig zurückgenommen). `sqlcmd` ohne `-b` und Management
+Studio führen nach einem Fehler die folgenden Batches trotzdem aus, dann einzeln und ohne Transaktion. Skripte, die
+Vorhandenes entfernen oder ersetzen (ab v8: Sperr-Trigger, Sichten), haben deshalb nach jedem Änderungs-Batch einen
+Wächter (`guarded`: ist die Transaktion weg, überspringt `SET NOEXEC ON` alle weiteren Schritte); v2 und v7 legen nur
+an und bleiben wortgleich wie veröffentlicht. Getestet gegen die eingefrorenen
 Einrichtungsskripte `tests/Ferdinand.Data.Tests/ferdinand-einrichtung-v1.sql`, `-v2.sql` und `-v7.sql` sowie deren
 Momentaufnahmen (`sqlserver-schema-v1.txt`, `-v2.txt`, `-v7.txt`); auch die Kette 1 → 2 → 7 → 8. Die Sichten von
 Schema 7 sind für `UpdateScriptV7` eingefroren (`ViewBatchesV7`). Trigger und Sichten ersetzt das Update per `DROP`

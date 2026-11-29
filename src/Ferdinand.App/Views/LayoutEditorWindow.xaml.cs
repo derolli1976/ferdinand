@@ -220,10 +220,16 @@ public partial class LayoutEditorWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
-        if (_closingConfirmed || !_vm.IsDirty) return;
+        if (!this.MayClose(ConfirmClose)) e.Cancel = true;
+    }
+
+    /// <summary>Rückfrage „Jetzt speichern?“; <c>false</c>, wenn das Fenster offen bleiben soll.</summary>
+    private bool ConfirmClose()
+    {
+        if (_closingConfirmed || !_vm.IsDirty) return true;
         var answer = MessageBox.Show(this, "Das Layout wurde geändert. Jetzt speichern?", AppInfo.Name,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-        if (answer == MessageBoxResult.Cancel) { e.Cancel = true; return; }
-        if (answer == MessageBoxResult.Yes && !_vm.TrySave()) e.Cancel = true;
+        if (answer == MessageBoxResult.Cancel) return false;
+        return answer != MessageBoxResult.Yes || _vm.TrySave();
     }
 }

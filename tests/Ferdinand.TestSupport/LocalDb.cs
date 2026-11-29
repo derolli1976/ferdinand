@@ -223,6 +223,24 @@ public static class LocalDb
             foreach (var batch in Batches(script)) c.Execute(batch, commandTimeout: AdminCommandTimeoutSeconds);
         }
 
+        /// <summary>
+        /// Führt ein Skript aus wie <c>sqlcmd</c> ohne <c>-b</c> oder Management Studio: Nach einem Fehler geht es mit
+        /// dem nächsten Batch weiter. Liefert die Fehlermeldungen in der Reihenfolge ihres Auftretens.
+        /// </summary>
+        public IReadOnlyList<string> RunScriptContinuing(string script)
+        {
+            var errors = new List<string>();
+            // eigene Verbindung ohne Pool: NOEXEC und eine offene Transaktion enden sicher mit ihr
+            using var c = new SqlConnection(LocalDb.ConnectionString(Name, pooling: false));
+            c.Open();
+            foreach (var batch in Batches(script))
+            {
+                try { c.Execute(batch, commandTimeout: AdminCommandTimeoutSeconds); }
+                catch (SqlException ex) { errors.Add(ex.Message); }
+            }
+            return errors;
+        }
+
         public void Dispose()
         {
             if (pooled)

@@ -365,6 +365,44 @@ public sealed class SqlServerTests
         Assert.Equal(before, Dump(db.ConnectionString));
     }
 
+    /// <summary>
+    /// <c>sqlcmd</c> ohne <c>-b</c> und Management Studio machen nach einem Fehler mit dem nächsten Batch weiter. Ohne
+    /// Wächter liefen die Batches nach der zurückgenommenen Transaktion einzeln – der Sperr-Trigger wäre entfernt.
+    /// </summary>
+    [Theory]
+    [InlineData("CREATE TABLE ferdinand.ck_invoices_document_type (x int);")] // erster Schritt scheitert (Name einer neuen Regel belegt)
+    [InlineData("CREATE TABLE ferdinand.ck_invoices_offer_kind (x int);")]    // zweiter Schritt scheitert: die neuen Spalten sind schon angelegt
+    public void UpdateScriptV8_FailingStep_RunLikeSqlcmd_ChangesNothing(string obstacle)
+    {
+        using var db = Version7Database();
+        db.RunScript("""
+            INSERT INTO ferdinand.senders (short_name, data, updated_at) VALUES (N'F', N'{}', N'2026-11-20T10:00:00.0000000+01:00');
+            INSERT INTO ferdinand.invoices (status, kind, sender_id, sender_snapshot, recipient, number, invoice_date, gross_total,
+                                            created_at, finalized_at, pdf_sha256)
+            VALUES ('Finalized', 'Invoice', 1, N'{}', N'{}', N'RE-1', N'2026-11-20', N'119', N'2026-11-20T10:00:00+01:00',
+                    N'2026-11-20T10:00:00+01:00', N'abc');
+            """);
+        db.RunScript(obstacle);
+        var before = Dump(db.ConnectionString);
+
+        var errors = db.RunScriptContinuing(SqlServerSchema.UpdateScriptV8());
+
+        Assert.Contains(errors, e => e.Contains("vollständig zurückgenommen", StringComparison.Ordinal));
+        Assert.Equal(before, Dump(db.ConnectionString));
+        // weiterhin gesperrt
+        Assert.Throws<SqlException>(() => db.RunScript("UPDATE ferdinand.invoices SET free_text = N'x' WHERE id = 1;"));
+    }
+
+    [Fact]
+    public void UpdateScriptV8_OnOtherVersion_RunLikeSqlcmd_ChangesNothing()
+    {
+        using var db = LocalDb.CreateDatabase(); // schon aktuelle Version
+        var before = Dump(db.ConnectionString);
+        var errors = db.RunScriptContinuing(SqlServerSchema.UpdateScriptV8());
+        Assert.Contains("nicht auf Schemaversion 7", Assert.Single(errors));
+        Assert.Equal(before, Dump(db.ConnectionString));
+    }
+
     [Fact]
     public void UserSettings_ProgramUser_SeesOnlyOwnRows_UserSetByServer()
     {
