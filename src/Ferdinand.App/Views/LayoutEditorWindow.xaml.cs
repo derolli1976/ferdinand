@@ -153,6 +153,11 @@ public partial class LayoutEditorWindow : Window
             var b = _vm.GetBlock(block);
             var h = _vm.FrameHeight(block);
             bool visible = block != LayoutBlock.SenderLine || _vm.PrintSenderLine;
+            if (block == LayoutBlock.Info)
+            {
+                f.Label.Text = _vm.InfoBlockName;
+                f.Move.ToolTip = $"{_vm.InfoBlockName} verschieben";
+            }
             f.Move.Visibility = f.Resize.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
 
             Place(f.Move, b.X, b.Y, b.Width, h);

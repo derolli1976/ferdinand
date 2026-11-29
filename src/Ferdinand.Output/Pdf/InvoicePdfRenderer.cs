@@ -34,7 +34,10 @@ public sealed record RenderResult(byte[] Pdf, IReadOnlyList<string> Notes, IRead
     public IReadOnlyList<string> Warnings => [.. Notes, .. Blocking];
 }
 
-/// <summary>Zeichnet die Rechnung auf die erste Seite des Briefbogens (einseitig).</summary>
+/// <summary>
+/// Zeichnet die Rechnung auf die erste Seite des Briefbogens (einseitig). Zwei Aufbauten (<see cref="LayoutKind"/>):
+/// Informationsblock rechts (bisher) und Bezugszeile unter dem Titel.
+/// </summary>
 public static class InvoicePdfRenderer
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
@@ -69,6 +72,7 @@ public static class InvoicePdfRenderer
             warnings.Add($"Der Briefbogen ist nicht im Format A4 ({page.Width.Millimeter:0} × {page.Height.Millimeter:0} mm).");
 
         BlockExtents extents;
+        double limit;
         using (var g = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append))
         {
             // unter dem Inhalt und deckend (ohne Transparenz) – bleibt PDF/A-tauglich und verdeckt keinen Text
@@ -77,14 +81,15 @@ public static class InvoicePdfRenderer
                     caption: "Demo-Modus – keine gültige Rechnung");
             var w = new PageWriter(g, request.Layout);
             var (senderBottom, addressBottom, infoBottom) = DrawHeader(w, request);
-            var bottom = DrawBody(w, request);
+            double bottom;
+            (bottom, limit) = DrawBody(w, request);
             extents = new BlockExtents(senderBottom, addressBottom, infoBottom, bottom);
             if (request.Draft) Watermarks.DrawDraft(g, page);
         }
         var overlaps = CheckOverlaps(request.Layout, extents).ToList();
         var bottomMm = extents.ContentBottom;
-        var overflow = bottomMm > request.Layout.BodyBottom
-            ? $"Der Inhalt reicht bis {bottomMm:0} mm und überschreitet den unteren Rand ({request.Layout.BodyBottom:0} mm). " +
+        var overflow = bottomMm > limit
+            ? $"Der Inhalt reicht bis {bottomMm:0} mm und überschreitet den unteren Rand ({limit:0} mm). " +
               "Bitte Texte kürzen oder das Layout anpassen."
             : null;
 
@@ -112,6 +117,42 @@ public static class InvoicePdfRenderer
             yield return $"Der Informationsblock reicht bis {e.InfoBottom:0} mm und überlappt den Rechnungsinhalt (ab {body.Y:0} mm).";
     }
 
+    // ------------------------------------------------------------------ Angaben (Informationsblock bzw. Bezugszeile)
+
+    /// <summary>Spalte einer Angabe in der Bezugszeile.</summary>
+    private enum Slot { Left, Middle, Right }
+
+    private sealed record Entry(string Label, string Value, Slot Slot);
+
+    /// <summary>Angaben zur Rechnung in der Reihenfolge des Informationsblocks (ohne Rechnungsdatum).</summary>
+    private static List<Entry> Entries(RenderRequest r)
+    {
+        var l = r.Layout;
+        var labels = l.Labels;
+        var inv = r.Invoice;
+        var rows = new List<Entry>();
+        if (!l.NumberInTitle) rows.Add(new(CorrectionTexts.NumberLabel(inv), inv.Number ?? "(Entwurf)", Slot.Left));
+        if (l.ShowCustomerNumber && !string.IsNullOrWhiteSpace(inv.Recipient.CustomerNumber))
+            rows.Add(new("Kundennummer", inv.Recipient.CustomerNumber, Slot.Left));
+        if (inv.ServiceDate is { } sd) rows.Add(new(labels.ServiceDate ?? LayoutLabels.DefaultServiceDate, Date(sd), Slot.Middle));
+        else if (inv.ServicePeriodStart is { } ps && inv.ServicePeriodEnd is { } pe)
+            rows.Add(new("Leistungszeitraum", $"{Date(ps)} – {Date(pe)}", Slot.Middle));
+        if (l.ShowDueDate && inv.DueDate is { } due) rows.Add(new("Fällig am", Date(due), Slot.Middle));
+        if (!string.IsNullOrWhiteSpace(inv.OrderNumber))
+            rows.Add(new(labels.OrderNumber ?? LayoutLabels.DefaultOrderNumber, inv.OrderNumber, Slot.Left));
+        if (!string.IsNullOrWhiteSpace(inv.BuyerReference))
+            rows.Add(new(labels.BuyerReference ?? LayoutLabels.DefaultBuyerReference, inv.BuyerReference, Slot.Left));
+        if (!string.IsNullOrWhiteSpace(inv.Recipient.VatId)) rows.Add(new("Ihre USt-IdNr.", inv.Recipient.VatId, Slot.Right));
+        if (l.PrintSellerTaxId)
+        {
+            bool notTaxable = inv.Lines.Any(x => x.TaxCategory == TaxCategory.O);
+            if (!notTaxable && !string.IsNullOrWhiteSpace(r.Sender.VatId))
+                rows.Add(new(labels.SellerVatId ?? LayoutLabels.DefaultSellerVatId, r.Sender.VatId, Slot.Right));
+            else if (!string.IsNullOrWhiteSpace(r.Sender.TaxNumber)) rows.Add(new("Unsere Steuernr.", r.Sender.TaxNumber, Slot.Right));
+        }
+        return rows;
+    }
+
     // ------------------------------------------------------------------ Kopf: Absenderzeile, Anschrift, Infoblock
 
     private static (double SenderLineBottom, double AddressBottom, double InfoBottom) DrawHeader(PageWriter w, RenderRequest r)
@@ -129,7 +170,8 @@ public static class InvoicePdfRenderer
         var contact = inv.ContactPerson ?? inv.Recipient.DefaultContact;
         var lines = new List<string> { a.Name };
         if (!string.IsNullOrWhiteSpace(a.Line2)) lines.Add(a.Line2);
-        if (!string.IsNullOrWhiteSpace(contact)) lines.Add($"z. Hd. {contact}");
+        if (!string.IsNullOrWhiteSpace(contact))
+            lines.Add((l.Labels.ContactPrefix ?? LayoutLabels.DefaultContactPrefix) is { Length: > 0 } prefix ? $"{prefix} {contact}" : contact);
         lines.Add(a.Street);
         lines.Add($"{a.Postcode} {a.City}");
         if (a.CountryCode != s.CountryCode) lines.Add(Countries.GermanName(a.CountryCode).ToUpper(De));
@@ -137,29 +179,18 @@ public static class InvoicePdfRenderer
         foreach (var line in lines) y += w.Text(line, w.Regular, l.Address.X, y, l.Address.Width);
         var addressBottom = y;
 
+        // Bezugszeile: im Informationsblock nur das Datum, rechtsbündig
+        if (l.Kind == LayoutKind.ReferenceLine)
+            return (senderBottom, addressBottom,
+                l.Info.Y + w.Text(InvoiceDate(inv.InvoiceDate, l), w.Regular, l.Info.X, l.Info.Y, l.Info.Width, XStringAlignment.Far));
+
         // Informationsblock
-        var rows = new List<(string Label, string Value)>
-        {
-            (CorrectionTexts.NumberLabel(inv), inv.Number ?? "(Entwurf)"),
-            ("Rechnungsdatum", Date(inv.InvoiceDate)),
-        };
-        if (!string.IsNullOrWhiteSpace(inv.Recipient.CustomerNumber)) rows.Add(("Kundennummer", inv.Recipient.CustomerNumber));
-        if (inv.ServiceDate is { } sd) rows.Add(("Leistungsdatum", Date(sd)));
-        else if (inv.ServicePeriodStart is { } ps && inv.ServicePeriodEnd is { } pe) rows.Add(("Leistungszeitraum", $"{Date(ps)} – {Date(pe)}"));
-        if (inv.DueDate is { } due) rows.Add(("Fällig am", Date(due)));
-        if (!string.IsNullOrWhiteSpace(inv.OrderNumber)) rows.Add(("Ihre Bestellung", inv.OrderNumber));
-        if (!string.IsNullOrWhiteSpace(inv.BuyerReference)) rows.Add(("Ihre Referenz", inv.BuyerReference));
-        if (!string.IsNullOrWhiteSpace(inv.Recipient.VatId)) rows.Add(("Ihre USt-IdNr.", inv.Recipient.VatId));
-        if (l.PrintSellerTaxId)
-        {
-            bool notTaxable = inv.Lines.Any(x => x.TaxCategory == TaxCategory.O);
-            if (!notTaxable && !string.IsNullOrWhiteSpace(r.Sender.VatId)) rows.Add(("Unsere USt-IdNr.", r.Sender.VatId));
-            else if (!string.IsNullOrWhiteSpace(r.Sender.TaxNumber)) rows.Add(("Unsere Steuernr.", r.Sender.TaxNumber));
-        }
+        var rows = Entries(r);
+        rows.Insert(l.NumberInTitle ? 0 : 1, new("Rechnungsdatum", InvoiceDate(inv.InvoiceDate, l), Slot.Left));
 
         var labelWidth = l.Info.Width * 0.42;
         y = l.Info.Y;
-        foreach (var (label, value) in rows)
+        foreach (var (label, value, _) in rows)
         {
             w.Text(label, w.Small, l.Info.X, y, labelWidth);
             y += Math.Max(w.LineHeight(w.Small), w.Text(value, w.SmallBold, l.Info.X + labelWidth, y, l.Info.Width - labelWidth));
@@ -169,44 +200,67 @@ public static class InvoicePdfRenderer
 
     // ------------------------------------------------------------------ Inhalt: Titel, Tabelle, Summen, Texte
 
-    private static double DrawBody(PageWriter w, RenderRequest r)
+    /// <summary>Abstände des Aufbaus „Bezugszeile“ in mm (nach der Vorlage des Kunden).</summary>
+    private static class Gap
+    {
+        public const double TitleToRule = 10.0, RuleToText = 0.8, TextToRule = -0.6, RuleToHeader = 11.3,
+            HeaderToRow = 5.3, AfterRow = 0.4, BeforeTotalRule = 4.2, TotalRuleToText = 5.9, TextToDoubleRule = 4.3,
+            DoubleRule = 0.7, DoubleRuleToDetails = 5.3;
+    }
+
+    /// <returns>Unterkante des fließenden Inhalts und die Grenze, die er nicht überschreiten darf (mm).</returns>
+    private static (double Bottom, double Limit) DrawBody(PageWriter w, RenderRequest r)
     {
         var inv = r.Invoice;
         var calc = r.Calculation;
-        var b = r.Layout.Body;
+        var l = r.Layout;
+        var labels = l.Labels;
+        var refLine = l.Kind == LayoutKind.ReferenceLine;
+        var b = l.Body;
         double x = b.X, width = b.Width, y = b.Y;
 
-        y += w.Text(Title(inv), w.Title, x, y, width);
+        y += DrawTitle(w, r, x, y, width);
         if (inv.Kind == InvoiceKind.Correction && !string.IsNullOrWhiteSpace(inv.CorrectedInvoiceNumber))
         {
             var refDate = inv.CorrectedInvoiceDate is { } d ? $" vom {Date(d)}" : "";
             y += w.Text($"zu Rechnung Nr. {inv.CorrectedInvoiceNumber}{refDate}", w.Regular, x, y, width);
         }
-        y += 4;
-        if (inv.Lines.Any(l => l.TaxCategory == TaxCategory.S))
+        if (refLine) y = DrawReferenceLine(w, r, x, y, width) + Gap.RuleToHeader;
+        else y += 4;
+        if (l.ShowPriceNote && inv.Lines.Any(line => line.TaxCategory == TaxCategory.S))
         {
             y += w.Text(PriceTexts.TableNote(inv.PriceMode), w.Small, x, y, width);
             y += 1;
         }
 
         // Spalten (mm): Pos | Bezeichnung | Menge+Einheit | USt | Einzelpreis | Gesamt
-        double cPos = 8, cQty = 26, cTax = 11, cPrice = 22, cTotal = 24;
+        // Die USt-Spalte fehlt nur bei einheitlichem Steuersatz – sonst wäre nicht erkennbar, welcher Satz wofür gilt
+        bool taxColumn = ShowsTaxColumn(l, inv);
+        var (cPos, cQty, cTax, cPrice, cTotal) = l.ColumnWidths(taxColumn);
         double cDesc = width - cPos - cQty - cTax - cPrice - cTotal;
         double xPos = x, xDesc = x + cPos, xQty = xDesc + cDesc, xTax = xQty + cQty, xPrice = xTax + cTax, xTotal = xPrice + cPrice;
 
         // Zeilenhöhe = höchste Zelle (bei großer Schrift können auch die Zahlenspalten umbrechen)
+        var hf = refLine ? w.Small : w.Bold;
+        var nameHeader = labels.NameHeader ?? LayoutLabels.DefaultNameHeader;
         var headerHeight = Max(
-            w.LineHeight(w.Bold),
-            w.Text("Pos.", w.Bold, xPos, y, cPos),
-            w.Text("Bezeichnung", w.Bold, xDesc, y, cDesc),
-            w.Text("Menge", w.Bold, xQty, y, cQty - 2, XStringAlignment.Far),
-            w.Text("USt", w.Bold, xTax, y, cTax, XStringAlignment.Far),
-            w.Text(PriceTexts.UnitPriceHeader(inv.PriceMode), w.Bold, xPrice, y, cPrice, XStringAlignment.Far),
-            w.Text("Gesamt", w.Bold, xTotal, y, cTotal, XStringAlignment.Far));
-        y += headerHeight + 1;
-        w.Line(x, y, x + width, y, 0.6);
-        y += 1.5;
+            w.LineHeight(hf),
+            // ohne Überschrift der Bezeichnung darf „Position“ in deren Spalte reichen
+            w.Text(labels.PositionHeader ?? LayoutLabels.DefaultPositionHeader, hf, xPos, y, nameHeader.Length == 0 ? cPos + cDesc : cPos),
+            nameHeader.Length == 0 ? 0 : w.Text(nameHeader, hf, xDesc, y, cDesc),
+            w.Text(labels.QuantityHeader ?? LayoutLabels.DefaultQuantityHeader, hf, xQty, y, cQty - 2, XStringAlignment.Far),
+            taxColumn ? w.Text(labels.TaxHeader ?? LayoutLabels.DefaultTaxHeader, hf, xTax, y, cTax, XStringAlignment.Far) : 0,
+            w.Text(labels.UnitPriceHeader ?? PriceTexts.UnitPriceHeader(inv.PriceMode), hf, xPrice, y, cPrice, XStringAlignment.Far),
+            w.Text(labels.TotalHeader ?? LayoutLabels.DefaultTotalHeader, hf, xTotal, y, cTotal, XStringAlignment.Far));
+        if (refLine) y += headerHeight + Gap.HeaderToRow;
+        else
+        {
+            y += headerHeight + 1;
+            w.Line(x, y, x + width, y, 0.6);
+            y += 1.5;
+        }
 
+        var nameFont = l.BoldItemName ? w.Bold : w.Regular;
         for (int i = 0; i < inv.Lines.Count; i++)
         {
             var line = inv.Lines[i];
@@ -216,18 +270,22 @@ public static class InvoicePdfRenderer
             var cells = Max(
                 w.LineHeight(w.Regular),
                 w.Text($"{i + 1}", w.Regular, xPos, y, cPos),
-                w.Text(QuantityText(line), w.Regular, xQty, y, cQty - 2, XStringAlignment.Far),
-                w.Text(line.TaxCategory == TaxCategory.S ? $"{line.TaxRate.ToString("0.##", De)} %" : "0 %", w.Regular, xTax, y, cTax, XStringAlignment.Far),
-                w.Text(Price(line.UnitPrice), w.Regular, xPrice, y, cPrice, XStringAlignment.Far),
-                w.Text(Euro(lc.Amount), w.Regular, xTotal, y, cTotal, XStringAlignment.Far));
+                w.Text(QuantityText(line, l), w.Regular, xQty, y, cQty - 2, XStringAlignment.Far),
+                taxColumn ? w.Text(line.TaxCategory == TaxCategory.S ? $"{line.TaxRate.ToString("0.##", De)} %" : "0 %", w.Regular, xTax, y, cTax, XStringAlignment.Far) : 0,
+                w.Text(Price(line.UnitPrice, l), w.Regular, xPrice, y, cPrice, XStringAlignment.Far),
+                w.Text(Euro(lc.Amount, l), w.Regular, xTotal, y, cTotal, XStringAlignment.Far));
 
-            var descY = rowTop + w.Text(line.Name, w.Bold, xDesc, rowTop, cDesc - 2);
+            var descY = rowTop + w.Text(line.Name, nameFont, xDesc, rowTop, cDesc - 2);
             if (!string.IsNullOrWhiteSpace(line.Description))
                 descY += w.Text(line.Description.Trim(), w.Regular, xDesc, descY, cDesc - 2);
 
-            y = Math.Max(descY, rowTop + cells) + 1.5;
-            w.Line(x, y, x + width, y, 0.25);
-            y += 1.5;
+            if (refLine) y = Math.Max(descY, rowTop + cells) + Gap.AfterRow;
+            else
+            {
+                y = Math.Max(descY, rowTop + cells) + 1.5;
+                w.Line(x, y, x + width, y, 0.25);
+                y += 1.5;
+            }
         }
 
         // Abweichende Lieferanschrift direkt unter den Positionen (gehört zu den Leistungen, nicht ins Anschriftfeld)
@@ -237,15 +295,38 @@ public static class InvoicePdfRenderer
             y += w.Text(delivery, w.Regular, x, y, width);
         }
 
-        // Summenblock (rechtsbündig)
-        y += 2;
-        double totalsWidth = Math.Min(90, width);
-        double tx = x + width - totalsWidth, labelW = totalsWidth - cTotal;
-        foreach (var line in TotalsBlock.Lines(inv, calc))
+        var totals = TotalsBlock.Lines(inv, calc).Select(t => t with { Label = TotalLabel(t, inv, calc, labels) }).ToList();
+        var detailFont = l.SmallTotalDetails ? w.Small : w.Regular;
+        if (refLine)
         {
-            if (line.LineAbove) { w.Line(tx, y, x + width, y, 0.4); y += 1; }
-            var f = line.Bold ? w.Bold : w.Regular;
-            y += Max(w.Text(line.Label, f, tx, y, labelW), w.Text(Euro(line.Amount), f, tx + labelW, y, cTotal, XStringAlignment.Far)) + 0.5;
+            // Endbetrag über die volle Breite zwischen einfacher und doppelter Linie, Einzelheiten klein darunter
+            var final = totals.Single(t => t.Kind == TotalLineKind.Final);
+            double ruleX = xTotal + cTotal * 0.2;
+            y += Gap.BeforeTotalRule;
+            w.Line(ruleX, y, x + width, y, 0.4);
+            y += Gap.TotalRuleToText;
+            y += Max(w.Text(final.Label, w.Total, xDesc, y, xTotal - xDesc - 2), w.Text(Euro(final.Amount, l), w.Total, xTotal, y, cTotal, XStringAlignment.Far));
+            y += Gap.TextToDoubleRule;
+            w.Line(ruleX, y, x + width, y, 0.4);
+            w.Line(ruleX, y + Gap.DoubleRule, x + width, y + Gap.DoubleRule, 0.4);
+            y += Gap.DoubleRule + Gap.DoubleRuleToDetails;
+            // Nettobetrag zuerst, dann Steuer (bzw. Summe und Rundung)
+            foreach (var line in totals.Where(t => t.Kind == TotalLineKind.Net).Concat(totals.Where(t => t.Kind is not (TotalLineKind.Net or TotalLineKind.Final))))
+                y += Max(w.Text(line.Label, detailFont, xDesc, y, xPrice + cPrice - xDesc, XStringAlignment.Far),
+                    w.Text(Euro(line.Amount, l), detailFont, xTotal, y, cTotal, XStringAlignment.Far));
+        }
+        else
+        {
+            // Summenblock (rechtsbündig)
+            y += 2;
+            double totalsWidth = Math.Min(90, width);
+            double tx = x + width - totalsWidth, labelW = totalsWidth - cTotal;
+            foreach (var line in totals)
+            {
+                if (line.LineAbove) { w.Line(tx, y, x + width, y, 0.4); y += 1; }
+                var f = line.Kind == TotalLineKind.Final ? w.Total : detailFont;
+                y += Max(w.Text(line.Label, f, tx, y, labelW), w.Text(Euro(line.Amount, l), f, tx + labelW, y, cTotal, XStringAlignment.Far)) + 0.5;
+            }
         }
 
         // Hinweise zu Steuerbefreiungen (Pflichtangabe, BT-120)
@@ -253,18 +334,109 @@ public static class InvoicePdfRenderer
         foreach (var t in calc.TaxBreakdowns.Where(t => t.Category != TaxCategory.S && !string.IsNullOrWhiteSpace(t.ExemptionReason)))
             y += w.Text($"Hinweis: {t.ExemptionReason}", w.Regular, x, y, width) + 1;
 
+        var limit = l.BodyBottom;
         if (!string.IsNullOrWhiteSpace(inv.PaymentTerms))
         {
-            y += 2;
-            y += w.Text(inv.PaymentTerms.Trim(), w.Regular, x, y, width);
+            if (l.PaymentTermsAtBottom)
+            {
+                // am unteren Rand: Unterkante = untere Grenze; der übrige Inhalt muss darüber enden
+                var terms = inv.PaymentTerms.Trim();
+                var top = l.BodyBottom - w.Height(terms, w.Small, width);
+                w.Text(terms, w.Small, x, top, width);
+                limit = top - 2;
+            }
+            else
+            {
+                y += 2;
+                y += w.Text(inv.PaymentTerms.Trim(), w.Regular, x, y, width);
+            }
         }
         if (!string.IsNullOrWhiteSpace(inv.FreeText))
         {
             y += 3;
             y += w.Text(inv.FreeText.Trim(), w.Regular, x, y, width);
         }
+        return (y, limit);
+    }
+
+    /// <summary>Titel, ggf. mit Belegnummer dahinter (ab dem Einzug, mindestens hinter dem Titel); liefert die Höhe.</summary>
+    private static double DrawTitle(PageWriter w, RenderRequest r, double x, double y, double width)
+    {
+        var l = r.Layout;
+        var title = Title(r.Invoice);
+        if (l.TitleUppercase) title = title.ToUpper(De);
+        if (!l.NumberInTitle) return w.Text(title, w.Title, x, y, width, brush: w.TitleBrush);
+
+        var number = r.Invoice.Number ?? "(Entwurf)";
+        var numberX = Math.Max(l.ValueIndent, w.Width(title, w.Title) + 3);
+        if (numberX + w.Width(number, w.Title) > width)
+            return w.Text($"{title} {number}", w.Title, x, y, width, brush: w.TitleBrush);
+        return Math.Max(w.Text(title, w.Title, x, y, numberX, brush: w.TitleBrush),
+            w.Text(number, w.Title, x + numberX, y, width - numberX, brush: w.TitleBrush));
+    }
+
+    /// <summary>
+    /// Bezugszeile zwischen zwei Linien: links Bezeichnung und Wert (Wert ab dem Einzug), in der Mitte „Bezeichnung: Wert“,
+    /// rechts rechtsbündig und unten ausgerichtet die Steuernummern. Liefert die Unterkante der unteren Linie.
+    /// </summary>
+    private static double DrawReferenceLine(PageWriter w, RenderRequest r, double x, double y, double width)
+    {
+        var l = r.Layout;
+        var entries = Entries(r);
+        y += Gap.TitleToRule;
+        w.Line(x, y, x + width, y, 0.4);
+        if (entries.Count == 0) return y;
+
+        var left = entries.Where(e => e.Slot == Slot.Left).ToList();
+        var middle = entries.Where(e => e.Slot == Slot.Middle).ToList();
+        var right = entries.Where(e => e.Slot == Slot.Right).ToList();
+        int rows = Math.Max(left.Count, Math.Max(middle.Count, right.Count));
+        double xMiddle = x + width * 0.413, xRight = x + width * 0.72;
+        double indent = Math.Min(l.ValueIndent, xMiddle - x - 10);
+
+        y += Gap.RuleToText;
+        for (int i = 0; i < rows; i++)
+        {
+            var h = w.LineHeight(w.Small);
+            if (i < left.Count)
+                h = Max(h, w.Text(left[i].Label + ":", w.Small, x, y, indent - 1),
+                    w.Text(left[i].Value, w.Small, x + indent, y, xMiddle - x - indent - 2));
+            if (i < middle.Count)
+                h = Math.Max(h, w.Text($"{middle[i].Label}: {middle[i].Value}", w.Small, xMiddle, y, xRight - xMiddle - 2));
+            if (i - (rows - right.Count) is var j and >= 0)
+                h = Math.Max(h, w.Text($"{right[j].Label} {right[j].Value}", w.Small, xRight, y, x + width - xRight, XStringAlignment.Far));
+            y += h;
+        }
+        y += Gap.TextToRule;
+        w.Line(x, y, x + width, y, 0.4);
         return y;
     }
+
+    /// <summary>Beschriftung einer Summenzeile nach den Beschriftungen der Absendefirma.</summary>
+    internal static string TotalLabel(TotalLine line, Invoice inv, InvoiceCalculation calc, LayoutLabels labels)
+    {
+        switch (line.Kind)
+        {
+            case TotalLineKind.Net when labels.NetTotal is { } net:
+                return net;
+            case TotalLineKind.Tax when labels.TaxLine is { } tax && line.Rate is { } rate:
+                return tax.Replace(LayoutLabels.RatePlaceholder, rate.ToString("0.##", De), StringComparison.Ordinal);
+            case TotalLineKind.Final when labels.GrandTotal is { } total:
+                // nur bei einer Rechnung mit genau einem Steuersatz und ohne Rundung – sonst stimmte der Text nicht
+                var rates = inv.Lines.Select(x => x.TaxCategory == TaxCategory.S ? (decimal?)x.TaxRate : null).Distinct().ToList();
+                if (inv.Kind == InvoiceKind.Correction || calc.RoundingAmount != 0m || rates is not [{ } single]) return line.Label;
+                return total.Replace(LayoutLabels.RatePlaceholder, single.ToString("0.##", De), StringComparison.Ordinal);
+            default:
+                return line.Label;
+        }
+    }
+
+    /// <summary>
+    /// Spalte USt zeigen: wie eingestellt, aber immer, wenn die Positionen verschiedene Steuerkategorien oder -sätze
+    /// haben – sonst wäre nicht erkennbar, welcher Satz für welche Position gilt.
+    /// </summary>
+    internal static bool ShowsTaxColumn(LayoutConfig l, Invoice inv) =>
+        l.ShowTaxColumn || inv.Lines.Select(x => (x.TaxCategory, x.TaxCategory == TaxCategory.S ? x.TaxRate : 0m)).Distinct().Count() > 1;
 
     /// <summary>
     /// „Lieferanschrift: Name, Straße, PLZ Ort[, Land]“, wenn eine Lieferanschrift angegeben ist und von der
@@ -295,19 +467,27 @@ public static class InvoicePdfRenderer
 
     internal static string Title(Invoice inv) => CorrectionTexts.Title(inv);
     private static string Date(DateOnly d) => d.ToString("dd.MM.yyyy", De);
-    private static string Euro(decimal v) => v.ToString("N2", De) + " €";
-    private static string Price(decimal v) => v.ToString("#,##0.00##", De) + " €";
+    /// <summary>Rechnungsdatum, wahlweise ausgeschrieben („10. Januar 2025“).</summary>
+    internal static string InvoiceDate(DateOnly d, LayoutConfig l) => l.LongDate ? d.ToString("d. MMMM yyyy", De) : Date(d);
+    internal static string Euro(decimal v, LayoutConfig l) => v.ToString("N2", De) + " " + l.Currency;
+    private static string Price(decimal v, LayoutConfig l) => v.ToString("#,##0.00##", De) + " " + l.Currency;
     private static string Qty(decimal v) => v.ToString("#,##0.####", De);
 
     /// <summary>Menge mit Einheit, z. B. „25 Tsd. Stk“; unbekannte Einheit → ihr Schlüssel (statt leer).</summary>
     internal static string QuantityText(InvoiceLine line) =>
         $"{Qty(line.Quantity)} {Units.Find(line.UnitKey)?.Label ?? line.UnitKey}".TrimEnd();
+
+    /// <summary>Wie <see cref="QuantityText(InvoiceLine)"/>; „1000 Stück“ wahlweise als Stückzahl ohne Einheit („57.556“).</summary>
+    internal static string QuantityText(InvoiceLine line, LayoutConfig l) =>
+        l.QuantityInPieces && line.UnitKey == Units.Thousand.Key ? Qty(line.Quantity * Units.Thousand.Factor) : QuantityText(line);
 }
 
 /// <summary>Zeichnen in Millimetern mit Zeilenumbruch.</summary>
 internal sealed class PageWriter
 {
     private readonly XGraphics _g;
+    private readonly double _spacing;
+    private readonly XColor _lineColor;
 
     public PageWriter(XGraphics g, LayoutConfig layout)
     {
@@ -315,9 +495,13 @@ internal sealed class PageWriter
         var size = layout.FontSize;
         Regular = new XFont(layout.FontFamily, size);
         Bold = new XFont(layout.FontFamily, size, XFontStyleEx.Bold);
-        Small = new XFont(layout.FontFamily, size - 1.5);
-        SmallBold = new XFont(layout.FontFamily, size - 1.5, XFontStyleEx.Bold);
-        Title = new XFont(layout.FontFamily, size + 5, XFontStyleEx.Bold);
+        Small = new XFont(layout.FontFamily, layout.EffectiveSmallFontSize);
+        SmallBold = new XFont(layout.FontFamily, layout.EffectiveSmallFontSize, XFontStyleEx.Bold);
+        Title = new XFont(layout.FontFamily, layout.EffectiveTitleFontSize, XFontStyleEx.Bold);
+        Total = new XFont(layout.FontFamily, layout.EffectiveTotalFontSize, layout.TotalBold ? XFontStyleEx.Bold : XFontStyleEx.Regular);
+        TitleBrush = layout.TitleColor is { } c ? new XSolidBrush(ParseColor(c)) : XBrushes.Black;
+        _lineColor = layout.LineColor is { } lc ? ParseColor(lc) : XColors.Gray;
+        _spacing = layout.LineSpacing;
     }
 
     public XFont Regular { get; }
@@ -325,11 +509,26 @@ internal sealed class PageWriter
     public XFont Small { get; }
     public XFont SmallBold { get; }
     public XFont Title { get; }
+    /// <summary>Endbetrag im Summenblock.</summary>
+    public XFont Total { get; }
+    public XBrush TitleBrush { get; }
 
-    public double LineHeight(XFont f) => f.GetHeight() / PtPerMm;
+    private static XColor ParseColor(string hex) => XColor.FromArgb(
+        int.Parse(hex.AsSpan(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+        int.Parse(hex.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+        int.Parse(hex.AsSpan(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+
+    public double LineHeight(XFont f) => f.GetHeight() / PtPerMm * _spacing;
+
+    /// <summary>Breite eines Texts in mm (ohne Umbruch).</summary>
+    public double Width(string text, XFont font) => _g.MeasureString(text, font).Width / PtPerMm;
+
+    /// <summary>Höhe, die <see cref="Text"/> für den Text brauchen würde, ohne zu zeichnen.</summary>
+    public double Height(string text, XFont font, double widthMm) => Wrap(text, font, widthMm).Count * LineHeight(font);
 
     /// <summary>Schreibt (umbrechenden) Text ab Oberkante y; liefert die verbrauchte Höhe in mm.</summary>
-    public double Text(string text, XFont font, double xMm, double yMm, double widthMm, XStringAlignment align = XStringAlignment.Near)
+    public double Text(string text, XFont font, double xMm, double yMm, double widthMm, XStringAlignment align = XStringAlignment.Near,
+        XBrush? brush = null)
     {
         var lines = Wrap(text, font, widthMm);
         var lh = LineHeight(font);
@@ -337,13 +536,13 @@ internal sealed class PageWriter
         for (int i = 0; i < lines.Count; i++)
         {
             var rect = new XRect(xMm * PtPerMm, (yMm + i * lh) * PtPerMm, widthMm * PtPerMm, lh * PtPerMm);
-            _g.DrawString(lines[i], font, XBrushes.Black, rect, format);
+            _g.DrawString(lines[i], font, brush ?? XBrushes.Black, rect, format);
         }
         return lines.Count * lh;
     }
 
     public void Line(double x1, double y1, double x2, double y2, double widthPt) =>
-        _g.DrawLine(new XPen(XColors.Gray, widthPt), x1 * PtPerMm, y1 * PtPerMm, x2 * PtPerMm, y2 * PtPerMm);
+        _g.DrawLine(new XPen(_lineColor, widthPt), x1 * PtPerMm, y1 * PtPerMm, x2 * PtPerMm, y2 * PtPerMm);
 
     public List<string> Wrap(string text, XFont font, double widthMm)
     {

@@ -23,7 +23,8 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private static readonly HashSet<string> DerivedProperties =
     [
         nameof(IsDirty), nameof(Title), nameof(HasIssues), nameof(HasWarnings), nameof(KindTitle), nameof(StatusText),
-        nameof(CanAddLine), nameof(RecentLines), nameof(PriceModeHint), nameof(History),
+        nameof(CanAddLine), nameof(RecentLines), nameof(PriceModeHint), nameof(History), nameof(OrderNumberLabel),
+        nameof(BuyerReferenceLabel), nameof(ServiceDateLabel),
     ];
 
     private readonly AppServices _services;
@@ -214,6 +215,11 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     public string Title => InvoiceId is null ? "Neue Rechnung" : $"{KindTitle} {Number}".TrimEnd() + " (Entwurf)";
     public bool HasIssues => Issues.Count > 0;
     public bool HasWarnings => Warnings.Count > 0;
+    /// <summary>Beschriftungen wie auf dem PDF der gewählten Absendefirma (im Layout änderbar).</summary>
+    public string OrderNumberLabel => _layout.Labels.OrderNumber ?? LayoutLabels.DefaultOrderNumber;
+    public string BuyerReferenceLabel => _layout.Labels.BuyerReference ?? LayoutLabels.DefaultBuyerReference;
+    public string ServiceDateLabel => _layout.Labels.ServiceDate ?? LayoutLabels.DefaultServiceDate;
+
     /// <summary>Art des Belegs als Überschrift: „Rechnung“, „Rechnungskorrektur“ oder „Stornorechnung“.</summary>
     public string KindTitle => CorrectionTexts.Title(IsCorrection ? InvoiceKind.Correction : InvoiceKind.Invoice, IsCancellation);
     public string StatusText =>
@@ -229,6 +235,9 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     partial void OnSelectedSenderChanged(SenderCompany? value)
     {
         (_template, _layout) = value is null ? (null, LayoutConfig.Default) : _services.Workflow.LoadTemplate(value.Id);
+        OnPropertyChanged(nameof(OrderNumberLabel));
+        OnPropertyChanged(nameof(BuyerReferenceLabel));
+        OnPropertyChanged(nameof(ServiceDateLabel));
         // Wechsel der Firma durch den Benutzer: deren Preisart übernehmen (beim Laden bleibt die gespeicherte)
         // Schon erfasste Preise behalten ihre Preisart → Warnung (PriceModeWarnings), bis sie neu eingegeben sind
         if (!_loading && value is not null && !IsLinkedCorrection && value.PriceMode != PriceMode)

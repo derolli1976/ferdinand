@@ -3,8 +3,13 @@ using Ferdinand.Core.Model;
 
 namespace Ferdinand.Core.Calculation;
 
+/// <summary>Art einer Zeile des Summenblocks (für Beschriftungen und Gestaltung im PDF).</summary>
+public enum TotalLineKind { Net, Tax, Subtotal, Rounding, Final }
+
 /// <summary>Zeile des Summenblocks: Bezeichnung, Betrag, fett (Endbetrag), Trennlinie darüber.</summary>
-public sealed record TotalLine(string Label, decimal Amount, bool Bold = false, bool LineAbove = false);
+/// <param name="Rate">Steuersatz einer Steuerzeile.</param>
+public sealed record TotalLine(string Label, decimal Amount, bool Bold = false, bool LineAbove = false,
+    TotalLineKind Kind = TotalLineKind.Net, decimal? Rate = null);
 
 /// <summary>
 /// Summenblock einer Rechnung – eine Quelle für das PDF und die Rechnungsmaske, damit beide dieselben Zeilen in
@@ -26,7 +31,7 @@ public static class TotalsBlock
     {
         var lines = new List<TotalLine>();
         var standard = calc.TaxBreakdowns.Where(t => t.Category == TaxCategory.S).ToList();
-        void AddTaxes(string prefix) => lines.AddRange(standard.Select(t => new TotalLine($"{prefix} {t.Rate.ToString("0.##", De)} % USt", t.Tax)));
+        void AddTaxes(string prefix) => lines.AddRange(standard.Select(t => new TotalLine($"{prefix} {t.Rate.ToString("0.##", De)} % USt", t.Tax, Kind: TotalLineKind.Tax, Rate: t.Rate)));
 
         if (invoice.PriceMode == PriceMode.Net)
         {
@@ -35,11 +40,11 @@ public static class TotalsBlock
                 lines.Add(new("Nettobetrag", calc.NetTotal));
                 AddTaxes("zzgl.");
             }
-            lines.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: false), calc.DuePayable, Bold: true, LineAbove: standard.Count > 0));
+            lines.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: false), calc.DuePayable, Bold: true, LineAbove: standard.Count > 0, Kind: TotalLineKind.Final));
         }
         else if (calc.RoundingAmount == 0m)
         {
-            lines.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: false), calc.DuePayable, Bold: true));
+            lines.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: false), calc.DuePayable, Bold: true, Kind: TotalLineKind.Final));
             AddTaxes("darin enthalten");
             if (standard.Count > 0) lines.Add(new("Nettobetrag", calc.NetTotal));
         }
@@ -47,9 +52,9 @@ public static class TotalsBlock
         {
             lines.Add(new("Nettobetrag", calc.NetTotal));
             AddTaxes("zzgl.");
-            lines.Add(new("Summe", calc.GrandTotal, LineAbove: true));
-            lines.Add(new("Rundungsdifferenz", calc.RoundingAmount));
-            lines.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: true), calc.DuePayable, Bold: true, LineAbove: true));
+            lines.Add(new("Summe", calc.GrandTotal, LineAbove: true, Kind: TotalLineKind.Subtotal));
+            lines.Add(new("Rundungsdifferenz", calc.RoundingAmount, Kind: TotalLineKind.Rounding));
+            lines.Add(new(CorrectionTexts.TotalLabel(invoice, withRounding: true), calc.DuePayable, Bold: true, LineAbove: true, Kind: TotalLineKind.Final));
         }
         return lines;
     }

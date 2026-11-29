@@ -31,8 +31,8 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   `docs/TESTPLAN-0.8.md` (danach Prüfliste entfernen, Ergebnis ins Konzept).
 - **Kundenfeedback nach der Präsentation** (Konzept Kapitel 13, Phasen F1–F5): Layout (Textarten, Nummer im Titel,
   Beschriftungen, aus Beispielrechnung), dann Schema 8 mit Prüfstatus („zur Prüfung“/„freigegeben“) und Angebot als
-  Dokumenttyp. Nächste Phase F1 (zwei Layoutarten: bisher und „Bezugszeile“ nach der Beispielrechnung des Kunden),
-  wartet auf Freigabe. Kundendokumente nie ins Repo einchecken.
+  Dokumenttyp. F1 (Layout, Version 0.9.0) umgesetzt; nächste Phase F2 (Schema 8). Kundendokumente nie ins Repo
+  einchecken.
 - **Tutorial-Video** (Konzept Kapitel 13, Phasen V1–V4): V1 und V2 erledigt (`tools/TutorialBuild`, Drehbuch
   `docs/tutorial/drehbuch.yaml`, Video nur lokal unter `artifacts/tutorial`). Aufnahmen im Demo-Modus für Kapitel 2–3;
   **pausiert** wegen F1–F5, danach V3 (vollständiges Drehbuch). Stimme: ElevenLabs `eleven_v4`, „Carla Blum“ (`ELEVENLABS_API_KEY`).

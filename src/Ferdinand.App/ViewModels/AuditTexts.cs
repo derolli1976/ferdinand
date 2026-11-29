@@ -71,6 +71,18 @@ public static partial class AuditTexts
         ["BodyBottom"] = "Untere Grenze", ["FontFamily"] = "Schrift", ["FontSize"] = "Schriftgröße",
         ["PrintSenderLine"] = "Absenderzeile drucken", ["PrintSellerTaxId"] = "USt-IdNr. im Informationsblock",
         ["X"] = "X", ["Y"] = "Y", ["Width"] = "Breite",
+        ["Kind"] = "Aufbau", ["SmallFontSize"] = "kleine Schrift", ["TitleFontSize"] = "Schriftgröße Titel",
+        ["TotalFontSize"] = "Schriftgröße Endbetrag", ["TotalBold"] = "Endbetrag fett", ["SmallTotalDetails"] = "Netto und Steuer klein",
+        ["LineSpacing"] = "Zeilenabstand", ["TitleColor"] = "Farbe Titel", ["TitleUppercase"] = "Titel in Großbuchstaben",
+        ["NumberInTitle"] = "Nummer hinter dem Titel", ["ValueIndent"] = "Einzug Nummer und Werte", ["LineColor"] = "Farbe Linien",
+        ["ShowCustomerNumber"] = "Kundennummer anzeigen", ["ShowDueDate"] = "Fälligkeit anzeigen", ["ShowPriceNote"] = "Hinweis Preisart",
+        ["ShowTaxColumn"] = "Spalte USt", ["BoldItemName"] = "Bezeichnung fett", ["LongDate"] = "Datum ausgeschrieben",
+        ["QuantityInPieces"] = "Menge in Stück", ["PaymentTermsAtBottom"] = "Zahlungsbedingungen unten", ["Currency"] = "Währungszeichen",
+        ["Labels"] = "Beschriftung", ["OrderNumber"] = "Bestellnummer", ["BuyerReference"] = "Referenz", ["ServiceDate"] = "Leistungsdatum",
+        ["SellerVatId"] = "eigene USt-IdNr.", ["ContactPrefix"] = "zu Händen", ["PositionHeader"] = "Spalte Position",
+        ["NameHeader"] = "Spalte Bezeichnung", ["QuantityHeader"] = "Spalte Menge", ["TaxHeader"] = "Spalte USt",
+        ["UnitPriceHeader"] = "Spalte Einzelpreis", ["TotalHeader"] = "Spalte Gesamt", ["GrandTotal"] = "Endbetrag",
+        ["NetTotal"] = "Nettobetrag", ["TaxLine"] = "Steuerzeile",
     };
 
     [GeneratedRegex(@"^Lines\[(?<i>\d+)\]\.(?<f>.+)$")]
@@ -112,6 +124,8 @@ public static partial class AuditTexts
                 return De.Number(number) + (field == "TaxRate" ? " %" : "");
             case "Template.Size" when long.TryParse(value, out var bytes):
                 return bytes.ToString("N0", De.Culture) + " Byte";
+            case "Layout.Kind":
+                return value == "ReferenceLine" ? "Bezugszeile" : "Informationsblock";
             case "pdf_storage":
                 return value switch { "database_only" => "nur Datenbank", "database_and_file" => "Datenbank und Datei", _ => value };
         }

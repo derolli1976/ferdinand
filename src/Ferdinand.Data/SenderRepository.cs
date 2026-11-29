@@ -98,10 +98,14 @@ public sealed class SenderRepository(Database db)
     }
 
     /// <summary>Speichert die Layout-Konfiguration (JSON); <c>null</c> setzt auf das Standardlayout zurück.</summary>
+    /// <param name="normalize">
+    /// Bringt das bisher gespeicherte JSON vor dem Vergleich fürs Protokoll in die aktuelle Form (mit Vorgabewerten
+    /// neuerer Eigenschaften) – sonst erschiene jede neu hinzugekommene Eigenschaft als Änderung.
+    /// </param>
     /// <returns>Neuer Bearbeitungsstand.</returns>
-    public string SetLayout(long senderId, string? layoutJson, string? expectedRowVersion = null) =>
+    public string SetLayout(long senderId, string? layoutJson, string? expectedRowVersion = null, Func<string?, string?>? normalize = null) =>
         Write(senderId, expectedRowVersion, "layout_json = @layoutJson", new { layoutJson },
-            before => AuditDiff.ChangesOfJson(before.LayoutJson, layoutJson) is { Count: > 0 } changes
+            before => AuditDiff.ChangesOfJson(normalize is null ? before.LayoutJson : normalize(before.LayoutJson), layoutJson) is { Count: > 0 } changes
                 ? (AuditActions.LayoutChanged, changes.Select(c => c with { Field = "Layout." + c.Field }).ToList())
                 : null);
 

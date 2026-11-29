@@ -469,7 +469,7 @@ public sealed class InvoiceWorkflow
     {
         var problems = layout.Validate();
         if (problems.Count > 0) throw new ArgumentException(string.Join(Environment.NewLine, problems), nameof(layout));
-        return _senders.SetLayout(senderId, layout.ToJson(), expectedRowVersion);
+        return _senders.SetLayout(senderId, layout.ToJson(), expectedRowVersion, LayoutConfig.Normalize);
     }
 
     /// <summary>Zuletzt erstellte Rechnung (beliebiger Status) einer Absendefirma – für die Layout-Vorschau.</summary>

@@ -274,4 +274,94 @@ public sealed class LayoutEditorTests : AppTestContext
         page.EditLayoutCommand.Execute(null);
         Assert.Single(Ui.OpenedLayoutEditors);
     }
+
+    // ------------------------------------------------------------------ Gestaltung ab 0.9
+
+    private static LabelRow Label(LayoutEditorViewModel vm, string key) => vm.Labels.Single(l => l.Key == key);
+
+    [Fact]
+    public void ReferenceLineTemplate_IsApplied_FieldLabelsKept_AndSaved()
+    {
+        var vm = Editor();
+        Label(vm, nameof(LayoutLabels.OrderNumber)).Text = "Ihr Job";
+        vm.ApplyReferenceLineTemplateCommand.Execute(null);
+
+        Assert.True(vm.IsReferenceLine);
+        Assert.Equal("Datum", vm.InfoBlockName);
+        var expected = LayoutConfig.ReferenceLineTemplate with
+        {
+            BodyBottom = LayoutConfig.Default.BodyBottom,           // gehört zum Briefbogen, bleibt
+            Labels = LayoutConfig.ReferenceLineTemplate.Labels with { OrderNumber = "Ihr Job" },
+        };
+        Assert.Equal(expected, vm.ToLayout());
+        Assert.False(vm.HasProblems, string.Join("; ", vm.Problems));
+        Assert.True(vm.TrySave());
+        Assert.Equal(expected, Services.Workflow.LoadTemplate(SenderId).Layout);
+
+        // „Standard“ setzt die Gestaltung zurück, die Feldbeschriftung bleibt
+        vm.ResetToDefaultCommand.Execute(null);
+        Assert.Equal(LayoutConfig.Default with { Labels = new LayoutLabels { OrderNumber = "Ihr Job" } }, vm.ToLayout());
+    }
+
+    [Fact]
+    public void Labels_EqualToDefault_AreNotStored_EmptyHeaderIs()
+    {
+        var vm = Editor();
+        Label(vm, nameof(LayoutLabels.NameHeader)).Text = "";
+        Label(vm, nameof(LayoutLabels.QuantityHeader)).Text = "Auflage";
+        Label(vm, nameof(LayoutLabels.TotalHeader)).Text = LayoutLabels.DefaultTotalHeader;
+        Assert.True(vm.IsDirty);
+        var labels = vm.ToLayout().Labels;
+        Assert.Equal(new LayoutLabels { NameHeader = "", QuantityHeader = "Auflage" }, labels);
+
+        Label(vm, nameof(LayoutLabels.BuyerReference)).Text = "";
+        Assert.Contains(vm.Problems, p => p.StartsWith("Beschriftung Referenz: darf nicht leer"));
+        Assert.False(vm.TrySave());
+    }
+
+    [Fact]
+    public void OptionalFontSizes_EmptyMeansAutomatic()
+    {
+        var vm = Editor();
+        Assert.Equal("", vm["SmallFontSize"]);
+        vm["SmallFontSize"] = "8";
+        vm["TitleFontSize"] = "11";
+        Assert.Equal((8.0, 11.0), (vm.ToLayout().SmallFontSize, vm.ToLayout().TitleFontSize));
+        vm["SmallFontSize"] = "";
+        Assert.Null(vm.ToLayout().SmallFontSize);
+        vm["LineSpacing"] = "";                          // Pflichtfeld: leer ist eine Fehleingabe
+        Assert.Contains(vm.Problems, p => p.Contains("Zeilenabstand"));
+        vm["LineSpacing"] = "1,2";
+        vm.TitleColor = "dunkelrot";
+        Assert.Contains(vm.Problems, p => p.StartsWith("Farbe des Titels"));
+        vm.TitleColor = "#C00000";
+        Assert.False(vm.HasProblems, string.Join("; ", vm.Problems));
+        Assert.Equal((1.2, "#C00000"), (vm.ToLayout().LineSpacing, vm.ToLayout().TitleColor));
+    }
+
+    [Fact]
+    public void Audit_OldLayoutJson_LogsOnlyRealChanges()
+    {
+        // Stand wie von 0.8 gespeichert: ohne die neuen Eigenschaften
+        Services.Senders.SetLayout(SenderId, """{ "FontSize": 9, "FontFamily": "Arial" }""");
+        Services.Workflow.SaveLayout(SenderId, LayoutConfig.Default with { FontSize = 10 });
+        var entry = Services.Audit.ForEntity(Ferdinand.Data.AuditEntity.Sender, SenderId)[^1];
+        Assert.Equal(Ferdinand.Data.AuditActions.LayoutChanged, entry.Action);
+        Assert.Equal(["Layout.FontSize"], entry.Changes.Select(c => c.Field));
+    }
+
+    [Fact]
+    public void InvoiceMask_ShowsLabelsOfSender()
+    {
+        Services.Workflow.SaveLayout(SenderId, LayoutConfig.Default with
+        {
+            Labels = new LayoutLabels { OrderNumber = "Ihr Job", ServiceDate = "Übergabe an Versender" },
+        });
+        var editor = NewEditor();
+        editor.SelectedSender = Services.Senders.Get(SenderId);
+        Assert.Equal("Ihr Job", editor.OrderNumberLabel);
+        Assert.Equal(LayoutLabels.DefaultBuyerReference, editor.BuyerReferenceLabel);
+        Assert.Equal("Übergabe an Versender", editor.ServiceDateLabel);
+        Assert.False(editor.IsDirty);
+    }
 }

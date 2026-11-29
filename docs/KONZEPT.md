@@ -531,6 +531,35 @@ Blöcke in mm (Standard DIN 5008 Form B): Absenderzeile, Anschriftfeld, Informat
 Kundennummer, Leistungsdatum, Bestellnr., Referenz, Ansprechpartner, eigene USt-IdNr./Steuernummer), Inhalt mit
 unterer Grenze; Schrift (Arial, Calibri, Segoe UI, Georgia, Verdana, Tahoma – eingebettet), 7–12 pt.
 
+**Aufbau** (`LayoutKind`, ab 0.9): *Informationsblock rechts* (bisher, Vorgabe) oder *Bezugszeile* – im
+Informationsblock steht dann nur das Rechnungsdatum (rechtsbündig), die übrigen Angaben stehen in einer Bezugszeile
+zwischen zwei Linien unter dem Titel (links Bezeichnung und Wert ab dem Einzug: Nummer, Kundennummer, Bestellung,
+Referenz; Mitte „Bezeichnung: Wert“: Leistungsdatum, Fälligkeit; rechts rechtsbündig und unten ausgerichtet: USt-IdNr.).
+Die Tabelle hat dann kleine Spaltenköpfe ohne Linien, der Endbetrag steht über die volle Breite zwischen einfacher und
+doppelter Linie, Netto und Steuer darunter rechts. Die Spaltenbreiten der Bezugszeile skalieren mit der Schrift
+(Maße bei 11 pt).
+
+**Gestaltung** (alle mit Vorgabewerten, die das Layout vor 0.9 ergeben – ältere Layouts bleiben unverändert; beim Umbau
+einmalig mit 66 Referenz-PDFs Wort für Wort geprüft, kein dauerhafter Test): Größe der kleinen Schrift, des Titels und des Endbetrags (leer = abgeleitet:
+−1,5 / +5 / Grundschrift), Endbetrag fett, Netto und Steuer klein, Zeilenabstand (1–1,6), Titel in Großbuchstaben und
+Farbe, Nummer hinter dem Titel (dann nicht im Informationsblock bzw. in der Bezugszeile; Einzug in mm, mindestens hinter
+dem Titel), Linienfarbe, Währungszeichen („€“/„EUR“), Bezeichnung fett, Datum ausgeschrieben; ausblendbar: Kundennummer,
+Fälligkeit, Hinweis zur Preisart, Spalte USt (nur bei einheitlichem Steuersatz – sonst erscheint sie trotzdem); „1000
+Stück“ als Stückzahl ohne Einheit; Zahlungsbedingungen am unteren Rand (Unterkante = untere Grenze; der übrige Inhalt
+muss 2 mm darüber enden).
+
+**Beschriftungen** (`LayoutLabels`, `null` = Vorgabe): Bestellnummer, Referenz, Leistungsdatum (auch in der
+Rechnungsmaske), eigene USt-IdNr., „z. Hd.“ (leer erlaubt), Spaltenköpfe (leer erlaubt), Endbetrag, Nettobetrag,
+Steuerzeile (mit `{Satz}`). Nur der Text auf dem PDF ändert sich, im XML bleiben BT-13/BT-10. Der eigene Endbetrag
+gilt nur für Rechnungen mit genau einem Steuersatz ohne Rundungsdifferenz; Korrekturen und Stornos behalten
+„Korrekturbetrag“/„Stornobetrag“, der Titel bleibt „Rechnung“/„Rechnungskorrektur“/„Stornorechnung“. Beschriftungen
+sind einzeilig, höchstens 60 Zeichen.
+
+**Vorlagen:** „Standard wiederherstellen“ (DIN 5008) und „Vorlage Bezugszeile“ (nach einer Beispielrechnung des Kunden,
+Arial 11/8 pt, waagerecht bis 0,6 mm Abweichung); beide behalten die Beschriftungen von Bestellnummer, Referenz und
+Leistungsdatum, die Vorlage „Bezugszeile“ zusätzlich die untere Grenze des Inhalts (hängt vom Briefbogen ab). Berechnete Werte stehen nicht im JSON; das Protokoll vergleicht mit dem in die aktuelle Form gebrachten
+alten Stand (`LayoutConfig.Normalize`), damit neue Eigenschaften nicht als Änderung erscheinen.
+
 Der Layout-Editor bietet Zahlenfelder und Ziehen am Seitenbild (Raster 0,5 mm, gerendert mit `Windows.Data.Pdf`;
 fällt das aus, bleiben die Zahlenfelder). Vorschau wahlweise mit der Beispielrechnung „ungünstigster Fall“
 (`LayoutSample`: 7-zeilige Anschrift, 3 lange Positionen, große Beträge, 19/7 % mit Rundungszeile, Lieferanschrift,
@@ -553,7 +582,9 @@ Die Zeilen des Summenblocks liefert `TotalsBlock` (Core) – die einzige Quelle 
 | Brutto mit Rundung (BT-114 ≠ 0) | Nettobetrag – zzgl. x % USt – Summe – Rundungsdifferenz – **Zahlbetrag** |
 | Netto | Nettobetrag – zzgl. x % USt (je Satz) – **Gesamtbetrag** |
 
-Steuerzeilen und „Nettobetrag“ gibt es nur bei Positionen der Kategorie S; ohne sie bleibt nur der Endbetrag. Bei
+Die Zeilen tragen eine Art (`TotalLineKind`: Netto, Steuer, Summe, Rundung, Endbetrag), nach der der Renderer
+Beschriftungen und Gestaltung wählt (8.3); beim Aufbau „Bezugszeile“ steht der Endbetrag zuerst, darunter Netto vor den
+Steuerzeilen. Steuerzeilen und „Nettobetrag“ gibt es nur bei Positionen der Kategorie S; ohne sie bleibt nur der Endbetrag. Bei
 Korrekturen heißt der Endbetrag „Korrekturbetrag“, bei Stornos „Stornobetrag“. Hinweise zu Steuerbefreiungen
 (BT-120) stehen darunter.
 
@@ -772,6 +803,13 @@ Schätzung 11–17 PT). Das Tutorial-Video pausiert so lange.
 | F5 | Anleitungen, Bildschirmfotos, Version, Prüfliste Terminal Server | 1–2 PT |
 
 Offen bis F4: Bezug auf das Angebot im XML (kein passendes Pflichtfeld; ggf. Freitext) und Ablageordner der Angebote.
+
+**Stand 2026-11-29:** F1 erledigt (Kapitel 8.3/8.4, Version 0.9.0); Anleitung und Bildschirmfotos folgen später (auf Wunsch des Nutzers zurückgestellt). Die Vorlage „Bezugszeile“
+gibt die Beispielrechnung des Kunden waagerecht mit bis zu 0,6 mm Abweichung wieder, senkrecht bis zur Bezugszeile
+genau; ab der Bezugszeile steht alles 3,9 mm höher, weil die Zeile „Unsere Jobnummer“ fehlt (Feld kommt mit F2). Nicht
+nachgebildet: Trennzeichen „*“ in der Absenderzeile (FERDInAND: „·“). Bekannte Grenze: In der Spalte „Auflage“
+(17 mm bei 11 pt) bricht eine Stückzahl ab 1.000.000 innerhalb der Zahl um. Bestehende Layouts sind unverändert
+(einmaliger Vergleich von 66 Referenz-PDFs vor/nach dem Umbau).
 
 **Geplant vor 1.0.0: Suche, Spaltenauswahl, Auswertungssichten** (Entscheidungen 2026-11-26 in Kapitel 12; Schätzung
 6,5–9 Personentage). Möglichst vor der Präsentation; die Entscheidung über 1.0.0 fällt danach.

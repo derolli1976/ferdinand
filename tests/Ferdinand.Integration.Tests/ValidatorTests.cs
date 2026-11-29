@@ -41,6 +41,25 @@ public class ValidatorTests
             $"PDF/A: {result.PdfACompliant}, XML gültig: {result.XmlValid}, Meldungen: {string.Join(" | ", result.Messages)}");
     }
 
+    /// <summary>Aufbau „Bezugszeile“ (farbiger Titel, schwarze Linien, eigene Beschriftungen) bleibt PDF/A-3 und gültig.</summary>
+    [Theory]
+    [InlineData("rundung_003")]
+    [InlineData("storno")]
+    public void ReferenceLineLayout_PassesMustang(string sample)
+    {
+        var invoice = Samples.All().Single(c => c.Name == sample).Invoice with { PaymentTerms = "Zahlungsziel: 30 Tage" };
+        var template = File.ReadAllBytes(RepoPaths.Letterhead("etiketten"));
+        var doc = new InvoiceDocumentGenerator().CreateFinal(invoice, Samples.Sender(), template, LayoutConfig.ReferenceLineTemplate);
+
+        Directory.CreateDirectory(OutDir);
+        var path = Path.Combine(OutDir, $"{sample}_bezugszeile.pdf");
+        File.WriteAllBytes(path, doc.Pdf);
+
+        var result = Mustang.Validate(path);
+        Assert.True(result.Passed,
+            $"PDF/A: {result.PdfACompliant}, XML gültig: {result.XmlValid}, Meldungen: {string.Join(" | ", result.Messages)}");
+    }
+
     /// <summary>Gegenprobe: Ohne PDF/A-Bereinigung muss die Prüfung durchfallen – sonst prüft der Test nichts.</summary>
     [Fact]
     public void WithoutSanitizer_PdfACheckFails()

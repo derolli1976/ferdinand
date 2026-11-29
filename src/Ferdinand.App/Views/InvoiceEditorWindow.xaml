@@ -151,20 +151,23 @@
                             <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="40" /><ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
-                            <RowDefinition /><RowDefinition /><RowDefinition />
+                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                         </Grid.RowDefinitions>
                         <StackPanel Grid.ColumnSpan="4" Orientation="Horizontal">
-                            <RadioButton Content="Leistungsdatum" IsChecked="{Binding UseServicePeriod, Converter={StaticResource InverseBool}}" />
+                            <RadioButton Content="{Binding ServiceDateLabel}" AutomationProperties.Name="Leistungsdatum" IsChecked="{Binding UseServicePeriod, Converter={StaticResource InverseBool}}" />
                             <RadioButton Content="Leistungszeitraum" IsChecked="{Binding UseServicePeriod}" />
                         </StackPanel>
                         <DatePicker Grid.Row="1" Grid.Column="1" SelectedDate="{Binding ServiceDate}" Visibility="{Binding UseServicePeriod, Converter={StaticResource InverseBoolToVis}}" />
                         <DatePicker Grid.Row="1" Grid.Column="1" SelectedDate="{Binding ServicePeriodStart}" Visibility="{Binding UseServicePeriod, Converter={StaticResource BoolToVis}}" />
                         <TextBlock Grid.Row="1" Grid.Column="2" Text="bis" Style="{StaticResource FieldLabel}" Visibility="{Binding UseServicePeriod, Converter={StaticResource BoolToVis}}" />
                         <DatePicker Grid.Row="1" Grid.Column="3" SelectedDate="{Binding ServicePeriodEnd}" Visibility="{Binding UseServicePeriod, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Grid.Row="2" Text="Bestellnr. / Referenz" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding OrderNumber, UpdateSourceTrigger=PropertyChanged}" ToolTip="Bestellnummer des Kunden"
-                                 AutomationProperties.Name="Bestellnummer" />
-                        <TextBox Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="2" Text="{Binding BuyerReference, UpdateSourceTrigger=PropertyChanged}" ToolTip="Referenz des Kunden (Ihre Referenz)" />
+                        <!-- Beschriftungen wie auf dem PDF der Absendefirma (im Layout änderbar); im XML Bestellnummer BT-13 und Käuferreferenz BT-10 -->
+                        <TextBlock Grid.Row="2" Text="{Binding OrderNumberLabel}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding OrderNumber, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Bestellnummer des Kunden (im XML: Bestellnummer, BT-13)" AutomationProperties.Name="Bestellnummer" />
+                        <TextBlock Grid.Row="3" Text="{Binding BuyerReferenceLabel}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding BuyerReference, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Referenz des Kunden (im XML: Käuferreferenz, BT-10 – bei Behörden die Leitweg-ID)" AutomationProperties.Name="Referenz" />
                     </Grid>
                 </GroupBox>
 

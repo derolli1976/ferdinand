@@ -32,6 +32,15 @@
                 <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,8"
                            Text="Farbige Rahmen in der Vorschau mit der Maus verschieben, am rechten Rand die Breite und am unteren Rand des Rechnungsinhalts die untere Grenze ziehen – oder die Werte in mm eingeben (Ursprung: linke obere Ecke der Seite)." />
 
+                <GroupBox Header="Aufbau">
+                    <StackPanel>
+                        <ComboBox ItemsSource="{Binding KindOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedKind}"
+                                  AutomationProperties.Name="Aufbau" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,0"
+                                   Text="Fertige Gestaltungen über die Schaltflächen unten: „Standard wiederherstellen“ (DIN 5008) oder „Vorlage Bezugszeile“. Danach lässt sich alles anpassen; die Beschriftungen von Bestellnummer, Referenz und Leistungsdatum bleiben dabei erhalten." />
+                    </StackPanel>
+                </GroupBox>
+
                 <GroupBox Header="Blockpositionen (mm)">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -54,7 +63,7 @@
                         <TextBox Grid.Row="2" Grid.Column="2" Style="{StaticResource Mm}" Text="{Binding [AddressY], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                         <TextBox Grid.Row="2" Grid.Column="3" Style="{StaticResource Mm}" Text="{Binding [AddressWidth], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
 
-                        <TextBlock Grid.Row="3" Text="Informationsblock" Style="{StaticResource FieldLabel}" Foreground="{StaticResource InfoBlock}" FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="3" Text="{Binding InfoBlockName}" Style="{StaticResource FieldLabel}" Foreground="{StaticResource InfoBlock}" FontWeight="SemiBold" />
                         <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource Mm}" Text="{Binding [InfoX], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                         <TextBox Grid.Row="3" Grid.Column="2" Style="{StaticResource Mm}" Text="{Binding [InfoY], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
                         <TextBox Grid.Row="3" Grid.Column="3" Style="{StaticResource Mm}" Text="{Binding [InfoWidth], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
@@ -70,7 +79,37 @@
                     </Grid>
                 </GroupBox>
 
-                <GroupBox Header="Schrift und Angaben">
+                <GroupBox Header="Schrift">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="120" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Schrift" Style="{StaticResource FieldLabel}" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding FontFamilies}" SelectedItem="{Binding FontFamily}" />
+                        <TextBlock Grid.Column="2" Text="Größe (pt)" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Column="3" Style="{StaticResource Mm}" Width="50" Text="{Binding [FontSize], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
+                        <TextBlock Grid.Row="1" Text="Kleine Schrift (pt)" Style="{StaticResource FieldLabel}" ToolTip="Absenderzeile, Angaben, Hinweise – leer: 1,5 pt kleiner als die Grundschrift" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource Mm}" Width="50" HorizontalAlignment="Left" Text="{Binding [SmallFontSize], UpdateSourceTrigger=PropertyChanged, Delay=500}"
+                                 ToolTip="Leer: 1,5 pt kleiner als die Grundschrift" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Titel (pt)" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="1" Grid.Column="3" Style="{StaticResource Mm}" Width="50" Text="{Binding [TitleFontSize], UpdateSourceTrigger=PropertyChanged, Delay=500}"
+                                 ToolTip="Leer: 5 pt größer als die Grundschrift" />
+                        <TextBlock Grid.Row="2" Text="Endbetrag (pt)" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource Mm}" Width="50" HorizontalAlignment="Left" Text="{Binding [TotalFontSize], UpdateSourceTrigger=PropertyChanged, Delay=500}"
+                                 ToolTip="Leer: wie die Grundschrift" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="Zeilenabstand" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="2" Grid.Column="3" Style="{StaticResource Mm}" Width="50" Text="{Binding [LineSpacing], UpdateSourceTrigger=PropertyChanged, Delay=500}"
+                                 ToolTip="Vielfaches des engen Abstands: 1 bis 1,6" />
+                        <CheckBox Grid.Row="3" Grid.ColumnSpan="2" Content="Endbetrag fett" IsChecked="{Binding TotalBold}" />
+                        <CheckBox Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2" Content="Netto und Steuer klein" IsChecked="{Binding SmallTotalDetails}" />
+                        <CheckBox Grid.Row="4" Grid.ColumnSpan="2" Content="Bezeichnung fett" IsChecked="{Binding BoldItemName}" />
+                    </Grid>
+                </GroupBox>
+
+                <GroupBox Header="Titel und Linien">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="120" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
@@ -78,13 +117,56 @@
                         <Grid.RowDefinitions>
                             <RowDefinition /><RowDefinition /><RowDefinition />
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Schrift" Style="{StaticResource FieldLabel}" />
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding FontFamilies}" SelectedItem="{Binding FontFamily}" />
-                        <TextBlock Grid.Column="2" Text="Größe (pt)" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Column="3" Style="{StaticResource Mm}" Width="50" Text="{Binding [FontSize], UpdateSourceTrigger=PropertyChanged, Delay=500}" />
-                        <CheckBox Grid.Row="1" Grid.ColumnSpan="4" Content="Absenderzeile drucken (falls nicht im Briefbogen enthalten)" IsChecked="{Binding PrintSenderLine}" />
-                        <CheckBox Grid.Row="2" Grid.ColumnSpan="4" Content="Eigene USt-IdNr./Steuernummer im Informationsblock" IsChecked="{Binding PrintSellerTaxId}" />
+                        <CheckBox Grid.ColumnSpan="2" Content="Titel in Großbuchstaben" IsChecked="{Binding TitleUppercase}" />
+                        <TextBlock Grid.Column="2" Text="Farbe" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Column="3" Width="70" Text="{Binding TitleColor, UpdateSourceTrigger=PropertyChanged, Delay=500}"
+                                 ToolTip="#RRGGBB, z. B. #C00000 für Dunkelrot – leer: schwarz" AutomationProperties.Name="Farbe des Titels" />
+                        <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Content="Nummer hinter dem Titel" IsChecked="{Binding NumberInTitle}"
+                                  ToolTip="Die Rechnungsnummer steht in Titelschrift hinter „Rechnung“ und entfällt im Informationsblock bzw. in der Bezugszeile" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Einzug (mm)" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="1" Grid.Column="3" Style="{StaticResource Mm}" Width="70" Text="{Binding [ValueIndent], UpdateSourceTrigger=PropertyChanged, Delay=500}"
+                                 ToolTip="Abstand vom linken Rand des Inhalts: Nummer hinter dem Titel und Werte in der Bezugszeile" />
+                        <TextBlock Grid.Row="2" Text="Farbe der Linien" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Width="70" HorizontalAlignment="Left" Text="{Binding LineColor, UpdateSourceTrigger=PropertyChanged, Delay=500}"
+                                 ToolTip="#RRGGBB, z. B. #000000 – leer: grau" AutomationProperties.Name="Farbe der Linien" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="Währung" Style="{StaticResource FieldLabel}" />
+                        <ComboBox Grid.Row="2" Grid.Column="3" Width="70" ItemsSource="{Binding Currencies}" SelectedItem="{Binding Currency}" />
                     </Grid>
+                </GroupBox>
+
+                <GroupBox Header="Angaben">
+                    <StackPanel>
+                        <CheckBox Content="Absenderzeile drucken (falls nicht im Briefbogen enthalten)" IsChecked="{Binding PrintSenderLine}" />
+                        <CheckBox Content="Eigene USt-IdNr./Steuernummer" IsChecked="{Binding PrintSellerTaxId}" />
+                        <CheckBox Content="Kundennummer" IsChecked="{Binding ShowCustomerNumber}" />
+                        <CheckBox Content="Fälligkeitsdatum" IsChecked="{Binding ShowDueDate}" />
+                        <CheckBox Content="Rechnungsdatum ausgeschrieben („10. Januar 2025“)" IsChecked="{Binding LongDate}" />
+                        <CheckBox Content="Hinweis „Alle Beträge in Euro inkl. Umsatzsteuer“ über der Tabelle" IsChecked="{Binding ShowPriceNote}" />
+                        <CheckBox Content="Spalte USt" IsChecked="{Binding ShowTaxColumn}"
+                                  ToolTip="Ausgeblendet nur, wenn alle Positionen denselben Steuersatz haben – sonst erscheint die Spalte trotzdem" />
+                        <CheckBox Content="„1000 Stück“ als Stückzahl ohne Einheit (57.556 statt 57,556 Tsd. Stk)" IsChecked="{Binding QuantityInPieces}"
+                                  ToolTip="Der Einzelpreis gilt weiter je 1000 Stück – passend z. B. die Spalte „Preis o/oo“ nennen" />
+                        <CheckBox Content="Zahlungsbedingungen am unteren Rand (kleine Schrift)" IsChecked="{Binding PaymentTermsAtBottom}" />
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Beschriftungen">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,4"
+                                   Text="Nur der Text auf der Rechnung ändert sich – die Felder behalten ihre Bedeutung im XML. Vorgaben im Tooltip." />
+                        <ItemsControl ItemsSource="{Binding Labels}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,1">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="140" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource FieldLabel}" ToolTip="{Binding ToolTip}" />
+                                        <TextBox Grid.Column="1" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged, Delay=500}" ToolTip="{Binding ToolTip}"
+                                                 AutomationProperties.Name="{Binding Name}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                 </GroupBox>
 
                 <GroupBox Header="Vorschau">
@@ -135,7 +217,9 @@
         <!-- ======================================================== Aktionen -->
         <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,10,0,0" LastChildFill="False">
             <Button DockPanel.Dock="Left" Content="Standard wiederherstellen" Command="{Binding ResetToDefaultCommand}"
-                    ToolTip="Positionen nach DIN 5008 (Form B)" />
+                    ToolTip="Informationsblock rechts, Positionen nach DIN 5008 (Form B)" />
+            <Button DockPanel.Dock="Left" Content="Vorlage Bezugszeile" Command="{Binding ApplyReferenceLineTemplateCommand}" Margin="8,0,0,0"
+                    ToolTip="Datum neben der Anschrift, Titel mit Nummer, Bezugszeile unter dem Titel, Endbetrag zwischen Linien (Arial 11/8 pt)" />
             <Button DockPanel.Dock="Right" Content="Schließen" Click="CloseClick" />
             <Button DockPanel.Dock="Right" Content="Speichern" Style="{StaticResource Primary}" Command="{Binding SaveCommand}" />
         </DockPanel>

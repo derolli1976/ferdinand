@@ -36,7 +36,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     private static readonly HashSet<string> DerivedProperties =
     [
         nameof(IsDirty), nameof(Extents), nameof(PreviewState), nameof(HasProblems), nameof(PreviewData), nameof(Title), IndexerName,
-        nameof(Sender), nameof(HasTemplate),
+        nameof(Sender), nameof(HasTemplate), nameof(IsReferenceLine), nameof(InfoBlockName),
     ];
 
     private readonly AppServices _services;
@@ -55,6 +55,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         _services = services;
         _ui = ui;
         _sender = sender;
+        // vor allem anderen: jede Eigenschaftsänderung prüft das Layout und braucht dafür die Beschriftungen
+        Labels = [.. LabelRow.All(sender.PriceMode)];
+        foreach (var row in Labels) row.PropertyChanged += (_, _) => OnPropertyChanged(nameof(Labels));
         (_template, var layout) = services.Workflow.LoadTemplate(sender.Id);
         _latest = services.Workflow.LatestInvoice(sender.Id);
         InspectTemplate();
@@ -146,6 +149,48 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     [ObservableProperty] public partial bool PrintSenderLine { get; set; }
     [ObservableProperty] public partial bool PrintSellerTaxId { get; set; }
 
+    [ObservableProperty] public partial Option<LayoutKind>? SelectedKind { get; set; }
+    public LayoutKind Kind => SelectedKind?.Value ?? LayoutKind.InfoBlock;
+    public bool IsReferenceLine => Kind == LayoutKind.ReferenceLine;
+    /// <summary>Bezeichnung des Informationsblocks in den Blockpositionen (bei der Bezugszeile steht dort nur das Datum).</summary>
+    public string InfoBlockName => IsReferenceLine ? "Datum" : "Informationsblock";
+    public IReadOnlyList<Option<LayoutKind>> KindOptions { get; } =
+    [
+        new(LayoutKind.InfoBlock, "Informationsblock rechts neben der Anschrift"),
+        new(LayoutKind.ReferenceLine, "Bezugszeile unter dem Titel, Datum neben der Anschrift"),
+    ];
+    public IReadOnlyList<string> Currencies => LayoutConfig.Currencies;
+
+    [ObservableProperty] public partial double? SmallFontSize { get; set; }
+    [ObservableProperty] public partial double? TitleFontSize { get; set; }
+    [ObservableProperty] public partial double? TotalFontSize { get; set; }
+    [ObservableProperty] public partial double LineSpacing { get; set; }
+    [ObservableProperty] public partial double ValueIndent { get; set; }
+    [ObservableProperty] public partial bool TotalBold { get; set; }
+    [ObservableProperty] public partial bool SmallTotalDetails { get; set; }
+    [ObservableProperty] public partial string TitleColor { get; set; } = "";
+    [ObservableProperty] public partial bool TitleUppercase { get; set; }
+    [ObservableProperty] public partial bool NumberInTitle { get; set; }
+    [ObservableProperty] public partial string LineColor { get; set; } = "";
+    [ObservableProperty] public partial bool ShowCustomerNumber { get; set; }
+    [ObservableProperty] public partial bool ShowDueDate { get; set; }
+    [ObservableProperty] public partial bool ShowPriceNote { get; set; }
+    [ObservableProperty] public partial bool ShowTaxColumn { get; set; }
+    [ObservableProperty] public partial bool BoldItemName { get; set; }
+    [ObservableProperty] public partial bool LongDate { get; set; }
+    [ObservableProperty] public partial bool QuantityInPieces { get; set; }
+    [ObservableProperty] public partial bool PaymentTermsAtBottom { get; set; }
+    [ObservableProperty] public partial string Currency { get; set; } = "€";
+
+    /// <summary>Beschriftungen auf dem PDF (Text gleich der Vorgabe = Vorgabe, wird nicht gespeichert).</summary>
+    public IReadOnlyList<LabelRow> Labels { get; } = [];
+
+    partial void OnSelectedKindChanged(Option<LayoutKind>? value)
+    {
+        OnPropertyChanged(nameof(IsReferenceLine));
+        OnPropertyChanged(nameof(InfoBlockName));
+    }
+
     // ------------------------------------------------------------------ Zahleneingabe als Text
 
     /// <summary>Zahlenfelder der Maske mit Bezeichnung für Fehlermeldungen.</summary>
@@ -156,7 +201,12 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         [nameof(InfoX)] = "Informationsblock X", [nameof(InfoY)] = "Informationsblock Y", [nameof(InfoWidth)] = "Informationsblock Breite",
         [nameof(BodyX)] = "Rechnungsinhalt X", [nameof(BodyY)] = "Rechnungsinhalt Y", [nameof(BodyWidth)] = "Rechnungsinhalt Breite",
         [nameof(BodyBottom)] = "Untere Grenze des Inhalts", [nameof(FontSize)] = "Schriftgröße",
+        [nameof(SmallFontSize)] = "Kleine Schrift", [nameof(TitleFontSize)] = "Schriftgröße Titel",
+        [nameof(TotalFontSize)] = "Schriftgröße Endbetrag", [nameof(LineSpacing)] = "Zeilenabstand", [nameof(ValueIndent)] = "Einzug",
     };
+
+    /// <summary>Zahlenfelder, die leer bleiben dürfen (= automatisch aus der Grundschrift).</summary>
+    private static readonly HashSet<string> OptionalNumberFields = [nameof(SmallFontSize), nameof(TitleFontSize), nameof(TotalFontSize)];
 
     // Eingegebener Text je Feld (solange er gilt, z. B. „2,“ beim Tippen nicht umformatieren) und ungültige Eingaben
     private readonly Dictionary<string, string> _texts = [];
@@ -170,15 +220,17 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     /// </summary>
     public string this[string field]
     {
-        get => _texts.TryGetValue(field, out var text) ? text : GetNumber(field).ToString("0.##", De.Culture);
+        get => _texts.TryGetValue(field, out var text) ? text : GetNumber(field)?.ToString("0.##", De.Culture) ?? "";
         set
         {
             _texts[field] = value;
-            if (De.TryDouble(value, out var number))
+            double number = 0;
+            bool empty = string.IsNullOrWhiteSpace(value) && OptionalNumberFields.Contains(field);
+            if (empty || De.TryDouble(value, out number))
             {
                 _invalid.Remove(field);
                 _settingFromText = field;
-                try { SetNumber(field, number); }
+                try { SetNumber(field, empty ? null : number); }
                 finally { _settingFromText = null; }
             }
             else
@@ -190,8 +242,10 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         }
     }
 
-    private double GetNumber(string field) => field switch
+    private double? GetNumber(string field) => field switch
     {
+        nameof(SmallFontSize) => SmallFontSize, nameof(TitleFontSize) => TitleFontSize, nameof(TotalFontSize) => TotalFontSize,
+        nameof(LineSpacing) => LineSpacing, nameof(ValueIndent) => ValueIndent,
         nameof(SenderLineX) => SenderLineX, nameof(SenderLineY) => SenderLineY, nameof(SenderLineWidth) => SenderLineWidth,
         nameof(AddressX) => AddressX, nameof(AddressY) => AddressY, nameof(AddressWidth) => AddressWidth,
         nameof(InfoX) => InfoX, nameof(InfoY) => InfoY, nameof(InfoWidth) => InfoWidth,
@@ -200,10 +254,19 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         _ => throw new ArgumentOutOfRangeException(nameof(field), field, null),
     };
 
-    private void SetNumber(string field, double v)
+    private void SetNumber(string field, double? value)
     {
         switch (field)
         {
+            case nameof(SmallFontSize): SmallFontSize = value; return;
+            case nameof(TitleFontSize): TitleFontSize = value; return;
+            case nameof(TotalFontSize): TotalFontSize = value; return;
+        }
+        var v = value ?? 0;
+        switch (field)
+        {
+            case nameof(LineSpacing): LineSpacing = v; break;
+            case nameof(ValueIndent): ValueIndent = v; break;
             case nameof(SenderLineX): SenderLineX = v; break;
             case nameof(SenderLineY): SenderLineY = v; break;
             case nameof(SenderLineWidth): SenderLineWidth = v; break;
@@ -258,7 +321,31 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         FontSize = FontSize,
         PrintSenderLine = PrintSenderLine,
         PrintSellerTaxId = PrintSellerTaxId,
+        Kind = Kind,
+        SmallFontSize = SmallFontSize,
+        TitleFontSize = TitleFontSize,
+        TotalFontSize = TotalFontSize,
+        TotalBold = TotalBold,
+        SmallTotalDetails = SmallTotalDetails,
+        LineSpacing = LineSpacing,
+        TitleColor = NullIfEmpty(TitleColor),
+        TitleUppercase = TitleUppercase,
+        NumberInTitle = NumberInTitle,
+        ValueIndent = ValueIndent,
+        LineColor = NullIfEmpty(LineColor),
+        ShowCustomerNumber = ShowCustomerNumber,
+        ShowDueDate = ShowDueDate,
+        ShowPriceNote = ShowPriceNote,
+        ShowTaxColumn = ShowTaxColumn,
+        BoldItemName = BoldItemName,
+        LongDate = LongDate,
+        QuantityInPieces = QuantityInPieces,
+        PaymentTermsAtBottom = PaymentTermsAtBottom,
+        Currency = Currency,
+        Labels = LabelRow.ToLabels(Labels),
     };
+
+    private static string? NullIfEmpty(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private void Apply(LayoutConfig l)
     {
@@ -272,6 +359,15 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         FontSize = l.FontSize;
         PrintSenderLine = l.PrintSenderLine;
         PrintSellerTaxId = l.PrintSellerTaxId;
+        SelectedKind = KindOptions.First(o => o.Value == l.Kind);
+        (SmallFontSize, TitleFontSize, TotalFontSize) = (l.SmallFontSize, l.TitleFontSize, l.TotalFontSize);
+        (TotalBold, SmallTotalDetails, LineSpacing) = (l.TotalBold, l.SmallTotalDetails, l.LineSpacing);
+        (TitleColor, TitleUppercase, NumberInTitle, ValueIndent) = (l.TitleColor ?? "", l.TitleUppercase, l.NumberInTitle, l.ValueIndent);
+        LineColor = l.LineColor ?? "";
+        (ShowCustomerNumber, ShowDueDate, ShowPriceNote, ShowTaxColumn) = (l.ShowCustomerNumber, l.ShowDueDate, l.ShowPriceNote, l.ShowTaxColumn);
+        (BoldItemName, LongDate, QuantityInPieces, PaymentTermsAtBottom) = (l.BoldItemName, l.LongDate, l.QuantityInPieces, l.PaymentTermsAtBottom);
+        Currency = l.Currency;
+        LabelRow.Apply(Labels, l.Labels);
         // auch Felder, deren Zahl gleich bleibt: offene Fehleingaben verwerfen
         _texts.Clear();
         _invalid.Clear();
@@ -390,9 +486,29 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     // ------------------------------------------------------------------ Befehle
 
     [RelayCommand]
-    private void ResetToDefault()
+    private void ResetToDefault() => ApplyTemplate(LayoutConfig.Default);
+
+    /// <summary>
+    /// Vorlage „Bezugszeile“ übernehmen. Die untere Grenze des Inhalts bleibt: Sie richtet sich nach der Fußzeile des
+    /// Briefbogens dieser Firma, nicht nach der Gestaltung.
+    /// </summary>
+    [RelayCommand]
+    private void ApplyReferenceLineTemplate() => ApplyTemplate(LayoutConfig.ReferenceLineTemplate with { BodyBottom = BodyBottom });
+
+    /// <summary>
+    /// Vorlage übernehmen; die Beschriftungen der Rechnungsfelder (Bestellnummer, Referenz, Leistungsdatum) bleiben –
+    /// sie gehören zur Firma, nicht zur Gestaltung.
+    /// </summary>
+    private void ApplyTemplate(LayoutConfig template)
     {
-        Apply(LayoutConfig.Default);
+        var current = LabelRow.ToLabels(Labels);
+        Apply(template with
+        {
+            Labels = template.Labels with
+            {
+                OrderNumber = current.OrderNumber, BuyerReference = current.BuyerReference, ServiceDate = current.ServiceDate,
+            },
+        });
         IsDirty = true;
         Revalidate();
         PreviewRequested?.Invoke(this, EventArgs.Empty);
