@@ -153,6 +153,7 @@ public sealed partial class InvoiceEditorViewModel
             DueDate = De.ToDateOnly(DueDate),
             OrderNumber = OrNull(OrderNumber),
             BuyerReference = OrNull(BuyerReference),
+            SellerOrderReference = OrNull(SellerOrderReference),
             ContactPerson = OrNull(ContactPerson),
             CorrectedInvoiceId = IsCorrection ? CorrectedInvoiceId : null,
             IsCancellation = IsCorrection && IsCancellation,

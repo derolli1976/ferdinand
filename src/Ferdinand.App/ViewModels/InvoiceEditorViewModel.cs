@@ -24,7 +24,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     [
         nameof(IsDirty), nameof(Title), nameof(HasIssues), nameof(HasWarnings), nameof(KindTitle), nameof(StatusText),
         nameof(CanAddLine), nameof(RecentLines), nameof(PriceModeHint), nameof(History), nameof(OrderNumberLabel),
-        nameof(BuyerReferenceLabel), nameof(ServiceDateLabel),
+        nameof(BuyerReferenceLabel), nameof(ServiceDateLabel), nameof(SellerOrderReferenceLabel),
     ];
 
     private readonly AppServices _services;
@@ -186,6 +186,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     [ObservableProperty] public partial DateTime? DueDate { get; set; }
     [ObservableProperty] public partial string OrderNumber { get; set; } = "";
     [ObservableProperty] public partial string BuyerReference { get; set; } = "";
+    [ObservableProperty] public partial string SellerOrderReference { get; set; } = "";
     [ObservableProperty] public partial string ContactPerson { get; set; } = "";
     [ObservableProperty] public partial string PaymentTerms { get; set; } = "";
     [ObservableProperty] public partial string FreeText { get; set; } = "";
@@ -219,6 +220,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     public string OrderNumberLabel => _layout.Labels.OrderNumber ?? LayoutLabels.DefaultOrderNumber;
     public string BuyerReferenceLabel => _layout.Labels.BuyerReference ?? LayoutLabels.DefaultBuyerReference;
     public string ServiceDateLabel => _layout.Labels.ServiceDate ?? LayoutLabels.DefaultServiceDate;
+    public string SellerOrderReferenceLabel => _layout.Labels.SellerOrderReference ?? LayoutLabels.DefaultSellerOrderReference;
 
     /// <summary>Art des Belegs als Überschrift: „Rechnung“, „Rechnungskorrektur“ oder „Stornorechnung“.</summary>
     public string KindTitle => CorrectionTexts.Title(IsCorrection ? InvoiceKind.Correction : InvoiceKind.Invoice, IsCancellation);
@@ -238,6 +240,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(OrderNumberLabel));
         OnPropertyChanged(nameof(BuyerReferenceLabel));
         OnPropertyChanged(nameof(ServiceDateLabel));
+        OnPropertyChanged(nameof(SellerOrderReferenceLabel));
         // Wechsel der Firma durch den Benutzer: deren Preisart übernehmen (beim Laden bleibt die gespeicherte)
         // Schon erfasste Preise behalten ihre Preisart → Warnung (PriceModeWarnings), bis sie neu eingegeben sind
         if (!_loading && value is not null && !IsLinkedCorrection && value.PriceMode != PriceMode)
@@ -461,6 +464,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         DueDate = De.ToDateTime(inv.DueDate);
         OrderNumber = inv.OrderNumber ?? "";
         BuyerReference = inv.BuyerReference ?? "";
+        SellerOrderReference = inv.SellerOrderReference ?? "";
         ContactPerson = inv.ContactPerson ?? "";
         PaymentTerms = inv.PaymentTerms ?? "";
         FreeText = inv.FreeText ?? "";

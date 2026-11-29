@@ -507,6 +507,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             Labels = template.Labels with
             {
                 OrderNumber = current.OrderNumber, BuyerReference = current.BuyerReference, ServiceDate = current.ServiceDate,
+                SellerOrderReference = current.SellerOrderReference,
             },
         });
         IsDirty = true;

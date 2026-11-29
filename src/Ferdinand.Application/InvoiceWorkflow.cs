@@ -243,7 +243,7 @@ public sealed class InvoiceWorkflow
     public ValidationIssue? NumberIssue(SenderCompany sender, Invoice invoice)
     {
         if (string.IsNullOrWhiteSpace(invoice.Number)) return null;
-        if (_invoices.NumberExists(invoice.SenderId, invoice.Number))
+        if (_invoices.NumberExists(invoice.SenderId, invoice.Number, invoice.DocumentType))
             return new("Number", $"Die Rechnungsnummer „{invoice.Number.Trim()}“ ist für diese Absendefirma bereits vergeben.");
         return ArchiveNameConflict(sender, invoice);
     }

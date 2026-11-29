@@ -1,0 +1,391 @@
+version=8
+TABLE audit_log
+  col id|bigint(8)|not null||identity|
+  col at|nvarchar(80)|not null|Latin1_General_100_CS_AS||(CONVERT([nvarchar](40),sysdatetimeoffset(),(127)))
+  col user_name|nvarchar(512)|not null|Latin1_General_100_CS_AS||(original_login())
+  col machine|nvarchar(512)|null|Latin1_General_100_CS_AS||(host_name())
+  col entity|nvarchar(40)|not null|Latin1_General_100_CS_AS||
+  col entity_id|bigint(8)|null|||
+  col label|nvarchar(800)|null|Latin1_General_100_CS_AS||
+  col action|nvarchar(100)|not null|Latin1_General_100_CS_AS||
+  col changes|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  index ix_audit_log_at||at|
+  index ix_audit_log_entity||entity,entity_id,id|
+  index pk_audit_log|unique|id|
+  check ck_audit_log_entity|([entity]='setting' OR [entity]='recipient' OR [entity]='sender' OR [entity]='invoice')
+  trigger trg_audit_log_locked
+    
+    CREATE TRIGGER ferdinand.trg_audit_log_locked ON ferdinand.audit_log AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        THROW 50002, N'audit_log_locked', 1;
+    END
+  trigger trg_audit_log_user
+    
+    CREATE TRIGGER ferdinand.trg_audit_log_user ON ferdinand.audit_log AFTER INSERT AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (SELECT 1 FROM inserted WHERE user_name <> ORIGINAL_LOGIN() COLLATE Latin1_General_100_CS_AS)
+            THROW 50002, N'audit_log_locked', 1;
+    END
+TABLE invoice_documents
+  col invoice_id|bigint(8)|not null|||
+  col pdf|varbinary(-1)|not null|||
+  index pk_invoice_documents|unique|invoice_id|
+  fk fk_invoice_documents_invoice|invoices|NO_ACTION
+  trigger trg_invoice_documents_locked
+    
+    CREATE TRIGGER ferdinand.trg_invoice_documents_locked ON ferdinand.invoice_documents AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        THROW 50001, N'invoice_locked', 1;
+    END
+TABLE invoice_lines
+  col invoice_id|bigint(8)|not null|||
+  col position|int(4)|not null|||
+  col name|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col description|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col quantity|nvarchar(100)|not null|Latin1_General_100_CS_AS||
+  col unit_key|nvarchar(40)|not null|Latin1_General_100_CS_AS||
+  col gross_unit_price|nvarchar(100)|not null|Latin1_General_100_CS_AS||
+  col tax_category|nvarchar(20)|not null|Latin1_General_100_CS_AS||
+  col tax_rate|nvarchar(40)|not null|Latin1_General_100_CS_AS||
+  col exemption_reason|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  index pk_invoice_lines|unique|invoice_id,position|
+  fk fk_invoice_lines_invoice|invoices|CASCADE
+  check ck_invoice_lines_position|([position]>=(1) AND [position]<=(3))
+  trigger trg_lines_locked
+    
+    CREATE TRIGGER ferdinand.trg_lines_locked ON ferdinand.invoice_lines AFTER INSERT, UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (SELECT 1 FROM inserted l JOIN ferdinand.invoices i ON i.id = l.invoice_id WHERE i.status <> 'Draft')
+        OR EXISTS (SELECT 1 FROM deleted l JOIN ferdinand.invoices i ON i.id = l.invoice_id WHERE i.status <> 'Draft')
+            THROW 50001, N'invoice_locked', 1;
+    END
+TABLE invoice_totals
+  col invoice_id|bigint(8)|not null|||
+  col tax_category|nvarchar(20)|not null|Latin1_General_100_CS_AS||
+  col tax_rate|nvarchar(40)|not null|Latin1_General_100_CS_AS||
+  col net|nvarchar(100)|not null|Latin1_General_100_CS_AS||
+  col tax|nvarchar(100)|not null|Latin1_General_100_CS_AS||
+  col gross|nvarchar(100)|not null|Latin1_General_100_CS_AS||
+  index pk_invoice_totals|unique|invoice_id,tax_category,tax_rate|
+  fk fk_invoice_totals_invoice|invoices|NO_ACTION
+  trigger trg_invoice_totals_locked
+    
+    CREATE TRIGGER ferdinand.trg_invoice_totals_locked ON ferdinand.invoice_totals AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        THROW 50001, N'invoice_locked', 1;
+    END
+TABLE invoices
+  col id|bigint(8)|not null||identity|
+  col status|nvarchar(40)|not null|Latin1_General_100_CS_AS||
+  col kind|nvarchar(40)|not null|Latin1_General_100_CS_AS||
+  col sender_id|bigint(8)|not null|||
+  col sender_snapshot|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col recipient_id|bigint(8)|null|||
+  col recipient|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col delivery_address|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col number|nvarchar(800)|null|Latin1_General_100_CS_AS||
+  col invoice_date|nvarchar(20)|not null|Latin1_General_100_CS_AS||
+  col service_date|nvarchar(20)|null|Latin1_General_100_CS_AS||
+  col service_period_start|nvarchar(20)|null|Latin1_General_100_CS_AS||
+  col service_period_end|nvarchar(20)|null|Latin1_General_100_CS_AS||
+  col order_number|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col buyer_reference|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col contact_person|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col corrected_invoice_number|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col corrected_invoice_date|nvarchar(20)|null|Latin1_General_100_CS_AS||
+  col payment_terms|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col due_date|nvarchar(20)|null|Latin1_General_100_CS_AS||
+  col free_text|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col gross_total|nvarchar(100)|not null|Latin1_General_100_CS_AS||
+  col created_at|nvarchar(80)|not null|Latin1_General_100_CS_AS||
+  col finalized_at|nvarchar(80)|null|Latin1_General_100_CS_AS||
+  col sent_at|nvarchar(80)|null|Latin1_General_100_CS_AS||
+  col pdf_path|nvarchar(800)|null|Latin1_General_100_CI_AS||
+  col pdf_sha256|nvarchar(128)|null|Latin1_General_100_CS_AS||
+  col corrected_invoice_id|bigint(8)|null|||
+  col is_cancellation|int(4)|not null|||((0))
+  col price_mode|nvarchar(20)|not null|Latin1_General_100_CS_AS||('Gross')
+  col document_type|nvarchar(40)|not null|Latin1_General_100_CS_AS||('Invoice')
+  col seller_order_reference|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col valid_until|nvarchar(20)|null|Latin1_General_100_CS_AS||
+  col intro_text|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col offer_id|bigint(8)|null|||
+  col offer_decision|nvarchar(40)|null|Latin1_General_100_CS_AS||
+  col review_status|nvarchar(40)|null|Latin1_General_100_CS_AS||
+  col approved_fingerprint|nvarchar(128)|null|Latin1_General_100_CS_AS||
+  col review_note|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  index ix_invoices_corrected||corrected_invoice_id|([corrected_invoice_id] IS NOT NULL)
+  index ix_invoices_offer||offer_id|([offer_id] IS NOT NULL)
+  index ix_invoices_status||status|
+  index pk_invoices|unique|id|
+  index ux_invoices_pdf_path|unique|pdf_path|([status]<>'Draft' AND [pdf_path] IS NOT NULL)
+  index ux_invoices_sender_number|unique|sender_id,document_type,number|([status]<>'Draft')
+  fk fk_invoices_corrected|invoices|NO_ACTION
+  fk fk_invoices_offer|invoices|NO_ACTION
+  fk fk_invoices_sender|senders|NO_ACTION
+  check ck_invoices_document_type|([document_type]='Offer' OR [document_type]='Invoice')
+  check ck_invoices_final|([status]='Draft' OR [number] IS NOT NULL AND [sender_snapshot] IS NOT NULL AND [finalized_at] IS NOT NULL AND [pdf_sha256] IS NOT NULL)
+  check ck_invoices_is_cancellation|([is_cancellation]=(1) OR [is_cancellation]=(0))
+  check ck_invoices_kind|([kind]='Correction' OR [kind]='Invoice')
+  check ck_invoices_offer_decision|([offer_decision]='Rejected' OR [offer_decision]='Accepted')
+  check ck_invoices_offer_decision_state|([offer_decision] IS NULL OR [document_type]='Offer' AND [status]<>'Draft')
+  check ck_invoices_offer_kind|([document_type]='Invoice' OR [kind]='Invoice')
+  check ck_invoices_offer_ref|([offer_id] IS NULL OR [document_type]='Invoice')
+  check ck_invoices_price_mode|([price_mode]='Net' OR [price_mode]='Gross')
+  check ck_invoices_review_status|([review_status]='Approved' OR [review_status]='InReview')
+  check ck_invoices_review_type|([review_status] IS NULL OR [document_type]='Invoice')
+  check ck_invoices_sent|([status]<>'Sent' OR [sent_at] IS NOT NULL)
+  check ck_invoices_status|([status]='Sent' OR [status]='Finalized' OR [status]='Draft')
+  trigger trg_invoices_locked
+    
+    CREATE TRIGGER ferdinand.trg_invoices_locked ON ferdinand.invoices AFTER UPDATE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (
+            SELECT 1 FROM deleted d JOIN inserted i ON i.id = d.id
+            WHERE d.status <> 'Draft'
+              AND NOT (EXISTS (SELECT CAST(i.id AS varbinary(max)), CAST(i.kind AS varbinary(max)), CAST(i.sender_id AS varbinary(max)), CAST(i.sender_snapshot AS varbinary(max)), CAST(i.recipient_id AS varbinary(max)), CAST(i.recipient AS varbinary(max)), CAST(i.delivery_address AS varbinary(max)), CAST(i.number AS varbinary(max)), CAST(i.invoice_date AS varbinary(max)), CAST(i.service_date AS varbinary(max)), CAST(i.service_period_start AS varbinary(max)), CAST(i.service_period_end AS varbinary(max)), CAST(i.order_number AS varbinary(max)), CAST(i.buyer_reference AS varbinary(max)), CAST(i.contact_person AS varbinary(max)), CAST(i.corrected_invoice_number AS varbinary(max)), CAST(i.corrected_invoice_date AS varbinary(max)), CAST(i.payment_terms AS varbinary(max)), CAST(i.due_date AS varbinary(max)), CAST(i.free_text AS varbinary(max)), CAST(i.gross_total AS varbinary(max)), CAST(i.created_at AS varbinary(max)), CAST(i.finalized_at AS varbinary(max)), CAST(i.pdf_path AS varbinary(max)), CAST(i.pdf_sha256 AS varbinary(max)), CAST(i.corrected_invoice_id AS varbinary(max)), CAST(i.is_cancellation AS varbinary(max)), CAST(i.price_mode AS varbinary(max)), CAST(i.document_type AS varbinary(max)), CAST(i.seller_order_reference AS varbinary(max)), CAST(i.valid_until AS varbinary(max)), CAST(i.intro_text AS varbinary(max)), CAST(i.offer_id AS varbinary(max)), CAST(i.review_status AS varbinary(max)), CAST(i.approved_fingerprint AS varbinary(max)), CAST(i.review_note AS varbinary(max))
+                               INTERSECT
+                               SELECT CAST(d.id AS varbinary(max)), CAST(d.kind AS varbinary(max)), CAST(d.sender_id AS varbinary(max)), CAST(d.sender_snapshot AS varbinary(max)), CAST(d.recipient_id AS varbinary(max)), CAST(d.recipient AS varbinary(max)), CAST(d.delivery_address AS varbinary(max)), CAST(d.number AS varbinary(max)), CAST(d.invoice_date AS varbinary(max)), CAST(d.service_date AS varbinary(max)), CAST(d.service_period_start AS varbinary(max)), CAST(d.service_period_end AS varbinary(max)), CAST(d.order_number AS varbinary(max)), CAST(d.buyer_reference AS varbinary(max)), CAST(d.contact_person AS varbinary(max)), CAST(d.corrected_invoice_number AS varbinary(max)), CAST(d.corrected_invoice_date AS varbinary(max)), CAST(d.payment_terms AS varbinary(max)), CAST(d.due_date AS varbinary(max)), CAST(d.free_text AS varbinary(max)), CAST(d.gross_total AS varbinary(max)), CAST(d.created_at AS varbinary(max)), CAST(d.finalized_at AS varbinary(max)), CAST(d.pdf_path AS varbinary(max)), CAST(d.pdf_sha256 AS varbinary(max)), CAST(d.corrected_invoice_id AS varbinary(max)), CAST(d.is_cancellation AS varbinary(max)), CAST(d.price_mode AS varbinary(max)), CAST(d.document_type AS varbinary(max)), CAST(d.seller_order_reference AS varbinary(max)), CAST(d.valid_until AS varbinary(max)), CAST(d.intro_text AS varbinary(max)), CAST(d.offer_id AS varbinary(max)), CAST(d.review_status AS varbinary(max)), CAST(d.approved_fingerprint AS varbinary(max)), CAST(d.review_note AS varbinary(max)))
+                       AND ((d.status = 'Finalized' AND i.status = 'Sent' AND i.sent_at IS NOT NULL
+                             AND EXISTS (SELECT CAST(i.offer_decision AS varbinary(max)) INTERSECT SELECT CAST(d.offer_decision AS varbinary(max))))
+                         OR (d.document_type = 'Offer' AND i.status = d.status
+                             AND EXISTS (SELECT CAST(i.sent_at AS varbinary(max)) INTERSECT SELECT CAST(d.sent_at AS varbinary(max)))))))
+            THROW 50001, N'invoice_locked', 1;
+    END
+  trigger trg_invoices_no_delete
+    
+    CREATE TRIGGER ferdinand.trg_invoices_no_delete ON ferdinand.invoices AFTER DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (SELECT 1 FROM deleted WHERE status <> 'Draft')
+            THROW 50001, N'invoice_locked', 1;
+    END
+TABLE recipients
+  col id|bigint(8)|not null||identity|
+  col name|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col data|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col updated_at|nvarchar(80)|not null|Latin1_General_100_CS_AS||
+  col customer_number|nvarchar(800)|null|Latin1_General_100_CI_AS||
+  index pk_recipients|unique|id|
+  index ux_recipients_customer_number|unique|customer_number|([customer_number] IS NOT NULL)
+TABLE schema_info
+  col version|int(4)|not null|||
+TABLE senders
+  col id|bigint(8)|not null||identity|
+  col short_name|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col data|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  col template_pdf|varbinary(-1)|null|||
+  col template_file_name|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col layout_json|nvarchar(-1)|null|Latin1_General_100_CS_AS||
+  col updated_at|nvarchar(80)|not null|Latin1_General_100_CS_AS||
+  index pk_senders|unique|id|
+TABLE settings
+  col key|nvarchar(400)|not null|Latin1_General_100_CS_AS||
+  col value|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  index pk_settings|unique|key|
+TABLE user_settings
+  col user_name|nvarchar(512)|not null|Latin1_General_100_CI_AS||(original_login())
+  col key|nvarchar(400)|not null|Latin1_General_100_CS_AS||
+  col value|nvarchar(-1)|not null|Latin1_General_100_CS_AS||
+  index pk_user_settings|unique|user_name,key|
+VIEW v_absendefirmen
+    
+    CREATE VIEW ferdinand.v_absendefirmen AS
+    SELECT s.id,
+           s.short_name AS kurzname,
+           JSON_VALUE(s.data, '$.Address.Name') AS name,
+           JSON_VALUE(s.data, '$.Address.Line2') AS zusatz,
+           JSON_VALUE(s.data, '$.Address.Street') AS strasse,
+           JSON_VALUE(s.data, '$.Address.Postcode') AS plz,
+           JSON_VALUE(s.data, '$.Address.City') AS ort,
+           JSON_VALUE(s.data, '$.Address.CountryCode') AS land,
+           JSON_VALUE(s.data, '$.VatId') AS ust_idnr,
+           JSON_VALUE(s.data, '$.TaxNumber') AS steuernummer,
+           JSON_VALUE(s.data, '$.CommercialRegister') AS handelsregister,
+           JSON_VALUE(s.data, '$.Iban') AS iban,
+           JSON_VALUE(s.data, '$.Bic') AS bic,
+           JSON_VALUE(s.data, '$.BankName') AS bank,
+           JSON_VALUE(s.data, '$.ContactName') AS kontakt_name,
+           JSON_VALUE(s.data, '$.ContactPhone') AS kontakt_telefon,
+           JSON_VALUE(s.data, '$.ContactEmail') AS kontakt_email,
+           JSON_VALUE(s.data, '$.ElectronicAddress') AS e_rechnung_adresse,
+           CASE JSON_VALUE(s.data, '$.PriceMode') WHEN 'Net' THEN N'netto' ELSE N'brutto' END AS preisart,
+           TRY_CONVERT(datetimeoffset(7), s.updated_at) AS geaendert_am
+    FROM ferdinand.senders s;
+VIEW v_angebote
+    
+    CREATE VIEW ferdinand.v_angebote AS
+    SELECT i.id,
+           CASE i.status WHEN 'Draft' THEN N'Entwurf' WHEN 'Finalized' THEN N'Erstellt' ELSE N'Versendet' END AS status,
+           i.number AS angebotsnummer,
+           i.sender_id AS firma_id,
+           s.short_name AS firma_kurzname,
+           COALESCE(JSON_VALUE(i.sender_snapshot, '$.Address.Name'), JSON_VALUE(s.data, '$.Address.Name')) AS firma_name,
+           TRY_CONVERT(date, i.invoice_date, 23) AS angebotsdatum,
+           TRY_CONVERT(date, i.valid_until, 23) AS gueltig_bis,
+           i.recipient_id AS empfaenger_id,
+           JSON_VALUE(i.recipient, '$.CustomerNumber') AS kundennummer,
+           JSON_VALUE(i.recipient, '$.Address.Name') AS empfaenger_name,
+           JSON_VALUE(i.recipient, '$.Address.City') AS empfaenger_ort,
+           i.order_number AS bestellnummer,
+           i.buyer_reference AS ihre_referenz,
+           i.contact_person AS ansprechpartner,
+           i.seller_order_reference AS auftragsnummer,
+           i.intro_text AS einleitung,
+           i.payment_terms AS zahlungsbedingungen,
+           i.free_text AS freitext,
+           CASE i.price_mode WHEN 'Net' THEN N'netto' ELSE N'brutto' END AS preisart,
+           TRY_CONVERT(decimal(18, 2), i.gross_total) AS betrag_brutto,
+           CASE i.offer_decision WHEN 'Accepted' THEN N'angenommen' WHEN 'Rejected' THEN N'abgelehnt' END AS entscheidung,
+           CAST(CASE WHEN EXISTS (SELECT 1 FROM ferdinand.invoices r WHERE r.offer_id = i.id AND r.status <> 'Draft')
+                     THEN 1 ELSE 0 END AS bit) AS abgerechnet,
+           TRY_CONVERT(datetimeoffset(7), i.created_at) AS angelegt_am,
+           TRY_CONVERT(datetimeoffset(7), i.finalized_at) AS erstellt_am,
+           TRY_CONVERT(datetimeoffset(7), i.sent_at) AS versendet_am,
+           i.pdf_path AS ablagepfad
+    FROM ferdinand.invoices i
+    JOIN ferdinand.senders s ON s.id = i.sender_id
+    WHERE i.document_type = 'Offer';
+VIEW v_angebotspositionen
+    
+    CREATE VIEW ferdinand.v_angebotspositionen AS
+    SELECT l.invoice_id AS angebot_id,
+           i.number AS angebotsnummer,
+           l.position,
+           l.name AS bezeichnung,
+           l.description AS beschreibung,
+           TRY_CONVERT(decimal(18, 4), l.quantity) AS menge,
+           CASE l.unit_key WHEN 'STK' THEN N'Stk' WHEN 'TSD' THEN N'Tsd. Stk' WHEN 'STD' THEN N'Std' WHEN 'TAG' THEN N'Tag' WHEN 'KG' THEN N'kg' WHEN 'M' THEN N'm' WHEN 'M2' THEN N'm²' WHEN 'L' THEN N'l' WHEN 'PAU' THEN N'pauschal' ELSE l.unit_key END AS einheit,
+           l.unit_key AS einheit_code,
+           TRY_CONVERT(decimal(18, 4), l.gross_unit_price) AS einzelpreis,
+           CASE i.price_mode WHEN 'Net' THEN N'netto' ELSE N'brutto' END AS preisart,
+           l.tax_category AS steuerkategorie,
+           TRY_CONVERT(decimal(5, 2), l.tax_rate) AS steuersatz,
+           l.exemption_reason AS befreiungsgrund
+    FROM ferdinand.invoice_lines l
+    JOIN ferdinand.invoices i ON i.id = l.invoice_id
+    WHERE i.document_type = 'Offer';
+VIEW v_empfaenger
+    
+    CREATE VIEW ferdinand.v_empfaenger AS
+    SELECT r.id,
+           r.customer_number AS kundennummer,
+           r.name,
+           JSON_VALUE(r.data, '$.Address.Line2') AS zusatz,
+           JSON_VALUE(r.data, '$.Address.Street') AS strasse,
+           JSON_VALUE(r.data, '$.Address.Postcode') AS plz,
+           JSON_VALUE(r.data, '$.Address.City') AS ort,
+           JSON_VALUE(r.data, '$.Address.CountryCode') AS land,
+           JSON_VALUE(r.data, '$.VatId') AS ust_idnr,
+           JSON_VALUE(r.data, '$.DefaultContact') AS ansprechpartner,
+           JSON_VALUE(r.data, '$.ElectronicAddress') AS e_rechnung_adresse,
+           TRY_CONVERT(datetimeoffset(7), r.updated_at) AS geaendert_am
+    FROM ferdinand.recipients r;
+VIEW v_positionen
+    
+    CREATE VIEW ferdinand.v_positionen AS
+    SELECT l.invoice_id AS rechnung_id,
+           i.number AS rechnungsnummer,
+           l.position,
+           l.name AS bezeichnung,
+           l.description AS beschreibung,
+           TRY_CONVERT(decimal(18, 4), l.quantity) AS menge,
+           CASE l.unit_key WHEN 'STK' THEN N'Stk' WHEN 'TSD' THEN N'Tsd. Stk' WHEN 'STD' THEN N'Std' WHEN 'TAG' THEN N'Tag' WHEN 'KG' THEN N'kg' WHEN 'M' THEN N'm' WHEN 'M2' THEN N'm²' WHEN 'L' THEN N'l' WHEN 'PAU' THEN N'pauschal' ELSE l.unit_key END AS einheit,
+           l.unit_key AS einheit_code,
+           TRY_CONVERT(decimal(18, 4), l.gross_unit_price) AS einzelpreis,
+           CASE i.price_mode WHEN 'Net' THEN N'netto' ELSE N'brutto' END AS preisart,
+           l.tax_category AS steuerkategorie,
+           TRY_CONVERT(decimal(5, 2), l.tax_rate) AS steuersatz,
+           l.exemption_reason AS befreiungsgrund
+    FROM ferdinand.invoice_lines l
+    JOIN ferdinand.invoices i ON i.id = l.invoice_id
+    WHERE i.document_type = 'Invoice';
+VIEW v_rechnungen
+    
+    CREATE VIEW ferdinand.v_rechnungen AS
+    SELECT i.id,
+           CASE i.status WHEN 'Draft' THEN N'Entwurf' WHEN 'Finalized' THEN N'Finalisiert' ELSE N'Versendet' END AS status,
+           CASE WHEN i.kind = 'Invoice' THEN N'Rechnung' WHEN i.is_cancellation = 1 THEN N'Storno' ELSE N'Korrektur' END AS art,
+           i.number AS rechnungsnummer,
+           i.sender_id AS firma_id,
+           s.short_name AS firma_kurzname,
+           COALESCE(JSON_VALUE(i.sender_snapshot, '$.Address.Name'), JSON_VALUE(s.data, '$.Address.Name')) AS firma_name,
+           TRY_CONVERT(date, i.invoice_date, 23) AS rechnungsdatum,
+           TRY_CONVERT(date, i.service_date, 23) AS leistungsdatum,
+           TRY_CONVERT(date, i.service_period_start, 23) AS leistungszeitraum_von,
+           TRY_CONVERT(date, i.service_period_end, 23) AS leistungszeitraum_bis,
+           TRY_CONVERT(date, i.due_date, 23) AS faellig_am,
+           i.recipient_id AS empfaenger_id,
+           JSON_VALUE(i.recipient, '$.CustomerNumber') AS kundennummer,
+           JSON_VALUE(i.recipient, '$.Address.Name') AS empfaenger_name,
+           JSON_VALUE(i.recipient, '$.Address.Line2') AS empfaenger_zusatz,
+           JSON_VALUE(i.recipient, '$.Address.Street') AS empfaenger_strasse,
+           JSON_VALUE(i.recipient, '$.Address.Postcode') AS empfaenger_plz,
+           JSON_VALUE(i.recipient, '$.Address.City') AS empfaenger_ort,
+           JSON_VALUE(i.recipient, '$.Address.CountryCode') AS empfaenger_land,
+           JSON_VALUE(i.recipient, '$.VatId') AS empfaenger_ust_idnr,
+           JSON_VALUE(i.recipient, '$.ElectronicAddress') AS empfaenger_e_rechnung_adresse,
+           JSON_VALUE(i.delivery_address, '$.Name') AS lieferadresse_name,
+           JSON_VALUE(i.delivery_address, '$.Street') AS lieferadresse_strasse,
+           JSON_VALUE(i.delivery_address, '$.Postcode') AS lieferadresse_plz,
+           JSON_VALUE(i.delivery_address, '$.City') AS lieferadresse_ort,
+           i.order_number AS bestellnummer,
+           i.buyer_reference AS ihre_referenz,
+           i.contact_person AS ansprechpartner,
+           i.payment_terms AS zahlungsbedingungen,
+           i.free_text AS freitext,
+           i.corrected_invoice_id AS ursprungsrechnung_id,
+           i.corrected_invoice_number AS ursprungsrechnung_nummer,
+           TRY_CONVERT(date, i.corrected_invoice_date, 23) AS ursprungsrechnung_datum,
+           CASE i.price_mode WHEN 'Net' THEN N'netto' ELSE N'brutto' END AS preisart,
+           TRY_CONVERT(decimal(18, 2), i.gross_total) AS betrag_brutto,
+           t.netto AS betrag_netto,
+           t.ust AS betrag_ust,
+           TRY_CONVERT(datetimeoffset(7), i.created_at) AS erstellt_am,
+           TRY_CONVERT(datetimeoffset(7), i.finalized_at) AS finalisiert_am,
+           TRY_CONVERT(datetimeoffset(7), i.sent_at) AS versendet_am,
+           i.pdf_path AS ablagepfad,
+           CASE i.review_status WHEN 'InReview' THEN N'zur Prüfung' WHEN 'Approved' THEN N'freigegeben' END AS pruefstatus,
+           i.seller_order_reference AS auftragsnummer,
+           i.offer_id AS angebot_id
+    FROM ferdinand.invoices i
+    JOIN ferdinand.senders s ON s.id = i.sender_id
+    LEFT JOIN (SELECT invoice_id, SUM(TRY_CONVERT(decimal(18, 2), net)) AS netto, SUM(TRY_CONVERT(decimal(18, 2), tax)) AS ust
+               FROM ferdinand.invoice_totals GROUP BY invoice_id) t ON t.invoice_id = i.id
+    WHERE i.document_type = 'Invoice';
+VIEW v_rechnungssummen
+    
+    CREATE VIEW ferdinand.v_rechnungssummen AS
+    SELECT t.invoice_id AS rechnung_id,
+           i.number AS rechnungsnummer,
+           CASE WHEN i.kind = 'Invoice' THEN N'Rechnung' WHEN i.is_cancellation = 1 THEN N'Storno' ELSE N'Korrektur' END AS art,
+           t.tax_category AS steuerkategorie,
+           TRY_CONVERT(decimal(5, 2), t.tax_rate) AS steuersatz,
+           TRY_CONVERT(decimal(18, 2), t.net) AS netto,
+           TRY_CONVERT(decimal(18, 2), t.tax) AS ust,
+           TRY_CONVERT(decimal(18, 2), t.gross) AS brutto
+    FROM ferdinand.invoice_totals t
+    JOIN ferdinand.invoices i ON i.id = t.invoice_id
+    WHERE i.document_type = 'Invoice';
+deny DELETE ON OBJECT::ferdinand.audit_log TO ferdinand_benutzer
+deny DELETE ON OBJECT::ferdinand.schema_info TO ferdinand_benutzer
+deny INSERT ON OBJECT::ferdinand.schema_info TO ferdinand_benutzer
+deny UPDATE ON OBJECT::ferdinand.audit_log TO ferdinand_benutzer
+deny UPDATE ON OBJECT::ferdinand.schema_info TO ferdinand_benutzer
+grant DELETE ON SCHEMA::ferdinand TO ferdinand_benutzer
+grant INSERT ON SCHEMA::ferdinand TO ferdinand_benutzer
+grant SELECT ON OBJECT::ferdinand.v_absendefirmen TO ferdinand_auswertung
+grant SELECT ON OBJECT::ferdinand.v_angebote TO ferdinand_auswertung
+grant SELECT ON OBJECT::ferdinand.v_angebotspositionen TO ferdinand_auswertung
+grant SELECT ON OBJECT::ferdinand.v_empfaenger TO ferdinand_auswertung
+grant SELECT ON OBJECT::ferdinand.v_positionen TO ferdinand_auswertung
+grant SELECT ON OBJECT::ferdinand.v_rechnungen TO ferdinand_auswertung
+grant SELECT ON OBJECT::ferdinand.v_rechnungssummen TO ferdinand_auswertung
+grant SELECT ON SCHEMA::ferdinand TO ferdinand_benutzer
+grant UPDATE ON SCHEMA::ferdinand TO ferdinand_benutzer

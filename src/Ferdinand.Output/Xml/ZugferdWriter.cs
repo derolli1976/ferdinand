@@ -91,6 +91,8 @@ public sealed class ZugferdCsharpWriter : IEInvoiceWriter
         // --- Referenzen ---
         if (!string.IsNullOrWhiteSpace(inv.OrderNumber)) d.SetBuyerOrderReferenceDocument(inv.OrderNumber);
         if (!string.IsNullOrWhiteSpace(inv.BuyerReference)) d.ReferenceOrderNo = inv.BuyerReference; // BT-10
+        if (!string.IsNullOrWhiteSpace(inv.SellerOrderReference))
+            d.SellerOrderReferencedDocument = new SellerOrderReferencedDocument { ID = inv.SellerOrderReference }; // BT-14
         if (inv.Kind == InvoiceKind.Correction && !string.IsNullOrWhiteSpace(inv.CorrectedInvoiceNumber))
             d.AddInvoiceReferencedDocument(inv.CorrectedInvoiceNumber, inv.CorrectedInvoiceDate is { } cd ? Dt(cd) : null); // BT-25/26
 

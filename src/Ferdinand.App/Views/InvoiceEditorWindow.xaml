@@ -151,7 +151,7 @@
                             <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="40" /><ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
-                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                         </Grid.RowDefinitions>
                         <StackPanel Grid.ColumnSpan="4" Orientation="Horizontal">
                             <RadioButton Content="{Binding ServiceDateLabel}" AutomationProperties.Name="Leistungsdatum" IsChecked="{Binding UseServicePeriod, Converter={StaticResource InverseBool}}" />
@@ -168,6 +168,9 @@
                         <TextBlock Grid.Row="3" Text="{Binding BuyerReferenceLabel}" Style="{StaticResource FieldLabel}" />
                         <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding BuyerReference, UpdateSourceTrigger=PropertyChanged}"
                                  ToolTip="Referenz des Kunden (im XML: Käuferreferenz, BT-10 – bei Behörden die Leitweg-ID)" AutomationProperties.Name="Referenz" />
+                        <TextBlock Grid.Row="4" Text="{Binding SellerOrderReferenceLabel}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding SellerOrderReference, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Eigene Auftrags-, Job- oder Vorgangsnummer (im XML: Auftragsbestätigung des Verkäufers, BT-14)" AutomationProperties.Name="Unsere Auftragsnummer" />
                     </Grid>
                 </GroupBox>
 

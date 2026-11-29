@@ -497,10 +497,11 @@ public abstract class InvoiceRepositoryTests : IDisposable
     public void LockTrigger_CoversEveryInvoiceColumn()
     {
         // Schutz für spätere Migrationen: jede neue Spalte muss in die Sperrliste (InvoiceMapping.LockedColumns), aus der
-        // die Sperr-Trigger aller Datenbanken erzeugt werden
+        // die Sperr-Trigger aller Datenbanken erzeugt werden. Ausgenommen: Status und Versanddatum (Finalized → Sent) und
+        // die Entscheidung über ein Angebot – diese prüfen die Trigger gesondert.
         using var c = _db.Open();
         using var reader = c.ExecuteReader(_store.Raw("SELECT * FROM {invoices} WHERE 1 = 0;"));
-        var columns = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).Except(["status", "sent_at"]);
+        var columns = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).Except(["status", "sent_at", "offer_decision"]);
         Assert.Equal(columns.Order(), InvoiceMapping.LockedColumns.Order());
     }
 

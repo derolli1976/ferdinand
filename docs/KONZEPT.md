@@ -146,7 +146,7 @@ Daten dauerhaft an (Bildschirmfotos).
 | `senders` | Kürzel, Stammdaten als JSON (`SenderCompany` inkl. Preisart), Briefbogen (BLOB), Layout (JSON) |
 | `recipients` | Name (Suche), Stammdaten als JSON, `customer_number` (eindeutig ohne Groß-/Kleinschreibung; maßgeblich, nicht das JSON) |
 | `settings` | Schlüssel/Wert für alle Benutzer: `admin_pin` (PBKDF2-Hash), `recipients.highest_customer_number` |
-| `invoices` | Kopf, Status, Art, Preisart, Empfänger-Stand (JSON), Lieferanschrift, Bezug einer Korrektur, Zahlbetrag, Zeitstempel, `pdf_path` (relativ), `pdf_sha256`, `sender_snapshot` |
+| `invoices` | Rechnungen **und Angebote** (ab Schema 8, `document_type` `Invoice`/`Offer`): Kopf, Status, Art, Preisart, Empfänger-Stand (JSON), Lieferanschrift, Bezug einer Korrektur, Zahlbetrag, Zeitstempel, `pdf_path` (relativ), `pdf_sha256`, `sender_snapshot`; ab Schema 8 außerdem eigene Auftragsnummer (`seller_order_reference`, BT-14), bei Angeboten `valid_until`, `intro_text`, `offer_decision` (`Accepted`/`Rejected`), bei Rechnungen `offer_id` (aus welchem Angebot) und die Prüfung vor dem Finalisieren (`review_status` `InReview`/`Approved`, `approved_fingerprint`, `review_note`) |
 | `invoice_lines` | Position 1–3: Bezeichnung, Beschreibung, Menge, Einheit, Einzelpreis, Steuerkategorie, Satz, Befreiungsgrund |
 | `audit_log` | Bearbeitungsprotokoll (ab Schema 6): Zeitpunkt (UTC), Benutzer, Rechner, Art (`invoice`, `sender`, `recipient`, `setting`), Id, Bezeichnung zum Zeitpunkt der Aktion, Aktion, Änderungen (JSON); unveränderbar und nicht löschbar (Trigger, Meldung `audit_log_locked`) |
 | `invoice_totals` | Summen je Steuergruppe einer finalisierten Rechnung (ab Schema 7): Kategorie, Satz, Netto, USt, Brutto – vom Rechenkern beim Finalisieren in derselben Transaktion geschrieben, für ältere Rechnungen beim Start ergänzt (`CompleteTotals`, mehrere Sitzungen gleichzeitig unschädlich); unveränderlich (Trigger), bei SQL Server zusätzlich durch den Fremdschlüssel vor dem Löschen der Rechnung geschützt. Grundlage für Netto/USt in den Auswertungssichten |
@@ -159,28 +159,44 @@ Daten dauerhaft an (Bildschirmfotos).
 - Die Rechnung speichert eine Kopie des Empfängers; `recipient_id` dient nur der Wiederverwendung (kein FK).
 - Beim Finalisieren wird der Stand der Absendefirma als `sender_snapshot` gespeichert – spätere Stammdatenänderungen
   wirken nicht auf alte Rechnungen.
-- Eindeutig für Nicht-Entwürfe: `(sender_id, number)` und `pdf_path COLLATE NOCASE`.
+- Eindeutig für Nicht-Entwürfe: `(sender_id, document_type, number)` – Angebote haben einen eigenen Nummernkreis – und
+  `pdf_path COLLATE NOCASE` (über beide Belegarten).
+- **Prüfung vor dem Finalisieren** ist kein eigener Status: Eine Rechnung „zur Prüfung“ oder „freigegeben“ bleibt
+  `Draft` (änderbar, Nummer nicht reserviert; alle Abfragen, Indizes und Trigger mit `status <> 'Draft'` bleiben
+  richtig). „Freigegeben“ gilt nur für den Inhalt mit `approved_fingerprint`; so wird nur der freigegebene Stand
+  finalisiert (Ablauf in F3). Wer eingereicht und freigegeben hat, steht im Protokoll.
+- **Angebote** nutzen `Draft`/`Finalized`/`Sent` als Entwurf/erstellt/versendet; „abgerechnet“ wird nicht gespeichert,
+  sondern abgeleitet (eine nicht-Entwurfs-Rechnung mit `offer_id` = Angebot). Angebote sind nie Korrekturen, haben keine
+  `invoice_totals` und erscheinen nicht in Rechnungslisten, -suche und -auswertungen (`List(documentType: …)`).
+- Regeln über mehrere Spalten (Angebot ⇒ keine Korrektur, kein `offer_id`; Entscheidung nur bei erstellten Angeboten;
+  Prüfstatus nur bei Rechnungen) stehen bei SQLite als CHECK an der Spalte (eine Tabellenregel ließe sich nicht per
+  `ADD COLUMN` anfügen), bei SQL Server als benannte Tabellenregeln.
 
 ### 3.2 Unveränderlichkeit (GoBD)
 
-Trigger sperren Ändern und Löschen von Rechnungen und Positionen, sobald der Status nicht mehr `Draft` ist. Einzig
-erlaubter Übergang: `Finalized → Sent` mit gesetztem `sent_at`; ein Versanddatum lässt sich danach nicht mehr ändern.
+Trigger sperren Ändern und Löschen von Rechnungen und Positionen, sobald der Status nicht mehr `Draft` ist. Erlaubt
+sind nur: `Finalized → Sent` mit gesetztem `sent_at` (ein Versanddatum lässt sich danach nicht mehr ändern) und bei
+Angeboten das Setzen, Ändern oder Entfernen von `offer_decision` (ohne jede andere Änderung). Alle übrigen Spalten
+stehen in `InvoiceMapping.LockedColumns`; ein Test stellt sicher, dass jede neue Spalte dort landet.
 CHECK-Regeln verlangen für Nicht-Entwürfe Nummer, Snapshot, `finalized_at` und Hash. Löschen geht nur bei Entwürfen.
 
 ### 3.3 Betrieb und Schemaversion
 
 - **Kein WAL** (Standard-Journal) – WAL ist auf Netzlaufwerken und umgeleiteten Profilen unzuverlässig. Jede
   Verbindung: `synchronous=FULL`, `busy_timeout=5000`, Fremdschlüssel an, kein Pooling.
-- **Schemaversion 7** (`PRAGMA user_version`, ab 0.8.0; **ab 7 dieselbe Nummer wie bei SQL Server**).
-  `SqliteDatabase.EnsureCreated` legt eine neue Datei in einem Schritt an, öffnet Version 7 und stellt ältere
-  Datenbanken nach einer Sicherungskopie `ferdinand.db.v<alt>.bak` um: Version 6 (0.7.x) durch Anlegen von
-  `user_settings`, Version 5 (0.5.1–0.6.x) vorher zusätzlich durch `audit_log`, Version 4 (0.3.0) vorher zusätzlich
-  durch Spalte `price_mode` (alle Rechnungen brutto). Vorhandene Daten bekommen keine nachträglichen
+- **Schemaversion 8** (`PRAGMA user_version`, ab 0.9.0; **ab 7 dieselbe Nummer wie bei SQL Server**).
+  `SqliteDatabase.EnsureCreated` legt eine neue Datei in einem Schritt an, öffnet Version 8 und stellt ältere
+  Datenbanken nach einer Sicherungskopie `ferdinand.db.v<alt>.bak` um: Version 7 (0.8.x) durch neue Spalten (`ADD
+  COLUMN`, wörtlich gleich wie beim Anlegen; alle Belege werden Rechnungen), neuen Sperr-Trigger und Nummernindex je
+  Belegart; Version 6 (0.7.x) vorher durch Anlegen von `user_settings` und `invoice_totals`, Version 5 (0.5.1–0.6.x)
+  vorher zusätzlich durch `audit_log`, Version 4 (0.3.0) vorher zusätzlich durch Spalte `price_mode` (alle Rechnungen
+  brutto). Vorhandene Daten bekommen keine nachträglichen
   Protokolleinträge. Jede andere Version sowie den WAL-Modus lehnt sie mit `IncompatibleDatabaseException` ab
   (Meldung, Programmende).
 - `SchemaCompatibilityTests` vergleicht eine neu angelegte und je eine von Version 4 (`schema-v4.db`, SQL von 0.3.0),
-  5 (`schema-v5.db`, von 0.6.0 angelegt) und 6 (`schema-v6.db`, vom Stand 0.7.0 angelegt, mit Daten und Protokoll)
-  umgestellte Datenbank mit der Momentaufnahme `tests/Ferdinand.Data.Tests/schema-v7.txt`. Version 5 stimmte mit den
+  5 (`schema-v5.db`, von 0.6.0 angelegt), 6 (`schema-v6.db`, vom Stand 0.7.0 angelegt, mit Daten und Protokoll) und 7
+  (`schema-v7.db`, Schema 7, angelegt mit Stand b934fb2: versendete Rechnung, Korrektur mit Summen, Entwurf, Protokoll,
+  Benutzereinstellung) umgestellte Datenbank mit der Momentaufnahme `tests/Ferdinand.Data.Tests/schema-v8.txt`. Version 5 stimmte mit den
   Datenbanken überein, die 0.4.0 über die Kette Version 1 → Migrationen 2–5 angelegt hatte; so bleibt die Datenbank
   auf dem Terminal Server umstellbar.
 - **Regel für künftige Änderungen:** Strukturänderung nur mit neuer Schemaversion – **für beide Datenbanken
@@ -190,14 +206,17 @@ CHECK-Regeln verlangen für Nicht-Entwürfe Nummer, Snapshot, `finalized_at` und
 
 ### 3.4 SQL Server (`SqlServerSchema.cs`)
 
-Für den Mehrbenutzerbetrieb (bis 5 Benutzer, SQL Server ab 2019, Kompatibilitätsgrad 150). Schemaversion 7 (ab
-0.8.0, `user_settings`; gemeinsame Zählung mit SQLite, daher Sprung von 2 auf 7). Die IT stellt um mit Update-Skripten
-in `installer/sqlserver/`: `ferdinand-update-v2.sql` (1 → 2, Bearbeitungsprotokoll) und `ferdinand-update-v7.sql`
-(2 → 7), erzeugt aus `SqlServerSchema.UpdateScriptV2`/`UpdateScriptV7` über einen gemeinsamen Aufbau (`UpdateScript`:
-prüft die Ausgangsversion, `XACT_ABORT`, setzt die Version nur bei Erfolg, sonst vollständig zurückgenommen).
-Getestet gegen die eingefrorenen Einrichtungsskripte `tests/Ferdinand.Data.Tests/ferdinand-einrichtung-v1.sql` und
-`-v2.sql` sowie deren Momentaufnahmen (`sqlserver-schema-v1.txt`, `-v2.txt`); auch die Kette 1 → 2 → 7. Installer
-(`SQL\`) und Release liefern alle Skripte aus.
+Für den Mehrbenutzerbetrieb (bis 5 Benutzer, SQL Server ab 2019, Kompatibilitätsgrad 150). Schemaversion 8 (ab
+0.9.0; gemeinsame Zählung mit SQLite, daher Sprung von 2 auf 7). Die IT stellt um mit Update-Skripten in
+`installer/sqlserver/`: `ferdinand-update-v2.sql` (1 → 2, Bearbeitungsprotokoll), `ferdinand-update-v7.sql` (2 → 7)
+und `ferdinand-update-v8.sql` (7 → 8: Spalten und Regeln für Angebote, Prüfung und Auftragsnummer, Sperr-Trigger und
+Nummernindex neu, Sichten neu samt Leserechten), erzeugt aus `SqlServerSchema.UpdateScriptV2`/`V7`/`V8` über einen
+gemeinsamen Aufbau (`UpdateScript`: prüft die Ausgangsversion, `XACT_ABORT`, setzt die Version nur bei Erfolg – bei
+v8 geprüft über die neue Sicht `v_angebote` –, sonst vollständig zurückgenommen). Getestet gegen die eingefrorenen
+Einrichtungsskripte `tests/Ferdinand.Data.Tests/ferdinand-einrichtung-v1.sql`, `-v2.sql` und `-v7.sql` sowie deren
+Momentaufnahmen (`sqlserver-schema-v1.txt`, `-v2.txt`, `-v7.txt`); auch die Kette 1 → 2 → 7 → 8. Die Sichten von
+Schema 7 sind für `UpdateScriptV7` eingefroren (`ViewBatchesV7`). Trigger und Sichten ersetzt das Update per `DROP`
+und `CREATE` (die Momentaufnahme vergleicht ihren Text). Installer (`SQL\`) und Release liefern alle Skripte aus.
 
 - **Eigenes Schema `ferdinand`** in einer beliebigen, auch geteilten Datenbank; alle Abfragen nennen es ausdrücklich
   (`SqlDialect.Table`). Tabellen und Spalten wie bei SQLite, Beträge und Zeitpunkte als Text.
@@ -207,7 +226,9 @@ Getestet gegen die eingefrorenen Einrichtungsskripte `tests/Ferdinand.Data.Tests
   schreibgeschützt. Das Programm führt nie DDL aus; `SqlServerDatabase.EnsureCreated` prüft nur Schema und Version
   (`schema_info`) und meldet sonst „Einrichtungsskript“ bzw. „Update-Skript“ (`IncompatibleDatabaseException`).
 - **Auswertungssichten** (ab Schema 7, nur SQL Server; `SqlServerSchema.ViewBatches`): `v_rechnungen`,
-  `v_rechnungssummen`, `v_positionen`, `v_empfaenger`, `v_absendefirmen` – deutsche Spaltennamen, JSON-Inhalte als
+  `v_rechnungssummen`, `v_positionen` (ab Schema 8 nur Rechnungen; `v_rechnungen` mit `pruefstatus`, `auftragsnummer`
+  und `angebot_id` am Ende), `v_empfaenger`, `v_absendefirmen`, ab Schema 8 `v_angebote` (mit `gueltig_bis`,
+  `entscheidung` und abgeleitetem `abgerechnet`) und `v_angebotspositionen` – deutsche Spaltennamen, JSON-Inhalte als
   einzelne Spalten (`JSON_VALUE`), Datum/Zeitpunkt/Betrag per `TRY_CONVERT` als `date`, `datetimeoffset(7)`,
   `decimal`; Status, Art und Preisart als deutscher Text; Einheit als Bezeichnung (aus `Units.All`) und Code;
   Netto/USt aus `invoice_totals` (Entwürfe ohne). Korrekturen/Stornos positiv wie gespeichert. Rolle
@@ -234,7 +255,7 @@ Getestet gegen die eingefrorenen Einrichtungsskripte `tests/Ferdinand.Data.Tests
   lehnt Einträge mit anderem Benutzer ab (`THROW 50002, 'audit_log_locked'`), ein zweiter Ändern und Löschen. Die
   Rolle darf nur lesen und anfügen (`DENY UPDATE, DELETE`).
 - Momentaufnahmen der Struktur: `tests/Ferdinand.Data.Tests/sqlserver-schema-v1.txt` (Stand 0.6.x, für den
-  Update-Test) und `…-v2.txt`. Neu schreiben (auch Einrichtungs- und Update-Skript) mit Umgebungsvariable
+  Update-Test), `…-v2.txt`, `…-v7.txt` und die aktuelle `…-v8.txt`. Neu schreiben (auch Einrichtungs- und Update-Skript) mit Umgebungsvariable
   `FERDINAND_UPDATE_SNAPSHOTS=1`.
 
 ### 3.5 Mehrbenutzerbetrieb
@@ -782,6 +803,14 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-29 | Kundennummer, Fälligkeitsdatum und der Hinweis „Alle Beträge in Euro inkl. Umsatzsteuer“ im PDF ausblendbar (Vorgabe: angezeigt); XML unverändert | keine Pflichtangaben auf dem PDF; Steuersatz kann in der Endbetragszeile stehen |
 | 2026-11-29 | Einheit „1000 Stück“ wahlweise als Menge in Stück ohne Einheit anzeigen (Preis je 1000), nur PDF | gewohnte Darstellung „Auflage 57.556 / Preis o/oo“; Rechnung und XML unverändert |
 | 2026-11-29 | Neues Rechnungsfeld „Unsere Auftragsnummer“ (Beschriftung umbenennbar, XML BT-14), Spalte mit Schemaversion 8 (F2); F1 bereitet das Layout vor | Beispielrechnung „Unsere Jobnummer“ |
+| 2026-11-29 | Prüfstatus als eigene Spalte `review_status`; die Rechnung bleibt dabei `Draft`. „Freigegeben“ ist an den Inhalt gebunden (`approved_fingerprint`) | `status` unverändert: keine Neuanlage der Tabelle in SQLite, alle Abfragen, Indizes und Sperr-Trigger bleiben richtig; jede Änderung nach der Freigabe fällt automatisch auf „zur Prüfung“ zurück |
+| 2026-11-29 | „Abgerechnet“ eines Angebots wird abgeleitet (finalisierte Rechnung mit `offer_id`), nicht gespeichert; die Entscheidung des Kunden ist nach dem Erstellen die einzige änderbare Spalte, auch nachträglich änderbar und zurücknehmbar (Protokoll hält jede Änderung fest) | gesperrte Angebote nicht anfassen; Fehlbedienung bei der Entscheidung korrigierbar |
+| 2026-11-29 | Ein Angebot bleibt „abgerechnet“, auch wenn die daraus erzeugte Rechnung storniert wird; für eine neue Rechnung wird aus dem Angebot erneut eine angelegt | es zählt, dass aus dem Angebot eine Rechnung entstanden ist |
+| 2026-11-29 | Ablage der Angebote: `<Ablage>\<Firma>\Angebote\<Jahr>\<Nummer>.pdf` | getrennt von den Rechnungen; Pfade bleiben über beide Belegarten eindeutig |
+| 2026-11-29 | Test von 0.8 auf dem Terminal Server entfällt; getestet wird 0.9.0 nach F5 mit einem Update 7 → 8 | eine Umstellung für die IT statt zwei |
+| 2026-11-29 | Angebote im Protokoll als Art `invoice` (Belegart steht in den Feldern) | die CHECK-Regel von `audit_log` bliebe sonst nur über eine Neuanlage der unveränderlichen Tabelle änderbar |
+| 2026-11-29 | Auswertungssichten: `v_rechnungen`, `v_rechnungssummen`, `v_positionen` nur mit Rechnungen (Spalten nur angefügt), neue Sichten `v_angebote`, `v_angebotspositionen` | Auswertungen sollen keine Angebote als Umsatz zählen; Schnittstelle bleibt abwärtsverträglich |
+| 2026-11-29 | Schemaversion 8 für Prüfung, Angebot und Auftragsnummer in einem Schritt (F2); bis zum Release von 0.9.0 darf Version 8 noch ergänzt werden | eine Umstellung für die IT; F3/F4 können noch Kleinigkeiten nachziehen |
 | 2026-11-29 | Reihenfolge: zuerst Layout (ohne Schemaänderung), dann Prüfstatus und Angebot gemeinsam mit Schemaversion 8 | Layout schnell vorzeigbar; nur eine Schemaänderung für beide Datenbanken |
 | 2026-11-29 | Prüfablauf: Entwurf → zur Prüfung → freigegeben → finalisiert; eigener Status „freigegeben“; jede Änderung an einer Rechnung „zur Prüfung“ oder „freigegeben“ setzt sie auf „zur Prüfung“; Zurückweisen mit Begründung → Entwurf; Prüfung je Absendefirma einschaltbar (Vorgabe aus), gilt auch für Storno und Korrekturen, nicht für Angebote | Vier-Augen-Prinzip des Kunden; finalisiert wird nur der freigegebene Stand |
 | 2026-11-29 | In „zur Prüfung“ darf direkt geändert werden (Status bleibt, Protokoll); eigene Rechnungen dürfen freigegeben werden, mit gelbem Hinweis „von Ihnen selbst eingereicht“ | kleine Korrekturen ohne Umweg über den Entwurf; Regel „anderer Benutzer“ später an einer Stelle nachrüstbar |
@@ -803,6 +832,21 @@ Schätzung 11–17 PT). Das Tutorial-Video pausiert so lange.
 | F5 | Anleitungen, Bildschirmfotos, Version, Prüfliste Terminal Server | 1–2 PT |
 
 Offen bis F4: Bezug auf das Angebot im XML (kein passendes Pflichtfeld; ggf. Freitext) und Ablageordner der Angebote.
+
+**Stand 2026-11-29 (F2):** Schemaversion 8 für beide Datenbanken erledigt (Kapitel 3.1–3.4): Spalten für Angebote,
+Prüfung und eigene Auftragsnummer, Sperr-Trigger mit Angebotsentscheidung, Nummern je Belegart, Migration SQLite 7 → 8
+(Fixture `schema-v7.db`), `ferdinand-update-v8.sql` (eingefrorenes Einrichtungsskript v7), Sichten, Momentaufnahmen.
+Rechnungslisten, -suche, Nummernprüfung, Summen und Korrekturen schließen Angebote aus. „Unsere Auftragsnummer“
+(BT-14) durchgängig: Maske, PDF (Informationsblock bzw. Bezugszeile, Beschriftung änderbar), Suche, Listenspalte,
+Protokoll, XML (mit Mustang geprüft); damit gibt die Vorlage „Bezugszeile“ die Beispielrechnung auch senkrecht genau
+wieder. Noch ohne Oberfläche für Prüfung und Angebote (F3/F4).
+
+Regeln für F3 (aus F2): Der Fingerabdruck der Freigabe wird über den Inhalt ohne `ReviewStatus`,
+`ApprovedFingerprint`, `ReviewNote` und `OfferDecision` gebildet (sonst änderte das Setzen der Freigabe den Wert, mit
+dem verglichen wird). Speichern einer freigegebenen Rechnung mit anderem Inhalt setzt `review_status` zurück auf
+`InReview` (die Sicht `v_rechnungen.pruefstatus` liest nur die Spalte); Finalisieren prüft zusätzlich den
+Fingerabdruck. Für F4: Ablage unter `<Ablage>\<Firma>\Angebote\<Jahr>\`; Löschen eines Angebotsentwurfs, auf den ein Rechnungsentwurf verweist (Fremdschlüssel →
+verständliche Meldung); beim Finalisieren eines Angebots kein XML erzeugen.
 
 **Stand 2026-11-29:** F1 erledigt (Kapitel 8.3/8.4, Version 0.9.0); Anleitung und Bildschirmfotos folgen später (auf Wunsch des Nutzers zurückgestellt). Die Vorlage „Bezugszeile“
 gibt die Beispielrechnung des Kunden waagerecht mit bis zu 0,6 mm Abweichung wieder, senkrecht bis zur Bezugszeile
@@ -826,9 +870,9 @@ Bildschirmfotos folgen mit S4). S2 erledigt einschließlich der gemeinsamen **Sc
 mit Sicherung `v6.bak`, SQL Server 2 → 7 mit `ferdinand-update-v7.sql`, Momentaufnahmen, Anleitungen). S3 erledigt
 (ebenfalls in Version 7): `invoice_totals` in beiden Datenbanken, fünf Auswertungssichten und Rolle
 `ferdinand_auswertung` bei SQL Server, Abschnitt „Auswertungen“ in der Einrichtung. S4 erledigt: alle
-Bildschirmfotos neu (zusätzlich „Spalten auswählen“), Version 0.8.0. **Offen: Test auf dem Terminal Server** nach
-`docs/TESTPLAN-0.8.md` (Update von 0.7.0 auf beiden Wegen, Suche, Spalten mit zwei Benutzern, Auswertungen); die
-Prüfliste wird danach entfernt.
+Bildschirmfotos neu (zusätzlich „Spalten auswählen“), Version 0.8.0. Der Test von 0.8 auf dem Terminal Server
+entfällt (Entscheidung 2026-11-29); seine Inhalte (Suche, Spalten mit zwei Benutzern, Auswertungen) gehen in die
+Prüfliste für 0.9.0 (F5) ein.
 
 **Tutorial-Video** (Entscheidungen 2026-11-27 in Kapitel 12; Schätzung 4,5–5 PT):
 

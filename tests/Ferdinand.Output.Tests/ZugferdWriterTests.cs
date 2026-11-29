@@ -134,6 +134,15 @@ public class ZugferdWriterTests
     }
 
     [Fact]
+    public void SellerOrderReference_IsWrittenAsBT14_OnlyWhenSet()
+    {
+        var inv = Invoice("RE-1", Line("x", 1, "STK", 1));
+        var with = Xml(inv with { SellerOrderReference = "11330-25-001" });
+        Assert.Equal("11330-25-001", with.Descendants(Ram + "SellerOrderReferencedDocument").Single().Element(Ram + "IssuerAssignedID")!.Value);
+        Assert.Empty(Xml(inv).Descendants(Ram + "SellerOrderReferencedDocument"));
+    }
+
+    [Fact]
     public void ServicePeriod_IsWrittenAsBillingPeriod()
     {
         var x = Xml(All().Single(c => c.Name == "zeitraum").Invoice);

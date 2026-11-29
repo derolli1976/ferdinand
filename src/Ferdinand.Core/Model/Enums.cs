@@ -41,11 +41,48 @@ public enum CorrectionState
     Cancelled,
 }
 
+/// <summary>
+/// Bearbeitungsstand. Bei Angeboten: Entwurf, erstellt (<see cref="Finalized"/>, PDF erzeugt und gesperrt), versendet.
+/// Die Prüfung vor dem Finalisieren ist kein eigener Status: Rechnungen zur Prüfung oder freigegeben bleiben Entwürfe
+/// (<see cref="ReviewStatus"/>).
+/// </summary>
 public enum InvoiceStatus
 {
     Draft,
     Finalized,
     Sent,
+}
+
+/// <summary>Belegart (Spalte <c>document_type</c>): Rechnung (mit E-Rechnung) oder Angebot (nur PDF).</summary>
+public enum DocumentType
+{
+    Invoice,
+    Offer,
+}
+
+/// <summary>
+/// Prüfung einer Rechnung vor dem Finalisieren (Vier-Augen-Prinzip). Nur bei Entwürfen von Bedeutung; der Entwurf
+/// bleibt dabei änderbar.
+/// </summary>
+public enum ReviewStatus
+{
+    /// <summary>Keine Prüfung angefordert (normaler Entwurf).</summary>
+    None,
+    /// <summary>Zur Prüfung eingereicht.</summary>
+    InReview,
+    /// <summary>
+    /// Freigegeben – gilt nur für den Stand mit <see cref="Invoice.ApprovedFingerprint"/>; jede Änderung macht daraus
+    /// wieder „zur Prüfung“.
+    /// </summary>
+    Approved,
+}
+
+/// <summary>Entscheidung des Kunden über ein erstelltes Angebot (von Hand gesetzt).</summary>
+public enum OfferDecision
+{
+    None,
+    Accepted,
+    Rejected,
 }
 
 /// <summary>

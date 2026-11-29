@@ -27,7 +27,7 @@ public enum LayoutKind
 public sealed record LayoutLabels
 {
     public const string DefaultOrderNumber = "Ihre Bestellung", DefaultBuyerReference = "Ihre Referenz",
-        DefaultServiceDate = "Leistungsdatum", DefaultSellerVatId = "Unsere USt-IdNr.", DefaultNetTotal = "Nettobetrag",
+        DefaultServiceDate = "Leistungsdatum", DefaultSellerOrderReference = "Unsere Auftragsnummer", DefaultSellerVatId = "Unsere USt-IdNr.", DefaultNetTotal = "Nettobetrag",
         DefaultPositionHeader = "Pos.", DefaultNameHeader = "Bezeichnung", DefaultQuantityHeader = "Menge",
         DefaultTaxHeader = "USt", DefaultTotalHeader = "Gesamt", DefaultContactPrefix = "z. Hd.";
 
@@ -37,6 +37,7 @@ public sealed record LayoutLabels
     public string? OrderNumber { get; init; }
     public string? BuyerReference { get; init; }
     public string? ServiceDate { get; init; }
+    public string? SellerOrderReference { get; init; }
     public string? SellerVatId { get; init; }
     /// <summary>Vor dem Ansprechpartner im Anschriftfeld („z. Hd.“); leer = nur der Name.</summary>
     public string? ContactPrefix { get; init; }
@@ -60,6 +61,7 @@ public sealed record LayoutLabels
     internal IEnumerable<(string Name, string? Value)> Required() =>
     [
         ("Bestellnummer", OrderNumber), ("Referenz", BuyerReference), ("Leistungsdatum", ServiceDate),
+        ("Unsere Auftragsnummer", SellerOrderReference),
         ("Eigene USt-IdNr.", SellerVatId), ("Nettobetrag", NetTotal), ("Endbetrag", GrandTotal), ("Steuerzeile", TaxLine),
     ];
 

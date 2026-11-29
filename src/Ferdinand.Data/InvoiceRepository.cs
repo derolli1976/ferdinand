@@ -58,7 +58,7 @@ public sealed partial class InvoiceRepository(Database db)
     private static readonly string[] AuditIgnored =
         ["Id", "Status", "CreatedAt", "FinalizedAt", "SentAt", "SenderSnapshot", "PdfPath", "PdfSha256", "RecipientId", "Recipient.Id",
          "Recipient.DefaultContact", // Spiegel von ContactPerson (die Maske überträgt den Ansprechpartner), sonst doppelt
-         "Recipient.RowVersion"]; // RecipientId: interne Verknüpfung, Kundennummer und Name stehen im Protokoll
+         "Recipient.RowVersion", "ApprovedFingerprint"]; // RecipientId: interne Verknüpfung, Kundennummer und Name stehen im Protokoll
 
     private static IReadOnlyList<AuditChange> Changes(Invoice? before, Invoice? after) => AuditDiff.Changes(before, after, AuditIgnored);
 
@@ -127,6 +127,8 @@ public sealed partial class InvoiceRepository(Database db)
         {
             Id = 0, Number = null, InvoiceDate = invoiceDate, SenderSnapshot = null,
             FinalizedAt = null, SentAt = null, PdfPath = null, PdfSha256 = null,
+            OfferId = null, OfferDecision = OfferDecision.None, // die Kopie stammt nicht aus dem Angebot
+            ReviewStatus = ReviewStatus.None, ApprovedFingerprint = null, ReviewNote = null,
         }, AuditActions.Duplicated, out _, AuditLabel(src));
     }
 
@@ -137,6 +139,8 @@ public sealed partial class InvoiceRepository(Database db)
     public long CreateCorrection(long originalId, DateOnly invoiceDate, bool cancellation = false)
     {
         var src = Get(originalId) ?? throw new KeyNotFoundException($"Rechnung {originalId} nicht gefunden.");
+        if (src.DocumentType != DocumentType.Invoice)
+            throw new InvalidOperationException("Ein Angebot kann nicht korrigiert oder storniert werden.");
         if (src.Status == InvoiceStatus.Draft)
             throw new InvalidOperationException("Ein Entwurf kann nicht korrigiert werden – bitte direkt bearbeiten.");
         if (src.Kind == InvoiceKind.Correction)
@@ -151,7 +155,8 @@ public sealed partial class InvoiceRepository(Database db)
         {
             Id = 0, Kind = InvoiceKind.Correction, Number = null, InvoiceDate = invoiceDate,
             CorrectedInvoiceId = originalId, IsCancellation = cancellation,
-            CorrectedInvoiceNumber = src.Number, CorrectedInvoiceDate = src.InvoiceDate,
+            CorrectedInvoiceNumber = src.Number, CorrectedInvoiceDate = src.InvoiceDate, OfferId = null,
+            ReviewStatus = ReviewStatus.None, ApprovedFingerprint = null, ReviewNote = null,
             PaymentTerms = CorrectionTexts.RefundNote, DueDate = null, // Zahlungsziel gilt nicht für die Korrektur
             FreeText = null, // z. B. „Vielen Dank für Ihren Auftrag“ passt nicht zu einer Korrektur
             SenderSnapshot = null, FinalizedAt = null, SentAt = null, PdfPath = null, PdfSha256 = null,
@@ -244,7 +249,7 @@ public sealed partial class InvoiceRepository(Database db)
                                         pdf_sha256 = @pdfSha256, finalized_at = @finalizedAt
                     WHERE id = @id;
                     """, new { id, snapshot = DbText.ToJson(senderSnapshot), pdfPath, pdfSha256, finalizedAt = DbText.Time(finalizedAt) }, tx);
-                WriteTotals(c, tx, id, current);
+                if (current.DocumentType == DocumentType.Invoice) WriteTotals(c, tx, id, current); // Auswertungen nur für Rechnungen
             }
             catch (DbException ex) when (Sql.IsDuplicatePdfPath(ex))
             {
@@ -290,7 +295,8 @@ public sealed partial class InvoiceRepository(Database db)
         using (var c = db.Open())
             missing = c.Query<long>($"""
                 SELECT i.id FROM {Sql.Invoices} i
-                WHERE i.status <> 'Draft' AND NOT EXISTS (SELECT 1 FROM {Sql.InvoiceTotals} t WHERE t.invoice_id = i.id);
+                WHERE i.status <> 'Draft' AND i.document_type = 'Invoice'
+                  AND NOT EXISTS (SELECT 1 FROM {Sql.InvoiceTotals} t WHERE t.invoice_id = i.id);
                 """).ToList();
         var done = 0;
         foreach (var invoice in GetMany(missing).Values)
@@ -402,12 +408,16 @@ public sealed partial class InvoiceRepository(Database db)
     /// <summary>
     /// Rechnungsliste, neueste zuerst; <paramref name="limit"/> &lt; 0 = alle (Export). <paramref name="search"/>: alle
     /// Wörter müssen vorkommen (Kopfdaten, Empfänger, Positionen, Datum, Betrag – siehe <see cref="InvoiceSearch"/>).
+    /// Nur Belege der <paramref name="documentType"/> (Vorgabe: Rechnungen).
     /// </summary>
     public IReadOnlyList<InvoiceSummary> List(InvoiceStatus? status = null, long? senderId = null, string? search = null, int limit = 500,
-        long? recipientId = null)
+        long? recipientId = null, DocumentType documentType = DocumentType.Invoice)
     {
         using var c = db.Open();
-        var args = new DynamicParameters(new { status = status?.ToString(), senderId, recipientId, limit = SqlDialect.LimitValue(limit) });
+        var args = new DynamicParameters(new
+        {
+            status = status?.ToString(), senderId, recipientId, limit = SqlDialect.LimitValue(limit), documentType = documentType.ToString(),
+        });
         var searchCondition = InvoiceSearch.Condition(Sql, InvoiceSearch.Parse(search), args);
         // Korrekturstand aller Rechnungen in einem Durchgang (statt drei Unterabfragen je Zeile)
         return c.Query<SummaryRow>($"""
@@ -421,7 +431,8 @@ public sealed partial class InvoiceRepository(Database db)
                            FROM {Sql.Invoices}
                            WHERE corrected_invoice_id IS NOT NULL AND status <> 'Draft'
                            GROUP BY corrected_invoice_id) x ON x.corrected_invoice_id = i.id
-                WHERE (@status IS NULL OR i.status = @status)
+                WHERE i.document_type = @documentType
+                  AND (@status IS NULL OR i.status = @status)
                   AND (@senderId IS NULL OR i.sender_id = @senderId)
                   AND (@recipientId IS NULL OR i.recipient_id = @recipientId){searchCondition}
                 ORDER BY i.invoice_date DESC, i.id DESC
@@ -431,12 +442,17 @@ public sealed partial class InvoiceRepository(Database db)
             .ToList();
     }
 
-    /// <summary>Prüft, ob die Nummer für die Absendefirma schon in einer nicht-Entwurfsrechnung vergeben ist.</summary>
-    public bool NumberExists(long senderId, string number)
+    /// <summary>
+    /// Prüft, ob die Nummer für die Absendefirma schon in einem nicht-Entwurf derselben Belegart vergeben ist (Angebote
+    /// haben einen eigenen Nummernkreis).
+    /// </summary>
+    public bool NumberExists(long senderId, string number, DocumentType documentType = DocumentType.Invoice)
     {
         using var c = db.Open();
-        return c.ExecuteScalar<long>($"SELECT CAST(COUNT(*) AS bigint) FROM {Sql.Invoices} WHERE sender_id = @senderId AND number = @number AND status <> 'Draft';",
-            new { senderId, number = number.Trim() }) > 0;
+        return c.ExecuteScalar<long>($"""
+            SELECT CAST(COUNT(*) AS bigint) FROM {Sql.Invoices}
+            WHERE sender_id = @senderId AND document_type = @documentType AND number = @number AND status <> 'Draft';
+            """, new { senderId, number = number.Trim(), documentType = documentType.ToString() }) > 0;
     }
 
     /// <summary>

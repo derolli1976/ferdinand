@@ -16,6 +16,7 @@ internal static class InvoiceMapping
         "service_date", "service_period_start", "service_period_end", "order_number", "buyer_reference",
         "contact_person", "corrected_invoice_number", "corrected_invoice_date", "payment_terms", "due_date",
         "free_text", "gross_total", "corrected_invoice_id", "is_cancellation", "price_mode",
+        "document_type", "seller_order_reference", "valid_until", "intro_text", "offer_id",
     ];
 
     /// <summary>
@@ -29,11 +30,16 @@ internal static class InvoiceMapping
         "order_number", "buyer_reference", "contact_person", "corrected_invoice_number", "corrected_invoice_date",
         "payment_terms", "due_date", "free_text", "gross_total", "created_at", "finalized_at", "pdf_path", "pdf_sha256",
         "corrected_invoice_id", "is_cancellation", "price_mode",
+        "document_type", "seller_order_reference", "valid_until", "intro_text", "offer_id", "review_status", "approved_fingerprint",
+        "review_note",
     ];
 
-    /// <summary>Beim Ändern eines Entwurfs: ohne Art und Bezug (BT-25/26 bleiben für Korrekturen zu Altrechnungen änderbar).</summary>
+    /// <summary>
+    /// Beim Ändern eines Entwurfs: ohne Belegart, Art und Bezüge (BT-25/26 bleiben für Korrekturen zu Altrechnungen
+    /// änderbar). Prüfstatus und Angebotsentscheidung ändern eigene Abläufe.
+    /// </summary>
     public static readonly string[] UpdateColumns =
-        HeaderColumns.Except(["kind", "corrected_invoice_id", "is_cancellation"]).ToArray();
+        HeaderColumns.Except(["kind", "corrected_invoice_id", "is_cancellation", "document_type", "offer_id"]).ToArray();
 
     /// <summary>
     /// Spalten einer Position. Die Spalte <c>gross_unit_price</c> enthält den Einzelpreis in der Preisart der Rechnung
@@ -71,6 +77,15 @@ internal static class InvoiceMapping
         GrossTotal = DbText.Dec(InvoiceCalculator.Calculate(i).GrossTotal),
         PriceMode = i.PriceMode.ToString(),
         CreatedAt = DbText.Time(i.CreatedAt)!,
+        DocumentType = i.DocumentType.ToString(),
+        SellerOrderReference = DbText.NullIfBlank(i.SellerOrderReference),
+        ValidUntil = DbText.Date(i.ValidUntil),
+        IntroText = DbText.NullIfBlank(i.IntroText),
+        OfferId = i.DocumentType == DocumentType.Invoice ? i.OfferId : null,
+        OfferDecision = i.OfferDecision == Core.Model.OfferDecision.None ? null : i.OfferDecision.ToString(),
+        ReviewStatus = i.ReviewStatus == Core.Model.ReviewStatus.None ? null : i.ReviewStatus.ToString(),
+        ApprovedFingerprint = i.ApprovedFingerprint,
+        ReviewNote = DbText.NullIfBlank(i.ReviewNote),
     };
 
     /// <summary>Parameter zum Einfügen einer Position (Spalten siehe <see cref="LineColumns"/>).</summary>
@@ -113,6 +128,15 @@ internal static class InvoiceMapping
         SentAt = DbText.Time(r.SentAt),
         PdfPath = r.PdfPath,
         PdfSha256 = r.PdfSha256,
+        DocumentType = Enum.Parse<DocumentType>(r.DocumentType),
+        SellerOrderReference = r.SellerOrderReference,
+        ValidUntil = DbText.Date(r.ValidUntil),
+        IntroText = r.IntroText,
+        OfferId = r.OfferId,
+        OfferDecision = r.OfferDecision is null ? Core.Model.OfferDecision.None : Enum.Parse<OfferDecision>(r.OfferDecision),
+        ReviewStatus = r.ReviewStatus is null ? Core.Model.ReviewStatus.None : Enum.Parse<ReviewStatus>(r.ReviewStatus),
+        ApprovedFingerprint = r.ApprovedFingerprint,
+        ReviewNote = r.ReviewNote,
     };
 
     public static InvoiceLine FromRow(LineRow r) => new()
@@ -140,7 +164,7 @@ internal static class InvoiceMapping
             new InvoiceListDetails(DbText.Date(r.ServiceDate), DbText.Date(r.ServicePeriodStart), DbText.Date(r.ServicePeriodEnd),
                 DbText.Date(r.DueDate), r.OrderNumber, r.BuyerReference, r.ContactPerson, r.PaymentTerms,
                 DbText.FromJson<Address>(r.DeliveryAddress), DbText.Date(r.CorrectedInvoiceDate), Enum.Parse<PriceMode>(r.PriceMode),
-                DbText.Time(r.CreatedAt)!.Value, DbText.Time(r.FinalizedAt)));
+                DbText.Time(r.CreatedAt)!.Value, DbText.Time(r.FinalizedAt), r.SellerOrderReference));
     }
 
     public static LineSuggestion ToSuggestion(SuggestionRow r)
@@ -184,6 +208,15 @@ internal class InvoiceRow
     public string? SentAt { get; set; }
     public string? PdfPath { get; set; }
     public string? PdfSha256 { get; set; }
+    public string DocumentType { get; set; } = nameof(Core.Model.DocumentType.Invoice);
+    public string? SellerOrderReference { get; set; }
+    public string? ValidUntil { get; set; }
+    public string? IntroText { get; set; }
+    public long? OfferId { get; set; }
+    public string? OfferDecision { get; set; }
+    public string? ReviewStatus { get; set; }
+    public string? ApprovedFingerprint { get; set; }
+    public string? ReviewNote { get; set; }
 }
 
 /// <summary>Rechnung mit dem Korrekturstand aus den finalisierten Korrekturen (Rechnungsliste).</summary>

@@ -330,6 +330,7 @@
                     <DataGridTextColumn Header="Fällig am" local:ListColumn.Key="due_date" Binding="{Binding DueDate}" SortMemberPath="Summary.Details.DueDate" Width="Auto" MinWidth="32" />
                     <DataGridTextColumn Header="Bestellnummer" local:ListColumn.Key="order_number" Binding="{Binding OrderNumber}" Width="Auto" MinWidth="32" />
                     <DataGridTextColumn Header="Ihre Referenz" local:ListColumn.Key="buyer_reference" Binding="{Binding BuyerReference}" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Unsere Auftragsnr." local:ListColumn.Key="seller_order_reference" Binding="{Binding SellerOrderReference}" Width="Auto" MinWidth="32" />
                     <DataGridTextColumn Header="Ansprechpartner" local:ListColumn.Key="contact_person" Binding="{Binding ContactPerson}" Width="Auto" MinWidth="32" />
                     <DataGridTextColumn Header="Zahlungsbedingungen" local:ListColumn.Key="payment_terms" Binding="{Binding PaymentTerms}" Width="200" MinWidth="32" />
                     <DataGridTextColumn Header="Lieferadresse" local:ListColumn.Key="delivery_address" Binding="{Binding DeliveryAddress}" Width="220" MinWidth="32" />

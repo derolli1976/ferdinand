@@ -29,7 +29,7 @@ public static class CorrectionRules
             Error(nameof(Invoice.CorrectedInvoiceId), "Die Ursprungsrechnung wurde nicht gefunden.");
             return issues;
         }
-        if (original.Status == InvoiceStatus.Draft || original.Kind != InvoiceKind.Invoice)
+        if (original.Status == InvoiceStatus.Draft || original.Kind != InvoiceKind.Invoice || original.DocumentType != DocumentType.Invoice)
             Error(nameof(Invoice.CorrectedInvoiceId), "Korrigiert werden können nur finalisierte Rechnungen (keine Korrekturen).");
         if (original.SenderId != correction.SenderId)
             Error(nameof(Invoice.SenderId), "Die Absendefirma muss die der Ursprungsrechnung sein.");

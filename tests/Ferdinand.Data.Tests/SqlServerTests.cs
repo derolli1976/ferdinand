@@ -153,8 +153,9 @@ public sealed class SqlServerTests
             Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM ferdinand.senders;"));
         }
 
-        // weiter auf 7: 0.6.x → 0.8.0 mit beiden Skripten nacheinander
+        // weiter auf 7 und 8: 0.6.x → aktuell mit allen Skripten nacheinander
         db.RunScript(SqlServerSchema.UpdateScriptV7());
+        db.RunScript(SqlServerSchema.UpdateScriptV8());
         db.Db.EnsureCreated();
         MatchesSnapshot(Dump(db.ConnectionString), RepoFile("tests", "Ferdinand.Data.Tests", $"sqlserver-schema-v{SqlServerSchema.Version}.txt"));
     }
@@ -262,9 +263,8 @@ public sealed class SqlServerTests
     }
 
     [Fact]
-    public void UpdateScriptV7_TurnsVersion2_IntoExactlyANewVersion7Database_KeepingData()
+    public void UpdateScriptV7_TurnsVersion2_IntoExactlyAVersion7Database_KeepingData()
     {
-        Assert.Equal(7, SqlServerSchema.Version);
         Assert.Equal(SqliteSchema.Version, SqlServerSchema.Version); // gemeinsame Zählung ab 7
         using var db = Version2Database();
         Assert.Equal(File.ReadAllText(RepoFile("tests", "Ferdinand.Data.Tests", "sqlserver-schema-v2.txt")).Replace("\r\n", "\n"),
@@ -277,8 +277,9 @@ public sealed class SqlServerTests
 
         db.RunScript(SqlServerSchema.UpdateScriptV7());
 
-        db.Db.EnsureCreated();
-        MatchesSnapshot(Dump(db.ConnectionString), RepoFile("tests", "Ferdinand.Data.Tests", $"sqlserver-schema-v{SqlServerSchema.Version}.txt"));
+        // genau die Struktur, die das eingefrorene Einrichtungsskript der Version 7 (0.8.x) anlegt
+        Assert.Equal(File.ReadAllText(RepoFile("tests", "Ferdinand.Data.Tests", "sqlserver-schema-v7.txt")).Replace("\r\n", "\n"),
+                     Dump(db.ConnectionString));
         using var c = new SqlConnection(db.ConnectionString);
         Assert.Equal([7], c.Query<int>("SELECT version FROM ferdinand.schema_info;"));
         Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM ferdinand.senders;"));
@@ -288,10 +289,79 @@ public sealed class SqlServerTests
     [Fact]
     public void UpdateScriptV7_OnOtherVersion_ChangesNothing()
     {
-        using var db = LocalDb.CreateDatabase(); // schon Version 7
+        using var db = LocalDb.CreateDatabase(); // schon aktuelle Version
         var before = Dump(db.ConnectionString);
         var ex = Assert.Throws<SqlException>(() => db.RunScript(SqlServerSchema.UpdateScriptV7()));
         Assert.Contains("nicht auf Schemaversion 2", ex.Message);
+        Assert.Equal(before, Dump(db.ConnectionString));
+    }
+
+    // ------------------------------------------------------------------ Update 7 → 8 (Angebote, Prüfung, Auftragsnummer)
+
+    [Fact]
+    public void UpdateScriptV8_MatchesCheckedInFile() =>
+        MatchesSnapshot(SqlServerSchema.UpdateScriptV8(), RepoFile("installer", "sqlserver", "ferdinand-update-v8.sql"));
+
+    /// <summary>Datenbank wie von FERDInAND 0.8.x eingerichtet (eingefrorenes Einrichtungsskript der Schemaversion 7).</summary>
+    private static LocalDb.TestDatabase Version7Database()
+    {
+        var db = LocalDb.CreateDatabase(runSetupScript: false);
+        db.RunScript(File.ReadAllText(RepoFile("tests", "Ferdinand.Data.Tests", "ferdinand-einrichtung-v7.sql")));
+        return db;
+    }
+
+    [Fact]
+    public void UpdateScriptV8_TurnsVersion7_IntoExactlyANewVersion8Database_KeepingData()
+    {
+        Assert.Equal(8, SqlServerSchema.Version);
+        Assert.Equal(SqliteSchema.Version, SqlServerSchema.Version);
+        using var db = Version7Database();
+        Assert.Equal(File.ReadAllText(RepoFile("tests", "Ferdinand.Data.Tests", "sqlserver-schema-v7.txt")).Replace("\r\n", "\n"),
+                     Dump(db.ConnectionString));
+        // Bestand aus 0.8.x: eine finalisierte Rechnung mit Summen
+        db.RunScript("""
+            INSERT INTO ferdinand.senders (short_name, data, updated_at) VALUES (N'F', N'{}', N'2026-11-20T10:00:00.0000000+01:00');
+            INSERT INTO ferdinand.invoices (status, kind, sender_id, sender_snapshot, recipient, number, invoice_date, gross_total,
+                                            created_at, finalized_at, pdf_sha256)
+            VALUES ('Finalized', 'Invoice', 1, N'{}', N'{}', N'RE-1', N'2026-11-20', N'119', N'2026-11-20T10:00:00+01:00',
+                    N'2026-11-20T10:00:00+01:00', N'abc');
+            INSERT INTO ferdinand.invoice_totals VALUES (1, N'S', N'19', N'100', N'19', N'119');
+            """);
+        Assert.Contains("Update-Skript", Assert.Throws<IncompatibleDatabaseException>(db.Db.EnsureCreated).Message);
+
+        db.RunScript(SqlServerSchema.UpdateScriptV8());
+
+        db.Db.EnsureCreated();
+        MatchesSnapshot(Dump(db.ConnectionString), RepoFile("tests", "Ferdinand.Data.Tests", $"sqlserver-schema-v{SqlServerSchema.Version}.txt"));
+        using var c = new SqlConnection(db.ConnectionString);
+        Assert.Equal([8], c.Query<int>("SELECT version FROM ferdinand.schema_info;"));
+        Assert.Equal("Invoice", c.ExecuteScalar<string>("SELECT document_type FROM ferdinand.invoices WHERE id = 1;"));
+        Assert.Equal("RE-1", c.ExecuteScalar<string>("SELECT rechnungsnummer FROM ferdinand.v_rechnungen;"));
+        Assert.Equal(19m, c.ExecuteScalar<decimal>("SELECT betrag_ust FROM ferdinand.v_rechnungen;"));
+        // weiterhin gesperrt
+        Assert.Throws<SqlException>(() => db.RunScript("UPDATE ferdinand.invoices SET free_text = N'x' WHERE id = 1;"));
+    }
+
+    [Fact]
+    public void UpdateScriptV8_RegrantsReportRole()
+    {
+        using var db = Version7Database();
+        db.RunScript(SqlServerSchema.UpdateScriptV8());
+        db.RunScript($"CREATE USER ferdinand_test_report WITHOUT LOGIN;\nALTER ROLE {SqlServerSchema.ReportRole} ADD MEMBER ferdinand_test_report;");
+        using var c = new SqlConnection(LocalDb.ConnectionString(db.Name, pooling: false));
+        c.Open();
+        c.Execute("EXECUTE AS USER = N'ferdinand_test_report';");
+        foreach (var view in SqlServerSchema.Views)
+            c.ExecuteScalar<int>($"SELECT COUNT(*) FROM ferdinand.{view};");
+    }
+
+    [Fact]
+    public void UpdateScriptV8_OnOtherVersion_ChangesNothing()
+    {
+        using var db = LocalDb.CreateDatabase(); // schon aktuelle Version
+        var before = Dump(db.ConnectionString);
+        var ex = Assert.Throws<SqlException>(() => db.RunScript(SqlServerSchema.UpdateScriptV8()));
+        Assert.Contains("nicht auf Schemaversion 7", ex.Message);
         Assert.Equal(before, Dump(db.ConnectionString));
     }
 

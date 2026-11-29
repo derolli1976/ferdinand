@@ -86,9 +86,23 @@ CREATE TABLE ferdinand.invoices (
                               CONSTRAINT ck_invoices_price_mode CHECK (price_mode IN ('Gross', 'Net')),
     CONSTRAINT ck_invoices_final CHECK (status = 'Draft' OR (number IS NOT NULL AND sender_snapshot IS NOT NULL
                                         AND finalized_at IS NOT NULL AND pdf_sha256 IS NOT NULL)),
-    CONSTRAINT ck_invoices_sent CHECK (status <> 'Sent' OR sent_at IS NOT NULL)
+    CONSTRAINT ck_invoices_sent CHECK (status <> 'Sent' OR sent_at IS NOT NULL),
+    document_type nvarchar(20) COLLATE Latin1_General_100_CS_AS NOT NULL CONSTRAINT df_invoices_document_type DEFAULT 'Invoice' CONSTRAINT ck_invoices_document_type CHECK (document_type IN ('Invoice', 'Offer')),
+            seller_order_reference nvarchar(max) COLLATE Latin1_General_100_CS_AS NULL,
+            valid_until nvarchar(10) COLLATE Latin1_General_100_CS_AS NULL,
+            intro_text nvarchar(max) COLLATE Latin1_General_100_CS_AS NULL,
+            offer_id bigint NULL CONSTRAINT fk_invoices_offer REFERENCES ferdinand.invoices(id),
+            offer_decision nvarchar(20) COLLATE Latin1_General_100_CS_AS NULL CONSTRAINT ck_invoices_offer_decision CHECK (offer_decision IN ('Accepted', 'Rejected')),
+            review_status nvarchar(20) COLLATE Latin1_General_100_CS_AS NULL CONSTRAINT ck_invoices_review_status CHECK (review_status IN ('InReview', 'Approved')),
+            approved_fingerprint nvarchar(64) COLLATE Latin1_General_100_CS_AS NULL,
+            review_note nvarchar(max) COLLATE Latin1_General_100_CS_AS NULL,
+    CONSTRAINT ck_invoices_offer_kind CHECK (document_type = 'Invoice' OR kind = 'Invoice'),
+            CONSTRAINT ck_invoices_offer_ref CHECK (offer_id IS NULL OR document_type = 'Invoice'),
+            CONSTRAINT ck_invoices_offer_decision_state CHECK (offer_decision IS NULL OR document_type = 'Offer' AND status <> 'Draft'),
+            CONSTRAINT ck_invoices_review_type CHECK (review_status IS NULL OR document_type = 'Invoice')
 );
-CREATE UNIQUE INDEX ux_invoices_sender_number ON ferdinand.invoices(sender_id, number) WHERE status <> 'Draft';
+CREATE UNIQUE INDEX ux_invoices_sender_number ON ferdinand.invoices(sender_id, document_type, number) WHERE status <> 'Draft';
+CREATE INDEX ix_invoices_offer ON ferdinand.invoices(offer_id) WHERE offer_id IS NOT NULL;
 CREATE INDEX ix_invoices_status ON ferdinand.invoices(status);
 CREATE INDEX ix_invoices_corrected ON ferdinand.invoices(corrected_invoice_id) WHERE corrected_invoice_id IS NOT NULL;
 -- NULL zählt in SQL Server als Wert: ohne Datei (PDF nur in der Datenbank) kein Eintrag im Index
@@ -130,10 +144,13 @@ BEGIN
     IF EXISTS (
         SELECT 1 FROM deleted d JOIN inserted i ON i.id = d.id
         WHERE d.status <> 'Draft'
-          AND NOT (d.status = 'Finalized' AND i.status = 'Sent' AND i.sent_at IS NOT NULL
-                   AND EXISTS (SELECT CAST(i.id AS varbinary(max)), CAST(i.kind AS varbinary(max)), CAST(i.sender_id AS varbinary(max)), CAST(i.sender_snapshot AS varbinary(max)), CAST(i.recipient_id AS varbinary(max)), CAST(i.recipient AS varbinary(max)), CAST(i.delivery_address AS varbinary(max)), CAST(i.number AS varbinary(max)), CAST(i.invoice_date AS varbinary(max)), CAST(i.service_date AS varbinary(max)), CAST(i.service_period_start AS varbinary(max)), CAST(i.service_period_end AS varbinary(max)), CAST(i.order_number AS varbinary(max)), CAST(i.buyer_reference AS varbinary(max)), CAST(i.contact_person AS varbinary(max)), CAST(i.corrected_invoice_number AS varbinary(max)), CAST(i.corrected_invoice_date AS varbinary(max)), CAST(i.payment_terms AS varbinary(max)), CAST(i.due_date AS varbinary(max)), CAST(i.free_text AS varbinary(max)), CAST(i.gross_total AS varbinary(max)), CAST(i.created_at AS varbinary(max)), CAST(i.finalized_at AS varbinary(max)), CAST(i.pdf_path AS varbinary(max)), CAST(i.pdf_sha256 AS varbinary(max)), CAST(i.corrected_invoice_id AS varbinary(max)), CAST(i.is_cancellation AS varbinary(max)), CAST(i.price_mode AS varbinary(max))
-                               INTERSECT
-                               SELECT CAST(d.id AS varbinary(max)), CAST(d.kind AS varbinary(max)), CAST(d.sender_id AS varbinary(max)), CAST(d.sender_snapshot AS varbinary(max)), CAST(d.recipient_id AS varbinary(max)), CAST(d.recipient AS varbinary(max)), CAST(d.delivery_address AS varbinary(max)), CAST(d.number AS varbinary(max)), CAST(d.invoice_date AS varbinary(max)), CAST(d.service_date AS varbinary(max)), CAST(d.service_period_start AS varbinary(max)), CAST(d.service_period_end AS varbinary(max)), CAST(d.order_number AS varbinary(max)), CAST(d.buyer_reference AS varbinary(max)), CAST(d.contact_person AS varbinary(max)), CAST(d.corrected_invoice_number AS varbinary(max)), CAST(d.corrected_invoice_date AS varbinary(max)), CAST(d.payment_terms AS varbinary(max)), CAST(d.due_date AS varbinary(max)), CAST(d.free_text AS varbinary(max)), CAST(d.gross_total AS varbinary(max)), CAST(d.created_at AS varbinary(max)), CAST(d.finalized_at AS varbinary(max)), CAST(d.pdf_path AS varbinary(max)), CAST(d.pdf_sha256 AS varbinary(max)), CAST(d.corrected_invoice_id AS varbinary(max)), CAST(d.is_cancellation AS varbinary(max)), CAST(d.price_mode AS varbinary(max)))))
+          AND NOT (EXISTS (SELECT CAST(i.id AS varbinary(max)), CAST(i.kind AS varbinary(max)), CAST(i.sender_id AS varbinary(max)), CAST(i.sender_snapshot AS varbinary(max)), CAST(i.recipient_id AS varbinary(max)), CAST(i.recipient AS varbinary(max)), CAST(i.delivery_address AS varbinary(max)), CAST(i.number AS varbinary(max)), CAST(i.invoice_date AS varbinary(max)), CAST(i.service_date AS varbinary(max)), CAST(i.service_period_start AS varbinary(max)), CAST(i.service_period_end AS varbinary(max)), CAST(i.order_number AS varbinary(max)), CAST(i.buyer_reference AS varbinary(max)), CAST(i.contact_person AS varbinary(max)), CAST(i.corrected_invoice_number AS varbinary(max)), CAST(i.corrected_invoice_date AS varbinary(max)), CAST(i.payment_terms AS varbinary(max)), CAST(i.due_date AS varbinary(max)), CAST(i.free_text AS varbinary(max)), CAST(i.gross_total AS varbinary(max)), CAST(i.created_at AS varbinary(max)), CAST(i.finalized_at AS varbinary(max)), CAST(i.pdf_path AS varbinary(max)), CAST(i.pdf_sha256 AS varbinary(max)), CAST(i.corrected_invoice_id AS varbinary(max)), CAST(i.is_cancellation AS varbinary(max)), CAST(i.price_mode AS varbinary(max)), CAST(i.document_type AS varbinary(max)), CAST(i.seller_order_reference AS varbinary(max)), CAST(i.valid_until AS varbinary(max)), CAST(i.intro_text AS varbinary(max)), CAST(i.offer_id AS varbinary(max)), CAST(i.review_status AS varbinary(max)), CAST(i.approved_fingerprint AS varbinary(max)), CAST(i.review_note AS varbinary(max))
+                           INTERSECT
+                           SELECT CAST(d.id AS varbinary(max)), CAST(d.kind AS varbinary(max)), CAST(d.sender_id AS varbinary(max)), CAST(d.sender_snapshot AS varbinary(max)), CAST(d.recipient_id AS varbinary(max)), CAST(d.recipient AS varbinary(max)), CAST(d.delivery_address AS varbinary(max)), CAST(d.number AS varbinary(max)), CAST(d.invoice_date AS varbinary(max)), CAST(d.service_date AS varbinary(max)), CAST(d.service_period_start AS varbinary(max)), CAST(d.service_period_end AS varbinary(max)), CAST(d.order_number AS varbinary(max)), CAST(d.buyer_reference AS varbinary(max)), CAST(d.contact_person AS varbinary(max)), CAST(d.corrected_invoice_number AS varbinary(max)), CAST(d.corrected_invoice_date AS varbinary(max)), CAST(d.payment_terms AS varbinary(max)), CAST(d.due_date AS varbinary(max)), CAST(d.free_text AS varbinary(max)), CAST(d.gross_total AS varbinary(max)), CAST(d.created_at AS varbinary(max)), CAST(d.finalized_at AS varbinary(max)), CAST(d.pdf_path AS varbinary(max)), CAST(d.pdf_sha256 AS varbinary(max)), CAST(d.corrected_invoice_id AS varbinary(max)), CAST(d.is_cancellation AS varbinary(max)), CAST(d.price_mode AS varbinary(max)), CAST(d.document_type AS varbinary(max)), CAST(d.seller_order_reference AS varbinary(max)), CAST(d.valid_until AS varbinary(max)), CAST(d.intro_text AS varbinary(max)), CAST(d.offer_id AS varbinary(max)), CAST(d.review_status AS varbinary(max)), CAST(d.approved_fingerprint AS varbinary(max)), CAST(d.review_note AS varbinary(max)))
+                   AND ((d.status = 'Finalized' AND i.status = 'Sent' AND i.sent_at IS NOT NULL
+                         AND EXISTS (SELECT CAST(i.offer_decision AS varbinary(max)) INTERSECT SELECT CAST(d.offer_decision AS varbinary(max))))
+                     OR (d.document_type = 'Offer' AND i.status = d.status
+                         AND EXISTS (SELECT CAST(i.sent_at AS varbinary(max)) INTERSECT SELECT CAST(d.sent_at AS varbinary(max)))))))
         THROW 50001, N'invoice_locked', 1;
 END
 GO
@@ -253,11 +270,15 @@ SELECT i.id,
        TRY_CONVERT(datetimeoffset(7), i.created_at) AS erstellt_am,
        TRY_CONVERT(datetimeoffset(7), i.finalized_at) AS finalisiert_am,
        TRY_CONVERT(datetimeoffset(7), i.sent_at) AS versendet_am,
-       i.pdf_path AS ablagepfad
+       i.pdf_path AS ablagepfad,
+       CASE i.review_status WHEN 'InReview' THEN N'zur Prüfung' WHEN 'Approved' THEN N'freigegeben' END AS pruefstatus,
+       i.seller_order_reference AS auftragsnummer,
+       i.offer_id AS angebot_id
 FROM ferdinand.invoices i
 JOIN ferdinand.senders s ON s.id = i.sender_id
 LEFT JOIN (SELECT invoice_id, SUM(TRY_CONVERT(decimal(18, 2), net)) AS netto, SUM(TRY_CONVERT(decimal(18, 2), tax)) AS ust
-           FROM ferdinand.invoice_totals GROUP BY invoice_id) t ON t.invoice_id = i.id;
+           FROM ferdinand.invoice_totals GROUP BY invoice_id) t ON t.invoice_id = i.id
+WHERE i.document_type = 'Invoice';
 GO
 
 CREATE VIEW ferdinand.v_rechnungssummen AS
@@ -270,7 +291,8 @@ SELECT t.invoice_id AS rechnung_id,
        TRY_CONVERT(decimal(18, 2), t.tax) AS ust,
        TRY_CONVERT(decimal(18, 2), t.gross) AS brutto
 FROM ferdinand.invoice_totals t
-JOIN ferdinand.invoices i ON i.id = t.invoice_id;
+JOIN ferdinand.invoices i ON i.id = t.invoice_id
+WHERE i.document_type = 'Invoice';
 GO
 
 CREATE VIEW ferdinand.v_positionen AS
@@ -288,7 +310,8 @@ SELECT l.invoice_id AS rechnung_id,
        TRY_CONVERT(decimal(5, 2), l.tax_rate) AS steuersatz,
        l.exemption_reason AS befreiungsgrund
 FROM ferdinand.invoice_lines l
-JOIN ferdinand.invoices i ON i.id = l.invoice_id;
+JOIN ferdinand.invoices i ON i.id = l.invoice_id
+WHERE i.document_type = 'Invoice';
 GO
 
 CREATE VIEW ferdinand.v_empfaenger AS
@@ -331,19 +354,74 @@ SELECT s.id,
 FROM ferdinand.senders s;
 GO
 
+CREATE VIEW ferdinand.v_angebote AS
+SELECT i.id,
+       CASE i.status WHEN 'Draft' THEN N'Entwurf' WHEN 'Finalized' THEN N'Erstellt' ELSE N'Versendet' END AS status,
+       i.number AS angebotsnummer,
+       i.sender_id AS firma_id,
+       s.short_name AS firma_kurzname,
+       COALESCE(JSON_VALUE(i.sender_snapshot, '$.Address.Name'), JSON_VALUE(s.data, '$.Address.Name')) AS firma_name,
+       TRY_CONVERT(date, i.invoice_date, 23) AS angebotsdatum,
+       TRY_CONVERT(date, i.valid_until, 23) AS gueltig_bis,
+       i.recipient_id AS empfaenger_id,
+       JSON_VALUE(i.recipient, '$.CustomerNumber') AS kundennummer,
+       JSON_VALUE(i.recipient, '$.Address.Name') AS empfaenger_name,
+       JSON_VALUE(i.recipient, '$.Address.City') AS empfaenger_ort,
+       i.order_number AS bestellnummer,
+       i.buyer_reference AS ihre_referenz,
+       i.contact_person AS ansprechpartner,
+       i.seller_order_reference AS auftragsnummer,
+       i.intro_text AS einleitung,
+       i.payment_terms AS zahlungsbedingungen,
+       i.free_text AS freitext,
+       CASE i.price_mode WHEN 'Net' THEN N'netto' ELSE N'brutto' END AS preisart,
+       TRY_CONVERT(decimal(18, 2), i.gross_total) AS betrag_brutto,
+       CASE i.offer_decision WHEN 'Accepted' THEN N'angenommen' WHEN 'Rejected' THEN N'abgelehnt' END AS entscheidung,
+       CAST(CASE WHEN EXISTS (SELECT 1 FROM ferdinand.invoices r WHERE r.offer_id = i.id AND r.status <> 'Draft')
+                 THEN 1 ELSE 0 END AS bit) AS abgerechnet,
+       TRY_CONVERT(datetimeoffset(7), i.created_at) AS angelegt_am,
+       TRY_CONVERT(datetimeoffset(7), i.finalized_at) AS erstellt_am,
+       TRY_CONVERT(datetimeoffset(7), i.sent_at) AS versendet_am,
+       i.pdf_path AS ablagepfad
+FROM ferdinand.invoices i
+JOIN ferdinand.senders s ON s.id = i.sender_id
+WHERE i.document_type = 'Offer';
+GO
+
+CREATE VIEW ferdinand.v_angebotspositionen AS
+SELECT l.invoice_id AS angebot_id,
+       i.number AS angebotsnummer,
+       l.position,
+       l.name AS bezeichnung,
+       l.description AS beschreibung,
+       TRY_CONVERT(decimal(18, 4), l.quantity) AS menge,
+       CASE l.unit_key WHEN 'STK' THEN N'Stk' WHEN 'TSD' THEN N'Tsd. Stk' WHEN 'STD' THEN N'Std' WHEN 'TAG' THEN N'Tag' WHEN 'KG' THEN N'kg' WHEN 'M' THEN N'm' WHEN 'M2' THEN N'm²' WHEN 'L' THEN N'l' WHEN 'PAU' THEN N'pauschal' ELSE l.unit_key END AS einheit,
+       l.unit_key AS einheit_code,
+       TRY_CONVERT(decimal(18, 4), l.gross_unit_price) AS einzelpreis,
+       CASE i.price_mode WHEN 'Net' THEN N'netto' ELSE N'brutto' END AS preisart,
+       l.tax_category AS steuerkategorie,
+       TRY_CONVERT(decimal(5, 2), l.tax_rate) AS steuersatz,
+       l.exemption_reason AS befreiungsgrund
+FROM ferdinand.invoice_lines l
+JOIN ferdinand.invoices i ON i.id = l.invoice_id
+WHERE i.document_type = 'Offer';
+GO
+
 CREATE ROLE ferdinand_auswertung AUTHORIZATION dbo;
 GRANT SELECT ON ferdinand.v_rechnungen TO ferdinand_auswertung;
 GRANT SELECT ON ferdinand.v_rechnungssummen TO ferdinand_auswertung;
 GRANT SELECT ON ferdinand.v_positionen TO ferdinand_auswertung;
 GRANT SELECT ON ferdinand.v_empfaenger TO ferdinand_auswertung;
 GRANT SELECT ON ferdinand.v_absendefirmen TO ferdinand_auswertung;
+GRANT SELECT ON ferdinand.v_angebote TO ferdinand_auswertung;
+GRANT SELECT ON ferdinand.v_angebotspositionen TO ferdinand_auswertung;
 GO
 
 CREATE ROLE ferdinand_benutzer AUTHORIZATION dbo;
 GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::ferdinand TO ferdinand_benutzer;
 DENY INSERT, UPDATE, DELETE ON ferdinand.schema_info TO ferdinand_benutzer;
 DENY UPDATE, DELETE ON ferdinand.audit_log TO ferdinand_benutzer;
-INSERT INTO ferdinand.schema_info (version) VALUES (7);
+INSERT INTO ferdinand.schema_info (version) VALUES (8);
 GO
 
 SET NOEXEC OFF;
@@ -357,7 +435,8 @@ GO
 -- oder sysadmin könnten die Sperr-Trigger abschalten – Programmbenutzer nicht in diese Rollen aufnehmen.
 --
 -- Auswertungen (z. B. andere Anwendungen, Berichte): Konten in die Rolle ferdinand_auswertung aufnehmen – sie liest
--- nur die Sichten ferdinand.v_rechnungen, v_rechnungssummen, v_positionen, v_empfaenger, v_absendefirmen:
+-- nur die Sichten ferdinand.v_rechnungen, v_rechnungssummen, v_positionen, v_empfaenger, v_absendefirmen,
+-- v_angebote, v_angebotspositionen:
 --   ALTER ROLE ferdinand_auswertung ADD MEMBER [DOMAENE\Auswertung];
 --
 -- Notfall: vergessene Admin-PIN entfernen

@@ -27,12 +27,12 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Präsentation am 2026-11-27, danach Entscheidung über 1.0.0.
 - **Geplant vor 1.0.0** (Konzept Kapitel 13): S1 globale Suche und Empfängerfilter sowie S2 Spaltenauswahl je
   Benutzer (mit gemeinsamer Schemaversion 7) und S3 Auswertungssichten (`invoice_totals`, fünf Sichten, Rolle
-  `ferdinand_auswertung`) erledigt, Version 0.8.0; offen ist der Test auf dem Terminal Server nach
-  `docs/TESTPLAN-0.8.md` (danach Prüfliste entfernen, Ergebnis ins Konzept).
+  `ferdinand_auswertung`) erledigt, Version 0.8.0. Der Test von 0.8 auf dem Terminal Server entfällt; getestet wird
+  0.9.0 nach F5 (Update 7 → 8, Prüfliste kommt mit F5).
 - **Kundenfeedback nach der Präsentation** (Konzept Kapitel 13, Phasen F1–F5): Layout (Textarten, Nummer im Titel,
   Beschriftungen, aus Beispielrechnung), dann Schema 8 mit Prüfstatus („zur Prüfung“/„freigegeben“) und Angebot als
-  Dokumenttyp. F1 (Layout, Version 0.9.0) umgesetzt; nächste Phase F2 (Schema 8). Kundendokumente nie ins Repo
-  einchecken.
+  Dokumenttyp. F1 (Layout) und F2 (Schemaversion 8) umgesetzt, Version 0.9.0 (nicht ausgeliefert); nächste Phase F3
+  (Prüfablauf). Kundendokumente nie ins Repo einchecken.
 - **Tutorial-Video** (Konzept Kapitel 13, Phasen V1–V4): V1 und V2 erledigt (`tools/TutorialBuild`, Drehbuch
   `docs/tutorial/drehbuch.yaml`, Video nur lokal unter `artifacts/tutorial`). Aufnahmen im Demo-Modus für Kapitel 2–3;
   **pausiert** wegen F1–F5, danach V3 (vollständiges Drehbuch). Stimme: ElevenLabs `eleven_v4`, „Carla Blum“ (`ELEVENLABS_API_KEY`).
@@ -80,14 +80,19 @@ dotnet run --project tools/TutorialBuild            # Tutorial-Video (docs/tutor
 ## Fallstricke
 
 - **Gemeinsame Schemaversion:** Ab 7 (0.8.0) tragen SQLite und SQL Server **dieselbe** Nummer (ein Test prüft das).
-  Jede Schemaänderung erhöht beide, auch wenn sich nur eine Datenbank ändert. Im Einsatz sind noch SQLite 6 und SQL
-  Server 2 (0.7.0); Version 7 ist bis zum Release von 0.8.0 nirgends im Einsatz und darf bis dahin noch ergänzt
-  werden.
+  Jede Schemaänderung erhöht beide, auch wenn sich nur eine Datenbank ändert. Version 7 (0.8.x) ist ausgeliefert und
+  bleibt umstellbar; Version 8 (0.9.0) ist bis zu dessen Release nirgends im Einsatz und darf bis dahin noch ergänzt
+  werden (dann Momentaufnahmen und `ferdinand-update-v8.sql` neu schreiben).
+- **Prüfstatus und Angebote** (ab Schema 8): Rechnungen „zur Prüfung“/„freigegeben“ bleiben `Draft` (`review_status`);
+  Angebote stehen in `invoices` mit `document_type = 'Offer'`. Neue Abfragen auf `invoices` müssen die Belegart
+  beachten (Listen, Summen, Nummern, Auswertungen nur Rechnungen).
 - **Datenbankschema (SQLite):** Die Struktur einer neuen Datenbank ist per `SchemaCompatibilityTests` gegen
-  `tests/Ferdinand.Data.Tests/schema-v7.txt` fixiert. Jede Schemaänderung braucht eine neue Version, eine Migration in
+  `tests/Ferdinand.Data.Tests/schema-v8.txt` fixiert. Jede Schemaänderung braucht eine neue Version, eine Migration in
   `SqliteDatabase.EnsureCreated` (vorher Sicherung `ferdinand.db.v<alt>.bak`) und eine neue Momentaufnahme.
-  Migrationen: 4 (0.3.0) → 5 → 6 → 7, getestet mit `schema-v4.db`; 5 → …, mit `schema-v5.db` (von 0.6.0 angelegt);
-  6 → 7, mit `schema-v6.db` (vom Stand 0.7.0 angelegt, mit Protokoll). Vor einer neuen Version eine Fixture der
+  Migrationen: 4 (0.3.0) → 5 → 6 → 7 → 8, getestet mit `schema-v4.db`; 5 → …, mit `schema-v5.db` (von 0.6.0 angelegt);
+  6 → …, mit `schema-v6.db` (vom Stand 0.7.0 angelegt, mit Protokoll); 7 → 8, mit `schema-v7.db` (Schema 7, angelegt mit Stand b934fb2).
+  Neue Spalten per `ADD COLUMN` müssen beim Anlegen wörtlich gleich und am Ende stehen (Spalten vor den
+  Tabellenregeln); Regeln über mehrere Spalten als CHECK an der Spalte. Vor einer neuen Version eine Fixture der
   bisherigen anlegen (mit dem alten Code, z. B. per kurzzeitigem Hilfstest). Nie Migrationen entfernen, solange eine
   Datenbank dieses Standes im Einsatz sein kann – vorher beim Nutzer nachfragen.
 - **SQL Server** (Schema `ferdinand`, Version in `schema_info`, Kapitel 3.4 im Konzept): Das Programm führt keine DDL
@@ -95,8 +100,10 @@ dotnet run --project tools/TutorialBuild            # Tutorial-Video (docs/tutor
   (`installer/sqlserver/ferdinand-update-v<neu>.sql`, aus `SqlServerSchema.UpdateScriptV…` über `UpdateScript`
   erzeugt, mit `XACT_ABORT` und Versionsprüfung) und neue Momentaufnahmen (`sqlserver-schema-v*.txt`,
   Einrichtungsskript). Vor der Änderung das aktuelle Einrichtungsskript als `tests/Ferdinand.Data.Tests/
-  ferdinand-einrichtung-v<alt>.sql` einfrieren (vorhanden: v1, v2) – dagegen wird das Update getestet; die alten
-  Momentaufnahmen (`sqlserver-schema-v1.txt`, `-v2.txt`) bleiben. Nur Sprachmittel von SQL Server 2019 verwenden
+  ferdinand-einrichtung-v<alt>.sql` einfrieren (vorhanden: v1, v2, v7) – dagegen wird das Update getestet; die alten
+  Momentaufnahmen (`sqlserver-schema-v1.txt`, `-v2.txt`, `-v7.txt`) bleiben. Was ein älteres Update-Skript erzeugt
+  (z. B. die Sichten von Schema 7, `ViewBatchesV7`), bleibt eingefroren, sonst ändert sich das eingecheckte Skript.
+  Trigger und Sichten im Update per `DROP` + `CREATE` ersetzen (Rechte auf Sichten neu vergeben). Nur Sprachmittel von SQL Server 2019 verwenden
   (kein `IS DISTINCT FROM`, kein `RTRIM` mit Zeichenliste).
 - Momentaufnahmen nicht parallel zu anderen Schematests neu schreiben: Mit `FERDINAND_UPDATE_SNAPSHOTS=1` können
   Migrationstests fehlschlagen, weil die Datei gerade geschrieben wird – danach normal wiederholen.

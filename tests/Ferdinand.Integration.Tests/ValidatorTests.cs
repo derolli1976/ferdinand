@@ -47,7 +47,11 @@ public class ValidatorTests
     [InlineData("storno")]
     public void ReferenceLineLayout_PassesMustang(string sample)
     {
-        var invoice = Samples.All().Single(c => c.Name == sample).Invoice with { PaymentTerms = "Zahlungsziel: 30 Tage" };
+        // mit eigener Auftragsnummer (BT-14) – sie steht in der Bezugszeile und im XML
+        var invoice = Samples.All().Single(c => c.Name == sample).Invoice with
+        {
+            PaymentTerms = "Zahlungsziel: 30 Tage", SellerOrderReference = "11330-25-001",
+        };
         var template = File.ReadAllBytes(RepoPaths.Letterhead("etiketten"));
         var doc = new InvoiceDocumentGenerator().CreateFinal(invoice, Samples.Sender(), template, LayoutConfig.ReferenceLineTemplate);
 

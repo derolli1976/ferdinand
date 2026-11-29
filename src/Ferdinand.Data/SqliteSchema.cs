@@ -15,9 +15,49 @@ internal static class SqliteSchema
 {
     /// <summary>
     /// Schemaversion (<c>PRAGMA user_version</c>). 6 = Bearbeitungsprotokoll (0.7.x); ab 7 gemeinsame Zählung mit
-    /// <see cref="SqlServerSchema.Version"/>: 7 = Einstellungen je Benutzer.
+    /// <see cref="SqlServerSchema.Version"/>: 7 = Einstellungen je Benutzer (0.8.x), 8 = Angebote, Prüfung vor dem
+    /// Finalisieren, eigene Auftragsnummer.
     /// </summary>
-    public const int Version = 7;
+    public const int Version = 8;
+
+    /// <summary>
+    /// Spalten von Schema 8 am Ende von <c>invoices</c> – beim Anlegen wie bei der Umstellung (<c>ADD COLUMN</c>)
+    /// wörtlich gleich, damit beide Wege dieselbe Struktur ergeben. Regeln über mehrere Spalten stehen als CHECK an der
+    /// Spalte (eine Tabellenregel ließe sich nicht nachträglich anfügen).
+    /// </summary>
+    private static readonly string[] Version8Columns =
+    [
+        // Rechnung oder Angebot; Angebote sind nie Korrekturen
+        "document_type TEXT NOT NULL DEFAULT 'Invoice' CHECK (document_type IN ('Invoice', 'Offer')) CHECK (document_type = 'Invoice' OR kind = 'Invoice')",
+        "seller_order_reference TEXT",                 // eigene Auftragsnummer (BT-14)
+        "valid_until TEXT",                            // Angebot: gültig bis
+        "intro_text TEXT",                             // Angebot: Einleitung
+        "offer_id INTEGER REFERENCES invoices(id) CHECK (offer_id IS NULL OR document_type = 'Invoice')", // Rechnung aus Angebot
+        // Entscheidung des Kunden – nur bei erstellten Angeboten, als einzige Spalte danach noch änderbar
+        "offer_decision TEXT CHECK (offer_decision IN ('Accepted', 'Rejected')) CHECK (offer_decision IS NULL OR document_type = 'Offer' AND status <> 'Draft')",
+        // Prüfung vor dem Finalisieren (Rechnung bleibt Entwurf)
+        "review_status TEXT CHECK (review_status IN ('InReview', 'Approved')) CHECK (review_status IS NULL OR document_type = 'Invoice')",
+        "approved_fingerprint TEXT",                   // Inhalt des freigegebenen Stands
+        "review_note TEXT",
+    ];
+
+    /// <summary>Nummern sind je Absendefirma und Belegart eindeutig (Angebote haben einen eigenen Nummernkreis).</summary>
+    private const string NumberIndex = """
+        CREATE UNIQUE INDEX ux_invoices_sender_number ON invoices(sender_id, document_type, number) WHERE status <> 'Draft';
+        CREATE INDEX ix_invoices_offer ON invoices(offer_id) WHERE offer_id IS NOT NULL;
+        """;
+
+    /// <summary>
+    /// Umstellung von Schema 7 (FERDInAND 0.8.x) auf 8: neue Spalten, Sperr-Trigger mit den neuen Spalten und der
+    /// Angebotsentscheidung, Nummern je Belegart.
+    /// </summary>
+    public static string MigrateFrom7() =>
+        string.Concat(Version8Columns.Select(col => $"ALTER TABLE invoices ADD COLUMN {col};\n")) + $"""
+        DROP TRIGGER trg_invoices_locked;
+        {LockTrigger()}
+        DROP INDEX ux_invoices_sender_number;
+        {NumberIndex}
+        """;
 
     /// <summary>
     /// Einstellungen je Benutzer (ab Schema 7), z. B. die Spalten der Rechnungsliste. Benutzer ist der
@@ -56,8 +96,11 @@ internal static class SqliteSchema
         BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
         """;
 
-    /// <summary>Umstellung von Schema 6 (FERDInAND 0.7.x) auf 7: Einstellungen je Benutzer, Summen je Steuergruppe.</summary>
-    public static string MigrateFrom6() => UserSettings + InvoiceTotals();
+    /// <summary>Tabellen von Schema 7: Einstellungen je Benutzer, Summen je Steuergruppe.</summary>
+    private static string Version7Tables() => UserSettings + InvoiceTotals();
+
+    /// <summary>Umstellung von Schema 6 (FERDInAND 0.7.x) auf 7 und weiter auf 8.</summary>
+    public static string MigrateFrom6() => Version7Tables() + MigrateFrom7();
 
     /// <summary>
     /// Bearbeitungsprotokoll (ab Schema 6): eine Zeile je ändernder Aktion, in derselben Transaktion wie die Änderung
@@ -89,13 +132,19 @@ internal static class SqliteSchema
     /// <summary>Umstellung von Schema 5 (FERDInAND 0.5.1–0.6.x) auf 6 (Bearbeitungsprotokoll) und weiter auf 7.</summary>
     public static string MigrateFrom5() => AuditLog() + MigrateFrom6();
 
+    /// <summary>
+    /// Sperre nach dem Finalisieren. Erlaubt sind nur: Finalized → Sent mit Versanddatum und bei Angeboten das Setzen
+    /// der Entscheidung des Kunden – jeweils ohne jede andere Änderung.
+    /// </summary>
     private static string LockTrigger()
     {
         var unchanged = string.Join(" AND ", InvoiceMapping.LockedColumns.Select(c => $"NEW.{c} IS OLD.{c}"));
         return $"""
         CREATE TRIGGER trg_invoices_locked BEFORE UPDATE ON invoices
         WHEN OLD.status <> 'Draft'
-         AND NOT (OLD.status = 'Finalized' AND NEW.status = 'Sent' AND NEW.sent_at IS NOT NULL AND {unchanged})
+         AND NOT ({unchanged}
+                  AND ((OLD.status = 'Finalized' AND NEW.status = 'Sent' AND NEW.sent_at IS NOT NULL AND NEW.offer_decision IS OLD.offer_decision)
+                    OR (OLD.document_type = 'Offer' AND NEW.status = OLD.status AND NEW.sent_at IS OLD.sent_at)))
         BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
         """;
     }
@@ -105,11 +154,9 @@ internal static class SqliteSchema
     /// Preisart je Rechnung (alle vorhandenen Rechnungen wurden brutto erfasst) und der Sperr-Trigger mit der neuen
     /// Spalte. Die Preisart der Absendefirmen fehlt in deren JSON und gilt dann als brutto.
     /// </summary>
-    public static string MigrateFrom4() => $"""
+    public static string MigrateFrom4() => """
         ALTER TABLE invoices ADD COLUMN price_mode TEXT NOT NULL DEFAULT 'Gross' CHECK (price_mode IN ('Gross', 'Net'));
-        DROP TRIGGER trg_invoices_locked;
-        {LockTrigger()}
-        """ + MigrateFrom5();
+        """ + MigrateFrom5(); // der Sperr-Trigger wird mit Schema 8 neu angelegt
 
     public static string Create()
     {
@@ -170,11 +217,12 @@ internal static class SqliteSchema
             corrected_invoice_id      INTEGER REFERENCES invoices(id),  -- Ursprungsrechnung einer Korrektur aus diesem Programm
             is_cancellation           INTEGER NOT NULL DEFAULT 0 CHECK (is_cancellation IN (0, 1)),
             price_mode                TEXT NOT NULL DEFAULT 'Gross' CHECK (price_mode IN ('Gross', 'Net')),
+            {string.Join(",\n            ", Version8Columns)},
             CHECK (status = 'Draft' OR (number IS NOT NULL AND sender_snapshot IS NOT NULL
                                         AND finalized_at IS NOT NULL AND pdf_sha256 IS NOT NULL)),
             CHECK (status <> 'Sent' OR sent_at IS NOT NULL)
         );
-        CREATE UNIQUE INDEX ux_invoices_sender_number ON invoices(sender_id, number) WHERE status <> 'Draft';
+        {NumberIndex}
         CREATE INDEX ix_invoices_status ON invoices(status);
         CREATE INDEX ix_invoices_corrected ON invoices(corrected_invoice_id) WHERE corrected_invoice_id IS NOT NULL;
         CREATE UNIQUE INDEX ux_invoices_pdf_path ON invoices(pdf_path COLLATE NOCASE) WHERE status <> 'Draft';
@@ -213,6 +261,6 @@ internal static class SqliteSchema
         WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) <> 'Draft'
         BEGIN SELECT RAISE(ABORT, '{SqlDialect.LockedMessage}'); END;
 
-        """ + AuditLog() + MigrateFrom6();
+        """ + AuditLog() + Version7Tables();
     }
 }

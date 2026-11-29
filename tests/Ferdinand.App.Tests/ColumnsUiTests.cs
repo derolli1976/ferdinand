@@ -26,7 +26,7 @@ public sealed class ColumnsUiTests : AppTestContext
     {
         Assert.Equal(["number", "kind", "date", "sender", "recipient", "amount", "status", "sent_at", "last_edited"],
                      Visible(InvoiceListColumns.Default));
-        Assert.Equal(21, InvoiceListColumns.All.Count);
+        Assert.Equal(22, InvoiceListColumns.All.Count); // ab 0.9 mit „Unsere Auftragsnr.“
         Assert.Equal(InvoiceListColumns.All.Count, InvoiceListColumns.All.Select(c => c.Key).Distinct().Count());
     }
 

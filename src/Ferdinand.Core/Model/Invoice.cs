@@ -27,6 +27,8 @@ public sealed record Invoice
     public const int MaxLines = 3;
 
     public long Id { get; init; }
+    /// <summary>Rechnung oder Angebot; nur beim Anlegen gesetzt.</summary>
+    public DocumentType DocumentType { get; init; } = DocumentType.Invoice;
     public InvoiceStatus Status { get; init; } = InvoiceStatus.Draft;
     public InvoiceKind Kind { get; init; } = InvoiceKind.Invoice;
     /// <summary>
@@ -59,6 +61,8 @@ public sealed record Invoice
     public string? BuyerReference { get; init; }
     /// <summary>Ansprechpartner beim Kunden (BT-56).</summary>
     public string? ContactPerson { get; init; }
+    /// <summary>Eigene Auftragsnummer (BT-14, Auftragsbestätigung des Verkäufers), z. B. Job- oder Vorgangsnummer.</summary>
+    public string? SellerOrderReference { get; init; }
 
     /// <summary>
     /// Bei Korrektur: Verweis auf die Ursprungsrechnung in diesem Programm. <c>null</c> bei einer Korrektur zu einer
@@ -81,6 +85,25 @@ public sealed record Invoice
     public string? FreeText { get; init; }
 
     public IReadOnlyList<InvoiceLine> Lines { get; init; } = [];
+
+    // ------------------------------------------------------------------ Angebot
+
+    /// <summary>Angebot: gültig bis (statt Fälligkeit).</summary>
+    public DateOnly? ValidUntil { get; init; }
+    /// <summary>Angebot: Einleitungstext über den Positionen.</summary>
+    public string? IntroText { get; init; }
+    /// <summary>Angebot: Entscheidung des Kunden (nach dem Erstellen von Hand gesetzt, änderbar).</summary>
+    public OfferDecision OfferDecision { get; init; } = OfferDecision.None;
+    /// <summary>Rechnung: Angebot, aus dem sie erzeugt wurde (nur beim Anlegen gesetzt).</summary>
+    public long? OfferId { get; init; }
+
+    // ------------------------------------------------------------------ Prüfung vor dem Finalisieren
+
+    public ReviewStatus ReviewStatus { get; init; } = ReviewStatus.None;
+    /// <summary>Inhalts-Fingerabdruck des freigegebenen Stands (nur bei <see cref="ReviewStatus.Approved"/>).</summary>
+    public string? ApprovedFingerprint { get; init; }
+    /// <summary>Vermerk der Prüfung, z. B. der Grund einer Zurückweisung.</summary>
+    public string? ReviewNote { get; init; }
 
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? FinalizedAt { get; init; }

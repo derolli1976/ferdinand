@@ -45,6 +45,9 @@ public static partial class AuditTexts
         ["Number"] = "Rechnungsnummer", ["InvoiceDate"] = "Rechnungsdatum", ["ServiceDate"] = "Leistungsdatum",
         ["ServicePeriodStart"] = "Leistungszeitraum von", ["ServicePeriodEnd"] = "Leistungszeitraum bis",
         ["OrderNumber"] = "Bestellnummer", ["BuyerReference"] = "Ihre Referenz", ["ContactPerson"] = "Ansprechpartner",
+        ["SellerOrderReference"] = "Unsere Auftragsnummer", ["DocumentType"] = "Belegart", ["ValidUntil"] = "Gültig bis",
+        ["IntroText"] = "Einleitung", ["OfferId"] = "Angebot", ["OfferDecision"] = "Entscheidung", ["ReviewStatus"] = "Prüfstatus",
+        ["ReviewNote"] = "Prüfvermerk",
         ["PaymentTerms"] = "Zahlungsbedingungen", ["DueDate"] = "Fällig am", ["FreeText"] = "Freitext", ["PriceMode"] = "Preisart",
         ["SenderId"] = "Absendefirma", ["RecipientId"] = "Empfänger aus dem Stamm", ["Kind"] = "Art",
         ["CorrectedInvoiceId"] = "Bezug (Ursprungsrechnung)", ["IsCancellation"] = "Storno",
@@ -82,7 +85,7 @@ public static partial class AuditTexts
         ["SellerVatId"] = "eigene USt-IdNr.", ["ContactPrefix"] = "zu Händen", ["PositionHeader"] = "Spalte Position",
         ["NameHeader"] = "Spalte Bezeichnung", ["QuantityHeader"] = "Spalte Menge", ["TaxHeader"] = "Spalte USt",
         ["UnitPriceHeader"] = "Spalte Einzelpreis", ["TotalHeader"] = "Spalte Gesamt", ["GrandTotal"] = "Endbetrag",
-        ["NetTotal"] = "Nettobetrag", ["TaxLine"] = "Steuerzeile",
+        ["NetTotal"] = "Nettobetrag", ["TaxLine"] = "Steuerzeile", ["SellerOrderReference"] = "Unsere Auftragsnummer",
     };
 
     [GeneratedRegex(@"^Lines\[(?<i>\d+)\]\.(?<f>.+)$")]
@@ -124,6 +127,12 @@ public static partial class AuditTexts
                 return De.Number(number) + (field == "TaxRate" ? " %" : "");
             case "Template.Size" when long.TryParse(value, out var bytes):
                 return bytes.ToString("N0", De.Culture) + " Byte";
+            case "DocumentType":
+                return value == nameof(DocumentType.Offer) ? "Angebot" : "Rechnung";
+            case "ReviewStatus":
+                return value switch { nameof(ReviewStatus.InReview) => "zur Prüfung", nameof(ReviewStatus.Approved) => "freigegeben", _ => "–" };
+            case "OfferDecision":
+                return value switch { nameof(OfferDecision.Accepted) => "angenommen", nameof(OfferDecision.Rejected) => "abgelehnt", _ => "–" };
             case "Layout.Kind":
                 return value == "ReferenceLine" ? "Bezugszeile" : "Informationsblock";
             case "pdf_storage":

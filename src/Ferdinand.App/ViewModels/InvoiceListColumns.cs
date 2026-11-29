@@ -35,6 +35,7 @@ public static class InvoiceListColumns
         new("due_date", "Fällig am", false),
         new("order_number", "Bestellnummer", false),
         new("buyer_reference", "Ihre Referenz", false),
+        new("seller_order_reference", "Unsere Auftragsnr.", false),
         new("contact_person", "Ansprechpartner", false),
         new("payment_terms", "Zahlungsbedingungen", false),
         new("delivery_address", "Lieferadresse", false),

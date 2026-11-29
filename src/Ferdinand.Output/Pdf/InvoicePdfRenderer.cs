@@ -142,6 +142,8 @@ public static class InvoicePdfRenderer
             rows.Add(new(labels.OrderNumber ?? LayoutLabels.DefaultOrderNumber, inv.OrderNumber, Slot.Left));
         if (!string.IsNullOrWhiteSpace(inv.BuyerReference))
             rows.Add(new(labels.BuyerReference ?? LayoutLabels.DefaultBuyerReference, inv.BuyerReference, Slot.Left));
+        if (!string.IsNullOrWhiteSpace(inv.SellerOrderReference))
+            rows.Add(new(labels.SellerOrderReference ?? LayoutLabels.DefaultSellerOrderReference, inv.SellerOrderReference, Slot.Left));
         if (!string.IsNullOrWhiteSpace(inv.Recipient.VatId)) rows.Add(new("Ihre USt-IdNr.", inv.Recipient.VatId, Slot.Right));
         if (l.PrintSellerTaxId)
         {

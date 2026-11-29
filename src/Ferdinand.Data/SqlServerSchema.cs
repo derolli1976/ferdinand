@@ -25,9 +25,10 @@ internal static class SqlServerSchema
 
     /// <summary>
     /// Schemaversion (Tabelle <c>schema_info</c>). 1 = FERDInAND 0.6.x; 2 = Bearbeitungsprotokoll (0.7.x); ab 7 gemeinsame
-    /// Zählung mit <see cref="SqliteSchema.Version"/> (Sprung 2 → 7): 7 = Einstellungen je Benutzer.
+    /// Zählung mit <see cref="SqliteSchema.Version"/> (Sprung 2 → 7): 7 = Einstellungen je Benutzer (0.8.x), 8 = Angebote,
+    /// Prüfung vor dem Finalisieren, eigene Auftragsnummer.
     /// </summary>
-    public const int Version = 7;
+    public const int Version = 8;
 
     /// <summary>Fehlernummer der Sperr-Trigger des Bearbeitungsprotokolls (Meldung <see cref="SqlDialect.AuditLockedMessage"/>).</summary>
     public const int AuditLockedErrorNumber = 50002;
@@ -56,14 +57,49 @@ internal static class SqlServerSchema
                 IF EXISTS (
                     SELECT 1 FROM deleted d JOIN inserted i ON i.id = d.id
                     WHERE d.status <> 'Draft'
-                      AND NOT (d.status = 'Finalized' AND i.status = 'Sent' AND i.sent_at IS NOT NULL
-                               AND EXISTS (SELECT {newValues}
-                                           INTERSECT
-                                           SELECT {oldValues})))
+                      AND NOT (EXISTS (SELECT {newValues}
+                                       INTERSECT
+                                       SELECT {oldValues})
+                               AND ((d.status = 'Finalized' AND i.status = 'Sent' AND i.sent_at IS NOT NULL
+                                     AND EXISTS (SELECT {Bytes("i", "offer_decision")} INTERSECT SELECT {Bytes("d", "offer_decision")}))
+                                 OR (d.document_type = 'Offer' AND i.status = d.status
+                                     AND EXISTS (SELECT {Bytes("i", "sent_at")} INTERSECT SELECT {Bytes("d", "sent_at")})))))
                     {Locked}
             END
             """;
     }
+
+    /// <summary>
+    /// Spalten von Schema 8 am Ende von <c>invoices</c> – beim Anlegen und im Update-Skript (<c>ALTER TABLE … ADD</c>)
+    /// wörtlich gleich.
+    /// </summary>
+    private static readonly string[] Version8Columns =
+    [
+        $"document_type nvarchar(20) {Cs} NOT NULL CONSTRAINT df_invoices_document_type DEFAULT 'Invoice' CONSTRAINT ck_invoices_document_type CHECK (document_type IN ('Invoice', 'Offer'))",
+        $"seller_order_reference nvarchar(max) {Cs} NULL",
+        $"valid_until nvarchar(10) {Cs} NULL",
+        $"intro_text nvarchar(max) {Cs} NULL",
+        $"offer_id bigint NULL CONSTRAINT fk_invoices_offer REFERENCES {Name}.invoices(id)",
+        $"offer_decision nvarchar(20) {Cs} NULL CONSTRAINT ck_invoices_offer_decision CHECK (offer_decision IN ('Accepted', 'Rejected'))",
+        $"review_status nvarchar(20) {Cs} NULL CONSTRAINT ck_invoices_review_status CHECK (review_status IN ('InReview', 'Approved'))",
+        $"approved_fingerprint nvarchar(64) {Cs} NULL",
+        $"review_note nvarchar(max) {Cs} NULL",
+    ];
+
+    /// <summary>Regeln von Schema 8 über mehrere Spalten (Angebote sind keine Korrekturen, Entscheidung nur bei erstellten Angeboten …).</summary>
+    private static readonly string[] Version8Checks =
+    [
+        "CONSTRAINT ck_invoices_offer_kind CHECK (document_type = 'Invoice' OR kind = 'Invoice')",
+        "CONSTRAINT ck_invoices_offer_ref CHECK (offer_id IS NULL OR document_type = 'Invoice')",
+        "CONSTRAINT ck_invoices_offer_decision_state CHECK (offer_decision IS NULL OR document_type = 'Offer' AND status <> 'Draft')",
+        "CONSTRAINT ck_invoices_review_type CHECK (review_status IS NULL OR document_type = 'Invoice')",
+    ];
+
+    /// <summary>Nummern je Absendefirma und Belegart eindeutig; Index auf den Bezug Rechnung → Angebot.</summary>
+    private const string NumberIndexes = $"""
+        CREATE UNIQUE INDEX ux_invoices_sender_number ON {Name}.invoices(sender_id, document_type, number) WHERE status <> 'Draft';
+        CREATE INDEX ix_invoices_offer ON {Name}.invoices(offer_id) WHERE offer_id IS NOT NULL;
+        """;
 
     /// <summary>Batches zum Anlegen der Tabellen und Trigger (ohne Rolle und Prüfungen, siehe <see cref="SetupScript"/>).</summary>
     public static IReadOnlyList<string> CreateBatches() =>
@@ -133,9 +169,11 @@ internal static class SqlServerSchema
                                       CONSTRAINT ck_invoices_price_mode CHECK (price_mode IN ('Gross', 'Net')),
             CONSTRAINT ck_invoices_final CHECK (status = 'Draft' OR (number IS NOT NULL AND sender_snapshot IS NOT NULL
                                                 AND finalized_at IS NOT NULL AND pdf_sha256 IS NOT NULL)),
-            CONSTRAINT ck_invoices_sent CHECK (status <> 'Sent' OR sent_at IS NOT NULL)
+            CONSTRAINT ck_invoices_sent CHECK (status <> 'Sent' OR sent_at IS NOT NULL),
+            {string.Join(",\n            ", Version8Columns)},
+            {string.Join(",\n            ", Version8Checks)}
         );
-        CREATE UNIQUE INDEX ux_invoices_sender_number ON {Name}.invoices(sender_id, number) WHERE status <> 'Draft';
+        {NumberIndexes}
         CREATE INDEX ix_invoices_status ON {Name}.invoices(status);
         CREATE INDEX ix_invoices_corrected ON {Name}.invoices(corrected_invoice_id) WHERE corrected_invoice_id IS NOT NULL;
         -- NULL zählt in SQL Server als Wert: ohne Datei (PDF nur in der Datenbank) kein Eintrag im Index
@@ -189,7 +227,9 @@ internal static class SqlServerSchema
         END
         """,
         .. AuditLogBatches(),
-        .. Version7Batches(),
+        .. Version7Tables(),
+        .. ViewBatches(),
+        ReportRoleBatch(Views),
         $"""
         CREATE ROLE {Role} AUTHORIZATION dbo;
         GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::{Name} TO {Role};
@@ -256,10 +296,29 @@ internal static class SqlServerSchema
     public const string ReportRole = "ferdinand_auswertung";
 
     /// <summary>Namen der Auswertungssichten (für Rechte und Tests).</summary>
-    public static readonly IReadOnlyList<string> Views = ["v_rechnungen", "v_rechnungssummen", "v_positionen", "v_empfaenger", "v_absendefirmen"];
+    public static readonly IReadOnlyList<string> Views =
+        ["v_rechnungen", "v_rechnungssummen", "v_positionen", "v_empfaenger", "v_absendefirmen", "v_angebote", "v_angebotspositionen"];
 
-    /// <summary>Schema 7: Einstellungen je Benutzer, Summen je Steuergruppe, Auswertungssichten und ihre Rolle.</summary>
+    /// <summary>Sichten von Schema 7 (eingefroren für <see cref="UpdateScriptV7"/>).</summary>
+    private static readonly IReadOnlyList<string> ViewsV7 = ["v_rechnungen", "v_rechnungssummen", "v_positionen", "v_empfaenger", "v_absendefirmen"];
+
+    private static string GrantViews(IEnumerable<string> views) => string.Join("\n", views.Select(v => $"GRANT SELECT ON {Name}.{v} TO {ReportRole};"));
+
+    private static string ReportRoleBatch(IReadOnlyList<string> views) => $"""
+        CREATE ROLE {ReportRole} AUTHORIZATION dbo;
+        {GrantViews(views)}
+        """;
+
+    /// <summary>Schema 7 im Stand von 0.8 (für <see cref="UpdateScriptV7"/>): Tabellen, Sichten von damals und ihre Rolle.</summary>
     private static IReadOnlyList<string> Version7Batches() =>
+    [
+        .. Version7Tables(),
+        .. ViewBatchesV7(),
+        ReportRoleBatch(ViewsV7),
+    ];
+
+    /// <summary>Tabellen von Schema 7: Einstellungen je Benutzer, Summen je Steuergruppe.</summary>
+    private static IReadOnlyList<string> Version7Tables() =>
     [
         UserSettingsBatch(),
         $"""
@@ -281,11 +340,25 @@ internal static class SqlServerSchema
             {Locked}
         END
         """,
-        .. ViewBatches(),
+    ];
+
+    /// <summary>
+    /// Umstellung von Schema 7 auf 8 (Update-Skript): neue Spalten und Regeln, Sperr-Trigger, Nummern je Belegart,
+    /// Sichten nur für Rechnungen und neue Angebotssichten.
+    /// </summary>
+    private static IReadOnlyList<string> Version8Batches() =>
+    [
+        $"ALTER TABLE {Name}.invoices ADD\n    {string.Join(",\n    ", Version8Columns)};",
         $"""
-        CREATE ROLE {ReportRole} AUTHORIZATION dbo;
-        {string.Join("\n", Views.Select(v => $"GRANT SELECT ON {Name}.{v} TO {ReportRole};"))}
+        ALTER TABLE {Name}.invoices ADD
+            {string.Join(",\n    ", Version8Checks)};
+        DROP INDEX ux_invoices_sender_number ON {Name}.invoices;
+        {NumberIndexes}
         """,
+        $"DROP TRIGGER {Name}.trg_invoices_locked;",
+        LockTrigger(),
+        $"DROP VIEW {Name}.v_rechnungen;\nDROP VIEW {Name}.v_rechnungssummen;\nDROP VIEW {Name}.v_positionen;\nDROP VIEW {Name}.v_empfaenger;\nDROP VIEW {Name}.v_absendefirmen;",
+        .. ViewBatches(),
     ];
 
     private static string Date(string column) => $"TRY_CONVERT(date, {column}, 23)";
@@ -293,12 +366,153 @@ internal static class SqlServerSchema
     private static string Amount(string column) => $"TRY_CONVERT(decimal(18, 2), {column})";
     private static string Json(string column, string path) => $"JSON_VALUE({column}, '{path}')";
 
+    private static string Art(string i) => $"CASE WHEN {i}.kind = 'Invoice' THEN N'Rechnung' WHEN {i}.is_cancellation = 1 THEN N'Storno' ELSE N'Korrektur' END";
+    private const string PriceModeText = "CASE i.price_mode WHEN 'Net' THEN N'netto' ELSE N'brutto' END";
+    private static string UnitLabel() => "CASE l.unit_key " + string.Join(" ", Core.Model.Units.All.Select(u => $"WHEN '{u.Key}' THEN N'{u.Label}'"))
+                                         + " ELSE l.unit_key END";
+
     /// <summary>
-    /// Auswertungssichten (ab Schema 7, nur SQL Server): deutsche Spaltennamen, echte Datentypen, Inhalte der
+    /// Auswertungssichten (ab Schema 8, nur SQL Server): deutsche Spaltennamen, echte Datentypen, Inhalte der
     /// JSON-Spalten als einzelne Spalten. Stabile Schnittstelle für Auswertungen und andere Anwendungen; Beträge von
-    /// Korrekturen und Stornos positiv wie gespeichert (Art in <c>art</c>).
+    /// Korrekturen und Stornos positiv wie gespeichert (Art in <c>art</c>). Die Rechnungssichten enthalten nur Rechnungen
+    /// (ab Schema 8 mit Prüfstatus, Auftragsnummer und Angebotsbezug am Ende); Angebote stehen in eigenen Sichten.
     /// </summary>
     private static IReadOnlyList<string> ViewBatches()
+    {
+        var v7 = ViewBatchesV7();
+        return
+        [
+            $"""
+            CREATE VIEW {Name}.v_rechnungen AS
+            SELECT i.id,
+                   CASE i.status WHEN 'Draft' THEN N'Entwurf' WHEN 'Finalized' THEN N'Finalisiert' ELSE N'Versendet' END AS status,
+                   {Art("i")} AS art,
+                   i.number AS rechnungsnummer,
+                   i.sender_id AS firma_id,
+                   s.short_name AS firma_kurzname,
+                   COALESCE({Json("i.sender_snapshot", "$.Address.Name")}, {Json("s.data", "$.Address.Name")}) AS firma_name,
+                   {Date("i.invoice_date")} AS rechnungsdatum,
+                   {Date("i.service_date")} AS leistungsdatum,
+                   {Date("i.service_period_start")} AS leistungszeitraum_von,
+                   {Date("i.service_period_end")} AS leistungszeitraum_bis,
+                   {Date("i.due_date")} AS faellig_am,
+                   i.recipient_id AS empfaenger_id,
+                   {Json("i.recipient", "$.CustomerNumber")} AS kundennummer,
+                   {Json("i.recipient", "$.Address.Name")} AS empfaenger_name,
+                   {Json("i.recipient", "$.Address.Line2")} AS empfaenger_zusatz,
+                   {Json("i.recipient", "$.Address.Street")} AS empfaenger_strasse,
+                   {Json("i.recipient", "$.Address.Postcode")} AS empfaenger_plz,
+                   {Json("i.recipient", "$.Address.City")} AS empfaenger_ort,
+                   {Json("i.recipient", "$.Address.CountryCode")} AS empfaenger_land,
+                   {Json("i.recipient", "$.VatId")} AS empfaenger_ust_idnr,
+                   {Json("i.recipient", "$.ElectronicAddress")} AS empfaenger_e_rechnung_adresse,
+                   {Json("i.delivery_address", "$.Name")} AS lieferadresse_name,
+                   {Json("i.delivery_address", "$.Street")} AS lieferadresse_strasse,
+                   {Json("i.delivery_address", "$.Postcode")} AS lieferadresse_plz,
+                   {Json("i.delivery_address", "$.City")} AS lieferadresse_ort,
+                   i.order_number AS bestellnummer,
+                   i.buyer_reference AS ihre_referenz,
+                   i.contact_person AS ansprechpartner,
+                   i.payment_terms AS zahlungsbedingungen,
+                   i.free_text AS freitext,
+                   i.corrected_invoice_id AS ursprungsrechnung_id,
+                   i.corrected_invoice_number AS ursprungsrechnung_nummer,
+                   {Date("i.corrected_invoice_date")} AS ursprungsrechnung_datum,
+                   {PriceModeText} AS preisart,
+                   {Amount("i.gross_total")} AS betrag_brutto,
+                   t.netto AS betrag_netto,
+                   t.ust AS betrag_ust,
+                   {Time("i.created_at")} AS erstellt_am,
+                   {Time("i.finalized_at")} AS finalisiert_am,
+                   {Time("i.sent_at")} AS versendet_am,
+                   i.pdf_path AS ablagepfad,
+                   CASE i.review_status WHEN 'InReview' THEN N'zur Prüfung' WHEN 'Approved' THEN N'freigegeben' END AS pruefstatus,
+                   i.seller_order_reference AS auftragsnummer,
+                   i.offer_id AS angebot_id
+            FROM {Name}.invoices i
+            JOIN {Name}.senders s ON s.id = i.sender_id
+            LEFT JOIN (SELECT invoice_id, SUM({Amount("net")}) AS netto, SUM({Amount("tax")}) AS ust
+                       FROM {Name}.invoice_totals GROUP BY invoice_id) t ON t.invoice_id = i.id
+            WHERE i.document_type = 'Invoice';
+            """,
+            $"""
+            CREATE VIEW {Name}.v_rechnungssummen AS
+            SELECT t.invoice_id AS rechnung_id,
+                   i.number AS rechnungsnummer,
+                   {Art("i")} AS art,
+                   t.tax_category AS steuerkategorie,
+                   TRY_CONVERT(decimal(5, 2), t.tax_rate) AS steuersatz,
+                   {Amount("t.net")} AS netto,
+                   {Amount("t.tax")} AS ust,
+                   {Amount("t.gross")} AS brutto
+            FROM {Name}.invoice_totals t
+            JOIN {Name}.invoices i ON i.id = t.invoice_id
+            WHERE i.document_type = 'Invoice';
+            """,
+            PositionsView("v_positionen", "rechnung_id", "rechnungsnummer", "Invoice"),
+            v7[3], // v_empfaenger
+            v7[4], // v_absendefirmen
+            $"""
+            CREATE VIEW {Name}.v_angebote AS
+            SELECT i.id,
+                   CASE i.status WHEN 'Draft' THEN N'Entwurf' WHEN 'Finalized' THEN N'Erstellt' ELSE N'Versendet' END AS status,
+                   i.number AS angebotsnummer,
+                   i.sender_id AS firma_id,
+                   s.short_name AS firma_kurzname,
+                   COALESCE({Json("i.sender_snapshot", "$.Address.Name")}, {Json("s.data", "$.Address.Name")}) AS firma_name,
+                   {Date("i.invoice_date")} AS angebotsdatum,
+                   {Date("i.valid_until")} AS gueltig_bis,
+                   i.recipient_id AS empfaenger_id,
+                   {Json("i.recipient", "$.CustomerNumber")} AS kundennummer,
+                   {Json("i.recipient", "$.Address.Name")} AS empfaenger_name,
+                   {Json("i.recipient", "$.Address.City")} AS empfaenger_ort,
+                   i.order_number AS bestellnummer,
+                   i.buyer_reference AS ihre_referenz,
+                   i.contact_person AS ansprechpartner,
+                   i.seller_order_reference AS auftragsnummer,
+                   i.intro_text AS einleitung,
+                   i.payment_terms AS zahlungsbedingungen,
+                   i.free_text AS freitext,
+                   {PriceModeText} AS preisart,
+                   {Amount("i.gross_total")} AS betrag_brutto,
+                   CASE i.offer_decision WHEN 'Accepted' THEN N'angenommen' WHEN 'Rejected' THEN N'abgelehnt' END AS entscheidung,
+                   CAST(CASE WHEN EXISTS (SELECT 1 FROM {Name}.invoices r WHERE r.offer_id = i.id AND r.status <> 'Draft')
+                             THEN 1 ELSE 0 END AS bit) AS abgerechnet,
+                   {Time("i.created_at")} AS angelegt_am,
+                   {Time("i.finalized_at")} AS erstellt_am,
+                   {Time("i.sent_at")} AS versendet_am,
+                   i.pdf_path AS ablagepfad
+            FROM {Name}.invoices i
+            JOIN {Name}.senders s ON s.id = i.sender_id
+            WHERE i.document_type = 'Offer';
+            """,
+            PositionsView("v_angebotspositionen", "angebot_id", "angebotsnummer", "Offer"),
+        ];
+    }
+
+    /// <summary>Positionen der Rechnungen bzw. Angebote.</summary>
+    private static string PositionsView(string view, string idColumn, string numberColumn, string documentType) => $"""
+        CREATE VIEW {Name}.{view} AS
+        SELECT l.invoice_id AS {idColumn},
+               i.number AS {numberColumn},
+               l.position,
+               l.name AS bezeichnung,
+               l.description AS beschreibung,
+               TRY_CONVERT(decimal(18, 4), l.quantity) AS menge,
+               {UnitLabel()} AS einheit,
+               l.unit_key AS einheit_code,
+               TRY_CONVERT(decimal(18, 4), l.gross_unit_price) AS einzelpreis,
+               {PriceModeText} AS preisart,
+               l.tax_category AS steuerkategorie,
+               TRY_CONVERT(decimal(5, 2), l.tax_rate) AS steuersatz,
+               l.exemption_reason AS befreiungsgrund
+        FROM {Name}.invoice_lines l
+        JOIN {Name}.invoices i ON i.id = l.invoice_id
+        WHERE i.document_type = '{documentType}';
+        """;
+
+    /// <summary>Auswertungssichten im Stand von Schema 7 (0.8) – eingefroren für <see cref="UpdateScriptV7"/>, nicht ändern.</summary>
+    private static IReadOnlyList<string> ViewBatchesV7()
     {
         string Art(string i) => $"CASE WHEN {i}.kind = 'Invoice' THEN N'Rechnung' WHEN {i}.is_cancellation = 1 THEN N'Storno' ELSE N'Korrektur' END";
         const string PriceMode = "CASE i.price_mode WHEN 'Net' THEN N'netto' ELSE N'brutto' END";
@@ -471,10 +685,20 @@ internal static class SqlServerSchema
         UpdateScript(2, 7, Version7Batches(), "invoice_totals", null, UpdateHeaderV7);
 
     /// <summary>
+    /// Update-Skript von Schemaversion 7 (FERDInAND 0.8.x) auf 8 für die IT: Spalten für Angebote, Prüfung vor dem
+    /// Finalisieren und die eigene Auftragsnummer, Sperr-Trigger, Nummern je Belegart, Sichten (Rechnungssichten nur noch
+    /// mit Rechnungen, neue Angebotssichten) samt Leserechten. Bricht ohne Änderung ab, wenn die Datenbank nicht auf
+    /// Version 7 steht.
+    /// </summary>
+    public static string UpdateScriptV8() =>
+        UpdateScript(7, 8, Version8Batches(), "v_angebote", GrantViews(Views).Replace("\n", "\n    "), UpdateHeaderV8, checkType: "V");
+
+    /// <summary>
     /// Gemeinsamer Aufbau der Update-Skripte: Versionsprüfung, eine Transaktion mit <c>XACT_ABORT</c>, Version nur
     /// setzen, wenn die Transaktion noch offen und <paramref name="checkTable"/> angelegt ist – sonst zurücknehmen.
     /// </summary>
-    private static string UpdateScript(int from, int to, IReadOnlyList<string> changes, string checkTable, string? rights, string header)
+    private static string UpdateScript(int from, int to, IReadOnlyList<string> changes, string checkTable, string? rights, string header,
+        string checkType = "U")
     {
         var batches = new List<string>
         {
@@ -493,7 +717,7 @@ internal static class SqlServerSchema
         var rightsLine = rights is null ? "" : $"\n    {rights}";
         // Version nur setzen, wenn alles geklappt hat (Transaktion offen, Tabelle vorhanden) – sonst zurücknehmen
         batches.Add($"""
-            IF @@TRANCOUNT = 1 AND OBJECT_ID(N'{Name}.{checkTable}', N'U') IS NOT NULL
+            IF @@TRANCOUNT = 1 AND OBJECT_ID(N'{Name}.{checkTable}', N'{checkType}') IS NOT NULL
             BEGIN{rightsLine}
                 UPDATE {Name}.schema_info SET version = {to};
                 COMMIT TRANSACTION;
@@ -508,6 +732,26 @@ internal static class SqlServerSchema
         batches.Add("SET NOEXEC OFF;");
         return header + string.Join("\nGO\n\n", batches) + "\nGO\n";
     }
+
+    private const string UpdateHeaderV8 = $"""
+        -- FERDInAND: Update der Datenbank auf SQL Server von Schemaversion 7 (FERDInAND 0.8.x) auf 8
+        --
+        -- Ergänzt im Schema {Name} die Tabelle invoices um Spalten für Angebote (Belegart, gültig bis, Einleitung,
+        -- Entscheidung, Bezug Rechnung → Angebot), die Prüfung vor dem Finalisieren und die eigene Auftragsnummer;
+        -- erneuert den Sperr-Trigger der Rechnungen und den Index der Nummern (eigener Nummernkreis je Belegart).
+        -- Die Sichten v_rechnungen, v_rechnungssummen und v_positionen enthalten danach nur Rechnungen (mit drei
+        -- zusätzlichen Spalten am Ende); neu sind v_angebote und v_angebotspositionen. Die Leserechte der Rolle
+        -- {ReportRole} werden neu vergeben. Vorhandene Daten bleiben unverändert (alle Belege werden Rechnungen).
+        -- Vorher alle Benutzer FERDInAND beenden lassen und die Datenbank sichern; danach FERDInAND auf allen
+        -- Arbeitsplätzen auf die neue Version aktualisieren. Mit einem Konto mit db_owner-Rechten ausführen:
+        --   sqlcmd -S <Server> -d <Datenbank> -E -i ferdinand-update-v8.sql
+        -- Steht die Datenbank auf einer älteren Schemaversion, vorher die Update-Skripte bis Version 7 ausführen.
+        -- Bricht ohne Änderung ab, wenn die Datenbank nicht auf Schemaversion 7 steht.
+        --
+        -- Dieses Skript wird aus dem Programmcode erzeugt (SqlServerSchema.UpdateScriptV8) – nicht von Hand ändern.
+
+
+        """;
 
     private const string UpdateHeaderV7 = $"""
         -- FERDInAND: Update der Datenbank auf SQL Server von Schemaversion 2 (FERDInAND 0.7.x) auf 7 (ab 0.8.0)
@@ -566,7 +810,8 @@ internal static class SqlServerSchema
         -- oder sysadmin könnten die Sperr-Trigger abschalten – Programmbenutzer nicht in diese Rollen aufnehmen.
         --
         -- Auswertungen (z. B. andere Anwendungen, Berichte): Konten in die Rolle {ReportRole} aufnehmen – sie liest
-        -- nur die Sichten {Name}.v_rechnungen, v_rechnungssummen, v_positionen, v_empfaenger, v_absendefirmen:
+        -- nur die Sichten {Name}.v_rechnungen, v_rechnungssummen, v_positionen, v_empfaenger, v_absendefirmen,
+        -- v_angebote, v_angebotspositionen:
         --   ALTER ROLE {ReportRole} ADD MEMBER [DOMAENE\Auswertung];
         --
         -- Notfall: vergessene Admin-PIN entfernen

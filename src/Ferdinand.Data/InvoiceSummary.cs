@@ -15,7 +15,8 @@ public sealed record InvoiceSummary(
 public sealed record InvoiceListDetails(
     DateOnly? ServiceDate, DateOnly? ServicePeriodStart, DateOnly? ServicePeriodEnd, DateOnly? DueDate,
     string? OrderNumber, string? BuyerReference, string? ContactPerson, string? PaymentTerms, Address? DeliveryAddress,
-    DateOnly? CorrectedInvoiceDate, PriceMode PriceMode, DateTimeOffset CreatedAt, DateTimeOffset? FinalizedAt);
+    DateOnly? CorrectedInvoiceDate, PriceMode PriceMode, DateTimeOffset CreatedAt, DateTimeOffset? FinalizedAt,
+    string? SellerOrderReference = null);
 
 /// <summary>Zuletzt verwendete Position (Vorschlagsliste, kein Artikelstamm).</summary>
 /// <param name="PriceMode">Preisart der Rechnung, aus der die Position stammt (Vorschläge nur aus derselben Preisart).</param>

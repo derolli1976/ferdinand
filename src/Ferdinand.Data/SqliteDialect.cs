@@ -17,7 +17,7 @@ internal sealed class SqliteDialect : SqlDialect
     private const int Constraint = 19;
 
     /// <summary>Meldungsteil zum Index <c>ux_invoices_sender_number</c>.</summary>
-    private const string DuplicateNumberColumns = "invoices.sender_id, invoices.number";
+    private const string DuplicateNumberColumns = "invoices.sender_id, invoices.document_type, invoices.number";
 
     /// <summary>Meldungsteil zum Index <c>ux_invoices_pdf_path</c>.</summary>
     private const string DuplicatePdfPathColumns = "invoices.pdf_path";

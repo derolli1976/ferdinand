@@ -68,6 +68,7 @@ public sealed record InvoiceRow(InvoiceSummary Summary, string SenderName)
     public string DueDate => De.Date(D?.DueDate);
     public string OrderNumber => D?.OrderNumber ?? "";
     public string BuyerReference => D?.BuyerReference ?? "";
+    public string SellerOrderReference => D?.SellerOrderReference ?? "";
     public string ContactPerson => D?.ContactPerson ?? "";
     public string PaymentTerms => D?.PaymentTerms ?? "";
     /// <summary>Lieferadresse einzeilig, z. B. „Lager Süd, Hof 1, 11111 Woanders“.</summary>
