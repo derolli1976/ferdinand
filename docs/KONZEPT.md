@@ -852,6 +852,12 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 
 ## 13. Offene Punkte und nächste Schritte
 
+**Offen: Befunde des Code-Reviews vom 2026-11-29** (Stand F3). Die beiden hohen Befunde sind behoben (Update-Skript v8,
+Kapitel 3.4; Schließen mit „Jetzt speichern?“). Die übrigen – neun mittlere, darunter die überdruckte Beschriftung
+„Unsere Auftragsnummer“, die Vorgabedatei unter `%ProgramData%` und liegenbleibende Druckkopien, sowie die niedrigen –
+stehen mit Fundstelle, Nachweis und Abhilfe in `docs/REVIEW-BEFUNDE.md`. Noch nicht priorisiert; vor F5 (Release)
+durchgehen.
+
 **Geplant: Kundenfeedback nach der Präsentation – Layout, Prüfstatus, Angebot** (Entscheidungen 2026-11-29 in Kapitel 12;
 Schätzung 11–17 PT). Das Tutorial-Video pausiert so lange.
 

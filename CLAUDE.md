@@ -35,6 +35,10 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   ausgeliefert); nächste Phase F4 (Angebot). Zurückgestellt auf Wunsch des Nutzers: Anleitungen und
   Bildschirmfotos (Layout-Editor, Maske mit Auftragsnummer und Prüfbereich, Einrichtung mit `ferdinand-update-v8.sql`)
   – vor dem Release in F5 nachziehen. Push nach `digicreate` steht seit `2c057a7` aus (Nutzer macht ihn vom Büro aus). Kundendokumente nie ins Repo einchecken.
+- **Code-Review vom 2026-11-29** (Stand F3): Die beiden hohen Befunde sind behoben (`1b9526c`: Update-Skript v8 mit
+  Wächter, Fenster bleiben bei Speicherfehler offen). **Alle weiteren Befunde stehen in `docs/REVIEW-BEFUNDE.md`** –
+  am Sessionstart lesen, Reihenfolge mit dem Nutzer klären (noch nicht priorisiert), Erledigtes dort streichen. Offene
+  Entscheidung: Absicherung der Vorgabedatei unter `%ProgramData%` (Befund 4).
 - **Tutorial-Video** (Konzept Kapitel 13, Phasen V1–V4): V1 und V2 erledigt (`tools/TutorialBuild`, Drehbuch
   `docs/tutorial/drehbuch.yaml`, Video nur lokal unter `artifacts/tutorial`). Aufnahmen im Demo-Modus für Kapitel 2–3;
   **pausiert** wegen F1–F5, danach V3 (vollständiges Drehbuch). Stimme: ElevenLabs `eleven_v4`, „Carla Blum“ (`ELEVENLABS_API_KEY`).
