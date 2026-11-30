@@ -39,6 +39,8 @@ public static partial class AuditTexts
         AuditActions.ReviewSubmitted => "zur Prüfung eingereicht",
         AuditActions.ReviewApproved => "freigegeben",
         AuditActions.ReviewRejected => "zurückgewiesen",
+        AuditActions.InvoiceFromOfferCreated => "aus Angebot angelegt",
+        AuditActions.OfferDecisionChanged => "Entscheidung des Kunden festgehalten",
         _ => action,
     };
 
@@ -49,7 +51,7 @@ public static partial class AuditTexts
         ["ServicePeriodStart"] = "Leistungszeitraum von", ["ServicePeriodEnd"] = "Leistungszeitraum bis",
         ["OrderNumber"] = "Bestellnummer", ["BuyerReference"] = "Ihre Referenz", ["ContactPerson"] = "Ansprechpartner",
         ["SellerOrderReference"] = "Unsere Auftragsnummer", ["DocumentType"] = "Belegart", ["ValidUntil"] = "Gültig bis",
-        ["IntroText"] = "Einleitung", ["OfferId"] = "Angebot", ["OfferDecision"] = "Entscheidung", ["ReviewStatus"] = "Prüfstatus",
+        ["IntroText"] = "Einleitung", ["OfferId"] = "Angebot", ["OfferNumber"] = "Aus Angebot", ["OfferDecision"] = "Entscheidung", ["ReviewStatus"] = "Prüfstatus",
         ["ReviewNote"] = "Prüfvermerk", ["RequireReview"] = "Rechnungen prüfen lassen",
         ["PaymentTerms"] = "Zahlungsbedingungen", ["DueDate"] = "Fällig am", ["FreeText"] = "Freitext", ["PriceMode"] = "Preisart",
         ["SenderId"] = "Absendefirma", ["RecipientId"] = "Empfänger aus dem Stamm", ["Kind"] = "Art",
@@ -89,6 +91,7 @@ public static partial class AuditTexts
         ["NameHeader"] = "Spalte Bezeichnung", ["QuantityHeader"] = "Spalte Menge", ["TaxHeader"] = "Spalte USt",
         ["UnitPriceHeader"] = "Spalte Einzelpreis", ["TotalHeader"] = "Spalte Gesamt", ["GrandTotal"] = "Endbetrag",
         ["NetTotal"] = "Nettobetrag", ["TaxLine"] = "Steuerzeile", ["SellerOrderReference"] = "Unsere Auftragsnummer",
+        ["OfferReference"] = "Unser Angebot",
     };
 
     [GeneratedRegex(@"^Lines\[(?<i>\d+)\]\.(?<f>.+)$")]

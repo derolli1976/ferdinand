@@ -21,17 +21,16 @@ Befunde 1 und 2 sind mit `1b9526c` behoben, die Befunde 3, 5, 6, 7 und 8 am 2026
 - Die Update-Skripte v2 und v7 bekommen **keinen** Wächter (bleiben wortgleich wie veröffentlicht).
 - Die Befunde ab 3 werden nicht am 2026-11-29 behoben. Reihenfolge und Umfang vor Beginn mit dem Nutzer klären
   (nummerierte Rückfragen mit Empfehlung, wie in `CLAUDE.md`).
-- Offen zu Befund 4: wo die Vorgabedatei unter `%ProgramData%` abgesichert wird (siehe dort).
+- Befund 4: Prüfung im Programm (entschieden 2026-11-30, siehe dort).
 
-## Reihenfolge (2026-11-30)
+## Reihenfolge (2026-11-30, vom Nutzer bestätigt)
 
-- Freigegeben und erledigt: **Paket A** vor F4 (Befunde 3, 5, 6, 7, 8 – Stellen, auf denen F4 aufbaut).
-- Vorgeschlagen, vom Nutzer noch nicht bestätigt: danach F4, dann **Paket B** vor F5 (Befunde 11 – erst nachstellen –,
-  9, 10, 4 und die niedrigen). Die zwei niedrigen Befunde mit Bezug zu F4 (Steuerzeichen-Prüfung, Fingerabdruck bei
-  neuen Feldern) mit F4 erledigen, die Punkte zu `TutorialBuild` bis V3 zurückstellen.
-- Offen beim Nutzer: Befund 4 (Empfehlung Prüfung im Programm; dafür die Ausgabe von `icacls C:\ProgramData` vom
-  Terminal Server), Stammdaten in der Freigabe (siehe „Niedrig“), Probelauf der Release-Action (seit `47be7a7` lief
-  nichts auf dem GitHub-Runner – auch F1–F3 und `WindowClosingTests` nicht).
+- Erledigt: **Paket A** vor F4 (Befunde 3, 5, 6, 7, 8 – Stellen, auf denen F4 aufbaut), Commit `7e0217a`.
+- Danach F4 in zwei Schritten (F4a Abläufe und PDF, F4b Oberfläche), dann **Paket B** vor F5: Befunde 11 (erst
+  nachstellen), 9, 10, 4, die Freigabe mit Stammdaten (siehe „Niedrig“) und die übrigen niedrigen. Die Punkte zu
+  `TutorialBuild` bis V3 zurückstellen.
+- Probelauf der Release-Action auf `7e0217a` war grün (Lauf 46415693425, 7:41 min) – damit liefen F1–F3, die
+  Korrekturen und `WindowClosingTests` erstmals auf dem GitHub-Runner.
 
 ## Erledigt (`1b9526c`)
 
@@ -74,6 +73,9 @@ Alle Tests grün (1.137, mit Mustang und LocalDB). Nicht im laufenden Programm d
    keinem ausgelieferten Layout). Titel und Endbetrag sind nicht gekoppelt – große Beträge können weiter in der Zahl
    umbrechen (Befund 11).
 
+Mit F4a (2026-11-30) erledigt, aus „Niedrig“: `InvoiceValidator.ValidateTexts` prüft jetzt auch die eigene
+Auftragsnummer (BT-14), die Kundennummer (BT-46) und die Einleitung auf XML-Steuerzeichen.
+
 ## Mittel
 
 ### 4. Vorgabedatei unter `%ProgramData%` kann jeder Benutzer anlegen – am Code geprüft, Windows-Rechte nicht getestet
@@ -84,15 +86,15 @@ Alle Tests grün (1.137, mit Mustang und LocalDB). Nicht im laufenden Programm d
 - Szenario: Unter `C:\ProgramData` dürfen Benutzer nach Windows-Standard Unterordner anlegen. Wer auf dem Terminal
   Server `Ferdinand\ferdinand.settings.json` anlegt, lenkt alle Benutzer ohne Vorgabedatei im Programmordner auf eine
   fremde Datenbank und Ablage um.
-- Entscheidung offen. Zwei Wege:
-  - Installer legt `{commonappdata}\Ferdinand` mit Schreibrecht nur für Administratoren an. Greift nur bei
-    Installation „für alle Benutzer“; laut Konzept 2.4 ist die Datei aber gerade für die Installation **pro Benutzer**
-    gedacht, bei der der Installer keine Adminrechte hat.
-  - Programm akzeptiert die Datei nur, wenn Ordner und Datei einem Administrator bzw. SYSTEM gehören und für normale
-    Benutzer nicht beschreibbar sind; sonst überspringen mit Meldung. Wirkt in beiden Installationsarten.
-- Im Chat wurde zunächst der Installer empfohlen; wegen der Installation pro Benutzer ist die Prüfung im Programm
-  (ggf. zusätzlich der Installer) die robustere Wahl. Vor der Umsetzung die Standardrechte auf dem Terminal Server
-  prüfen.
+- **Entschieden (2026-11-30): Prüfung im Programm.** Die Datei gilt nur, wenn Ordner und Datei einem Administrator
+  bzw. SYSTEM gehören und für normale Benutzer nicht beschreibbar sind; sonst überspringen mit Meldung. Wirkt in
+  beiden Installationsarten (der Installer hat bei der Installation pro Benutzer keine Adminrechte).
+- Rechte auf dem Terminal Server (`icacls C:\ProgramData`, 2026-11-30): SYSTEM und Administratoren Vollzugriff,
+  ERSTELLER-BESITZER Vollzugriff (nur vererbt), Benutzer `(OI)(CI)(RX)` und `(CI)(WD,AD,WEA,WA)`. Benutzer dürfen also
+  Unterordner anlegen und – weil der zweite Eintrag auf Ordner vererbt wird – auch in einem vom Administrator
+  angelegten `Ferdinand`-Ordner Dateien anlegen, solange die Datei dort fehlt. Eine vom Administrator abgelegte Datei
+  können sie nicht ändern. Der Besitzer der Datei ist deshalb das entscheidende Merkmal; die Einrichtungsanleitung
+  sollte zusätzlich empfehlen, die Datei immer anzulegen oder dem Ordner das Schreibrecht für Benutzer zu nehmen.
 
 ### 9. Briefbogen-Prüfung überspringt unlesbare Inhaltsströme – am Code geprüft
 
@@ -140,15 +142,15 @@ Stelle: `.github/workflows/release.yml`.
 
 - **Freigabe bindet nur den Rechnungsinhalt.** `InvoiceRepository.ContentFingerprint` enthält weder Stammdaten der
   Absendefirma noch Layout und Briefbogen. Eine nach der Freigabe geänderte IBAN wird ohne neue Prüfung finalisiert
-  (ohne Admin-PIN durch jeden Benutzer möglich). Mit dem Nutzer klären, ob das zum Vier-Augen-Prinzip gehören soll.
+  (ohne Admin-PIN durch jeden Benutzer möglich). **Entschieden (2026-11-30):** Bankverbindung und Steuerdaten gehören
+  zur Freigabe. Umsetzung mit Paket B: Ändern sich IBAN, BIC, Bank, USt-IdNr. oder Steuernummer beim Speichern der
+  Absendefirma, fallen ihre freigegebenen Rechnungen in derselben Transaktion auf „zur Prüfung“ zurück (mit
+  Protokolleintrag) – so stimmen auch Liste und Auswertungssicht. Layout und Briefbogen gehören nicht dazu.
 - **Fingerabdruck über das ganze Modell.** `Fingerprint` ist der Hash der JSON-Form von `Invoice`. Kommt in einer
-  späteren Version eine Eigenschaft hinzu (z. B. mit F4), gelten alle zuvor erteilten Freigaben als verfallen; die
+  späteren Version eine Eigenschaft hinzu, gelten alle zuvor erteilten Freigaben als verfallen; die
   Liste zeigt weiter „Freigegeben“, Finalisieren meldet „nach der Freigabe geändert“. Fehlrichtung ist sicher, aber
   verwirrend – beim Erweitern des Modells bedenken (Hinweis in der Update-Prüfliste oder versionierter
-  Fingerabdruck).
-- **`InvoiceValidator.ValidateTexts`** prüft `SellerOrderReference` (BT-14) und `Recipient.CustomerNumber` (BT-46)
-  nicht auf XML-Steuerzeichen (`src/Ferdinand.Core/Validation/InvoiceValidator.cs`, Liste ab ca. Zeile 232). Die
-  Maske bereinigt beide Felder; es fehlt nur das Sicherheitsnetz. Mit F4 auch `IntroText` aufnehmen.
+  Fingerabdruck). F4a hat keine gespeicherte Eigenschaft ergänzt (`Invoice.Offer` ist `JsonIgnore`).
 - **Sicherung vor der SQLite-Migration.** `SqliteDatabase.EnsureCreated` kopiert nur, wenn
   `ferdinand.db.v<alt>.bak` noch nicht existiert. Bricht das Kopieren ab (Netzlaufwerk), bleibt eine unvollständige
   Datei, und der nächste Start migriert ohne gültige Sicherung. Abhilfe: in eine Zwischendatei kopieren und

@@ -99,11 +99,16 @@ public sealed class InvoiceWorkflow
     public FinalizeResult Finalize(long invoiceId, string? expectedFingerprint = null)
     {
         var invoice = _invoices.Get(invoiceId) ?? throw new KeyNotFoundException($"Rechnung {invoiceId} nicht gefunden.");
+        var isOffer = invoice.DocumentType == DocumentType.Offer;
         if (invoice.Status != InvoiceStatus.Draft)
-            return FinalizeResult.Failed([new("Status", "Die Rechnung ist bereits finalisiert.")]);
+            return FinalizeResult.Failed([new("Status", isOffer ? "Das Angebot ist bereits erstellt." : "Die Rechnung ist bereits finalisiert.")]);
         if (expectedFingerprint is not null && InvoiceRepository.Fingerprint(invoice) != expectedFingerprint)
             return FinalizeResult.Failed([new("Status",
                 "Der Entwurf wurde inzwischen in einer anderen Sitzung geändert. Bitte prüfen und erneut finalisieren.")]);
+        // Der Bezug auf dem PDF und im XML nennt die Nummer des Angebots – die steht erst fest, wenn es erstellt ist
+        if (invoice.OfferId is not null && invoice.Offer is null)
+            return FinalizeResult.Failed([new("Offer",
+                "Das Angebot, aus dem diese Rechnung stammt, ist noch ein Entwurf. Bitte zuerst das Angebot erstellen.")]);
 
         var sender = _senders.Get(invoice.SenderId);
         if (sender is null) return FinalizeResult.Failed([SenderMissing]);
@@ -184,7 +189,7 @@ public sealed class InvoiceWorkflow
         {
             // z. B. Ausnahme der ZUGFeRD-Bibliothek oder beim PDF/A-Erzeugen – es wurde noch nichts abgelegt
             return FinalizeResult.Failed([new("Document",
-                $"Die Rechnung konnte nicht erzeugt werden ({ex.Message}). Bitte die Eingaben und die Stammdaten der Absendefirma prüfen.")]);
+                $"{(invoice.DocumentType == DocumentType.Offer ? "Das Angebot" : "Die Rechnung")} konnte nicht erzeugt werden ({ex.Message}). Bitte die Eingaben und die Stammdaten der Absendefirma prüfen.")]);
         }
     }
 
@@ -252,7 +257,7 @@ public sealed class InvoiceWorkflow
     {
         if (string.IsNullOrWhiteSpace(invoice.Number)) return null;
         if (_invoices.NumberExists(invoice.SenderId, invoice.Number, invoice.DocumentType))
-            return new("Number", $"Die Rechnungsnummer „{invoice.Number.Trim()}“ ist für diese Absendefirma bereits vergeben.");
+            return new("Number", $"Die {CorrectionTexts.NumberName(invoice.DocumentType)} „{invoice.Number.Trim()}“ ist für diese Absendefirma bereits vergeben.");
         return ArchiveNameConflict(sender, invoice);
     }
 
@@ -267,11 +272,14 @@ public sealed class InvoiceWorkflow
         if (_invoices.PdfPathOwner(relative, invoice.Id) is not { } other) return null;
         var number = invoice.Number!.Trim();
         var path = Path.Combine(ArchiveRoot, relative);
+        // Der Ablagepfad enthält die Belegart (Angebote im eigenen Ordner): der andere Beleg ist von derselben Art
+        var offer = invoice.DocumentType == DocumentType.Offer;
+        var numberName = CorrectionTexts.NumberName(invoice.DocumentType);
         return new("Number", string.Equals(other, number, StringComparison.Ordinal)
-            ? $"In der Ablage existiert bereits eine finalisierte Rechnung „{other}“ unter diesem Dateinamen " +
+            ? $"In der Ablage existiert bereits {(offer ? "ein erstelltes Angebot" : "eine finalisierte Rechnung")} „{other}“ unter diesem Dateinamen " +
               $"(andere Absendefirma mit demselben Ablageordner): {path}"
-            : $"Die Rechnungsnummer „{number}“ ergibt denselben Dateinamen wie Rechnung „{other}“ in der Ablage ({path}). " +
-              "Bitte eine andere Rechnungsnummer wählen.");
+            : $"Die {numberName} „{number}“ ergibt denselben Dateinamen wie {(offer ? "Angebot" : "Rechnung")} „{other}“ in der Ablage ({path}). " +
+              $"Bitte eine andere {numberName} wählen.");
     }
 
     private bool StillDraft(long invoiceId)
@@ -394,13 +402,23 @@ public sealed class InvoiceWorkflow
             : null;
     }
 
-    /// <summary>Pfad relativ zur Ablage: Firma\Jahr\Rechnungsnr.pdf</summary>
+    /// <summary>
+    /// Pfad relativ zur Ablage: Firma\Jahr\Rechnungsnr.pdf, Angebote unter Firma\Angebote\Jahr\Angebotsnr.pdf (eigener
+    /// Nummernkreis – gleiche Nummern beider Belegarten dürfen sich nicht überschreiben).
+    /// </summary>
     public static string RelativeArchivePath(SenderCompany sender, Invoice invoice)
     {
         var company = ArchiveNames.SenderFolder(sender);
-        var number = ArchiveNames.SafeName(invoice.Number ?? throw new InvalidOperationException("Rechnungsnummer fehlt."));
-        return Path.Combine(company, invoice.InvoiceDate.Year.ToString(), number + ".pdf");
+        var number = ArchiveNames.SafeName(invoice.Number
+            ?? throw new InvalidOperationException($"{CorrectionTexts.NumberName(invoice.DocumentType)} fehlt."));
+        var year = invoice.InvoiceDate.Year.ToString();
+        return invoice.DocumentType == DocumentType.Offer
+            ? Path.Combine(company, OfferFolder, year, number + ".pdf")
+            : Path.Combine(company, year, number + ".pdf");
     }
+
+    /// <summary>Unterordner der Angebote je Absendefirma in der Ablage.</summary>
+    public const string OfferFolder = "Angebote";
 
     /// <summary>Vorschau mit bereits geladenen Stammdaten (spart Datenbankzugriffe, z. B. auf Netzlaufwerken).</summary>
     public RenderResult Preview(Invoice invoice, SenderCompany sender, byte[]? template, LayoutConfig layout, bool watermark = true) =>

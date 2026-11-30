@@ -299,6 +299,58 @@ public sealed class WorkflowTests : IDisposable
         Assert.True(Mustang.Validate(result.PdfPath!).Passed);
     }
 
+    // ------------------------------------------------------------------ Angebot
+
+    private long OfferDraft(string? number = "AN-2026-0001") => Draft(number, Samples.All().Single(c => c.Name == "gemischt_tsd").Invoice with
+    {
+        DocumentType = DocumentType.Offer, ServiceDate = null, DueDate = null, ValidUntil = new DateOnly(2026, 12, 21),
+        IntroText = "Gern bieten wir Ihnen an:",
+    });
+
+    [Fact]
+    public void Offer_IsArchivedInItsOwnFolder_AsPdfA3WithoutXml_AndLocked()
+    {
+        var id = OfferDraft();
+        var result = _workflow.Finalize(id);
+
+        Assert.True(result.Success, string.Join("; ", result.Issues.Select(i => i.Message)));
+        Assert.Equal(Path.Combine(_dir, "Ablage", "Etiketten", "Angebote", "2026", "AN-2026-0001.pdf"), result.PdfPath);
+        Assert.True(File.GetAttributes(result.PdfPath!).HasFlag(FileAttributes.ReadOnly));
+        Assert.True(_workflow.VerifyArchive(id));
+        var offer = _invoices.Get(id)!;
+        Assert.Equal((InvoiceStatus.Finalized, DocumentType.Offer), (offer.Status, offer.DocumentType));
+        Assert.Throws<InvoiceLockedException>(() => _invoices.UpdateDraft(offer with { FreeText = "x" }));
+        Assert.Equal("Das Angebot ist bereits erstellt.", Assert.Single(_workflow.Finalize(id).Issues).Message);
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(result.PdfPath!)!, "*.xml")); // PDF/A selbst prüft ValidatorTests
+
+        // eigener Nummernkreis und eigener Ordner: dieselbe Nummer als Rechnung stört nicht
+        var invoice = Draft("AN-2026-0001");
+        Assert.True(_workflow.Finalize(invoice).Success);
+        Assert.Equal("Die Angebotsnummer „AN-2026-0001“ ist für diese Absendefirma bereits vergeben.",
+            Assert.Single(_workflow.Finalize(OfferDraft())!.Issues).Message);
+        // keine Prüfung vor dem Erstellen, auch wenn die Firma Rechnungen prüfen lässt
+        Assert.False(InvoiceWorkflow.RequiresReview(Samples.Sender() with { RequireReview = true }, offer));
+    }
+
+    [Fact]
+    public void InvoiceFromOffer_NamesTheOffer_AndPassesMustang()
+    {
+        var offer = OfferDraft("AN-2026-0002");
+        // der Bezug nennt die Nummer des Angebots – solange es Entwurf ist, lässt sich die Rechnung nicht finalisieren
+        var early = Draft("RE-2026-0020", Samples.All().Single(c => c.Name == "gemischt_tsd").Invoice with { OfferId = offer });
+        Assert.Equal("Offer", Assert.Single(_workflow.Finalize(early).Issues).Field);
+
+        Assert.True(_workflow.Finalize(offer).Success);
+        var id = _invoices.CreateInvoiceFromOffer(offer, new DateOnly(2026, 12, 1));
+        _invoices.UpdateDraft(_invoices.Get(id)! with { Number = "RE-2026-0021" });
+        var result = _workflow.Finalize(id);
+
+        Assert.True(result.Success, string.Join("; ", result.Issues.Select(i => i.Message)));
+        var mustang = Mustang.Validate(result.PdfPath!);
+        Assert.True(mustang.Passed, $"PDF/A: {mustang.PdfACompliant}, XML gültig: {mustang.XmlValid}, Meldungen: {string.Join(" | ", mustang.Messages)}");
+        Assert.True(_invoices.IsOfferBilled(offer));
+    }
+
     [Fact]
     public void Archive_CanBeRelocated_PathIsStoredRelative()
     {

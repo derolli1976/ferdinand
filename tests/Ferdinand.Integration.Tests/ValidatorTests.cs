@@ -84,6 +84,41 @@ public class ValidatorTests
         Assert.False(result.Passed);
     }
 
+    /// <summary>
+    /// Angebot auf dem Briefbogen: gültiges PDF/A-3, aber keine E-Rechnung (kein XML). Gegenprobe: Dieselbe Seite ohne
+    /// die PDF/A-Aufbereitung fällt durch – sonst prüfte der Test nichts.
+    /// </summary>
+    [Theory]
+    [InlineData("standard")]
+    [InlineData("bezugszeile")]
+    public void Offer_IsPdfA3_WithoutXml(string layoutName)
+    {
+        var offer = Samples.All().Single(c => c.Name == "gemischt_tsd").Invoice with
+        {
+            DocumentType = Ferdinand.Core.Model.DocumentType.Offer, Number = "AN-2026-0001", ServiceDate = null, DueDate = null,
+            ValidUntil = new DateOnly(2026, 12, 21), IntroText = "Gern bieten wir Ihnen wie besprochen an:",
+            PaymentTerms = "Zahlbar innerhalb von 14 Tagen nach Rechnungserhalt.", FreeText = "Wir freuen uns auf Ihren Auftrag.",
+        };
+        // untere Grenze passend zum Muster-Briefbogen (die der Vorlage gehört zum Briefbogen des Kunden)
+        var layout = layoutName == "bezugszeile"
+            ? LayoutConfig.ReferenceLineTemplate with { BodyBottom = 266 }
+            : LayoutConfig.Default;
+        var template = File.ReadAllBytes(RepoPaths.Letterhead("etiketten"));
+        var generator = new InvoiceDocumentGenerator();
+        var doc = generator.CreateFinal(offer, Samples.Sender(), template, layout);
+
+        Directory.CreateDirectory(OutDir);
+        var path = Path.Combine(OutDir, $"angebot_{layoutName}.pdf");
+        File.WriteAllBytes(path, doc.Pdf);
+        var result = Mustang.Validate(path);
+        Assert.True(result.PdfACompliant, result.Raw);
+        Assert.False(result.XmlValid, result.Raw);
+
+        var plain = Path.Combine(OutDir, $"gegenprobe_angebot_{layoutName}.pdf");
+        File.WriteAllBytes(plain, generator.Preview(offer, Samples.Sender(), template, layout, watermark: false).Pdf);
+        Assert.False(Mustang.Validate(plain).PdfACompliant);
+    }
+
     [Fact]
     public void Preview_IsWrittenForVisualCheck()
     {

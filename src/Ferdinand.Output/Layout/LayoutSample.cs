@@ -21,6 +21,7 @@ public static class LayoutSample
         OrderNumber = "BESTELLUNG-2026-004711",
         BuyerReference = "Projekt Musterumstellung",
         SellerOrderReference = "AUFTRAG-2026-000815",
+        Offer = new OfferReference("ANGEBOT-2026-000123", today.AddDays(-45)),
         ContactPerson = "Frau Dr. Beispiel-Mustermann",
         Recipient = new Recipient
         {

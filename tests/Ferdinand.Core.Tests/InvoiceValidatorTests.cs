@@ -229,6 +229,43 @@ public class InvoiceValidatorTests
             "Recipient.Address.Street");
         AssertIssue(Validate(inv with { DeliveryAddress = inv.Recipient.Address with { City = "Ort\u0002" } }), "DeliveryAddress.City");
         AssertIssue(Validate(inv, Sender() with { BankName = "Bank\u0007" }), "Sender.BankName");
+        AssertIssue(Validate(inv with { SellerOrderReference = "Job\u000B1" }), "SellerOrderReference");
+        AssertIssue(Validate(inv with { IntroText = "Gern\u0001" }), "IntroText");
+        AssertIssue(Validate(inv with { Recipient = inv.Recipient with { CustomerNumber = "K\u00021" } }), "Recipient.CustomerNumber");
+    }
+
+    // ---- Angebot ----
+
+    private static Invoice Offer() => Invoice() with
+    {
+        DocumentType = DocumentType.Offer, ServiceDate = null, DueDate = null, ValidUntil = Invoice().InvoiceDate.AddDays(30),
+        IntroText = "Gern bieten wir Ihnen an:",
+    };
+
+    [Fact]
+    public void Offer_NeedsNoServiceDate_AndUsesItsOwnWords()
+    {
+        Assert.Empty(Validate(Offer()));
+        Assert.Empty(Validate(Offer() with { ValidUntil = null }));
+
+        Assert.Equal("Die Angebotsnummer fehlt.", Assert.Single(Validate(Offer() with { Number = null })).Message);
+        Assert.Equal("Das Angebotsdatum fehlt.", Assert.Single(Validate(Offer() with { InvoiceDate = default, ValidUntil = null })).Message);
+        Assert.Equal("Der Angebotsbetrag muss größer als 0 sein.", Assert.Single(Validate(Offer() with { Lines = [Line(1, 0m)] })).Message);
+        var old = Assert.Single(InvoiceValidator.Validate(Offer(), Sender(), Offer().InvoiceDate.AddYears(2)));
+        Assert.True(old.IsWarning);
+        Assert.StartsWith("Das Angebotsdatum liegt mehr als ein Jahr zurück", old.Message);
+    }
+
+    [Fact]
+    public void Offer_ValidUntilBeforeDate_IsInvalid_OtherRulesStillApply()
+    {
+        AssertIssue(Validate(Offer() with { ValidUntil = Offer().InvoiceDate.AddDays(-1) }), "ValidUntil");
+        Assert.Empty(Validate(Offer() with { ValidUntil = Offer().InvoiceDate }));
+        // was die Rechnung später braucht, prüft schon das Angebot
+        var offer = Offer();
+        AssertIssue(Validate(offer with { Recipient = offer.Recipient with { VatId = null }, Lines = [Line(1, 100m, cat: TaxCategory.AE)] }),
+            "Recipient.VatId");
+        AssertIssue(Validate(Offer(), Sender() with { Iban = "DE00" }), "Sender.Iban");
     }
 
     [Fact]

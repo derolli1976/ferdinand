@@ -95,6 +95,11 @@ public sealed class ZugferdCsharpWriter : IEInvoiceWriter
             d.SellerOrderReferencedDocument = new SellerOrderReferencedDocument { ID = inv.SellerOrderReference }; // BT-14
         if (inv.Kind == InvoiceKind.Correction && !string.IsNullOrWhiteSpace(inv.CorrectedInvoiceNumber))
             d.AddInvoiceReferencedDocument(inv.CorrectedInvoiceNumber, inv.CorrectedInvoiceDate is { } cd ? Dt(cd) : null); // BT-25/26
+        // Angebot, aus dem die Rechnung entstanden ist: EN 16931 hat dafür kein eigenes Feld (erst das Profil EXTENDED),
+        // daher als zugehöriges Dokument (BG-24) mit Nummer (BT-122) und Beschreibung (BT-123)
+        if (inv.Offer is { } offer)
+            d.AddAdditionalReferencedDocument(offer.Number, AdditionalReferencedDocumentTypeCode.ReferenceDocument,
+                name: $"{CorrectionTexts.Offer} vom {offer.Date.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)}");
 
         // --- Zahlung --- (bei Korrektur fließt Geld an den Kunden: keine Zahlungsanweisung auf unser Konto)
         if (inv.Kind != InvoiceKind.Correction)

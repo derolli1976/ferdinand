@@ -558,6 +558,38 @@ finalisieren.
 - **Als versendet markieren:** Datum vom Tag der Finalisierung bis heute; heute = aktueller Zeitpunkt, früherer Tag =
   12 Uhr, nie vor der Finalisierung.
 
+### 7.4 Angebote
+
+```
+Entwurf ──erstellen──▶ erstellt ──als versendet markieren──▶ versendet
+                          │  Entscheidung des Kunden von Hand: angenommen / abgelehnt (änderbar)
+                          └── Rechnung aus Angebot ──▶ Rechnungsentwurf ──Finalisieren──▶ Angebot gilt als „abgerechnet“
+```
+
+Ein Angebot ist ein Beleg der Art `Offer` in derselben Tabelle (Kapitel 3.1) und läuft durch dieselben Schritte wie
+eine Rechnung (`InvoiceWorkflow.Finalize`): prüfen, erzeugen, ablegen, sperren – ohne Prüfung vor dem Erstellen und
+ohne XML.
+
+- **Prüfen:** dieselben Regeln wie für Rechnungen, damit aus dem Angebot später eine gültige Rechnung werden kann –
+  ohne Leistungsdatum; „Gültig bis“ darf nicht vor dem Angebotsdatum liegen. Meldungen sprechen von Angebotsnummer,
+  Angebotsdatum und Angebotsbetrag.
+- **Nummer:** eigener Nummernkreis je Absendefirma, von Hand vergeben; `SuggestNumber` schlägt die zuletzt erstellte
+  Nummer + 1 vor (letzte Zifferngruppe, Stellenzahl bleibt; vergebene Nummern werden übersprungen).
+- **Ablage:** `<Ablage>\<Firma>\Angebote\<Jahr>\<Nummer>.pdf`; gleiche Nummern von Angebot und Rechnung stören sich
+  nicht.
+- **Entscheidung des Kunden** (`SetOfferDecision`): nur an erstellten Angeboten, änderbar und zurücknehmbar, jede
+  Änderung im Protokoll (`offer_decision_changed`).
+- **Rechnung aus Angebot** (`CreateInvoiceFromOffer`): nur aus erstellten oder versendeten Angeboten. Übernommen
+  werden Empfänger, Positionen, Preisart, Referenzen und Zahlungsbedingungen; Einleitung, Schlusstext und Gültigkeit
+  bleiben beim Angebot. Mehrere Rechnungen aus einem Angebot sind möglich, Beträge werden nicht abgeglichen. Im
+  Protokoll der Rechnung steht die Nummer des Angebots (`invoice_from_offer_created`).
+- **Bezug:** Die Rechnung kennt Nummer und Datum ihres Angebots (`Invoice.Offer`, beim Lesen über `offer_id` ergänzt,
+  nicht gespeichert und nicht Teil des Fingerabdrucks). Auf dem PDF steht „Unser Angebot <Nr>“, im XML ein zugehöriges
+  Dokument (BG-24, Typ 916). Verweist eine Rechnung auf einen Angebotsentwurf, wird sie nicht finalisiert.
+- **Abgerechnet** (`IsOfferBilled`): sobald eine Rechnung aus dem Angebot finalisiert ist; abgeleitet, bleibt auch
+  nach einem Storno.
+- **Duplizieren:** bleibt ein Angebot, die Gültigkeit verschiebt sich mit dem Datum.
+
 ## 8. Layout und PDF
 
 ### 8.1 Briefbogen (`TemplateInspector`)
@@ -581,7 +613,13 @@ Abhilfe für Druckerei-Briefbögen: als PDF/A bzw. mit RGB-Farben und eingebette
 
 Von jeder Seite bleiben nur die Schlüssel, die das Aussehen bestimmen (Whitelist) – Links, Annotationen,
 Seitenaktionen (z. B. JavaScript) und Metadaten entfallen; bei Bildern wird `/Interpolate` entfernt. Gilt für Vorschau
-und Endfassung; die PDF/A-3-Umwandlung übernimmt ZUGFeRD.PDF-csharp.
+und Endfassung; die PDF/A-3-Umwandlung der Rechnung übernimmt ZUGFeRD.PDF-csharp.
+
+**Angebote** (`PdfADocument`) werden PDF/A-3b ohne eingebettete Datei: XMP-Metadaten und Ausgabeprofil sRGB wie bei der
+Rechnung (das Profil stammt aus den Ressourcen von ZUGFeRD.PDF-csharp), ohne Anhang und ohne Factur-X-Angaben. veraPDF
+(über Mustang) bestätigt die Konformität; als E-Rechnung meldet Mustang das Dokument erwartungsgemäß als ungültig
+(„XML could not be extracted“). Seite: Titel „Angebot“, Angebotsnummer und -datum, „Gültig bis“ statt Leistungsdatum
+und Fälligkeit, Einleitung über den Positionen, Endbetrag immer „Gesamtbetrag“, keine Vorgabe „Zahlbar sofort“.
 
 ### 8.3 Layout (`LayoutConfig`, Layout-Editor)
 
@@ -608,7 +646,7 @@ Stück“ als Stückzahl ohne Einheit; Zahlungsbedingungen am unteren Rand (Unte
 muss 2 mm darüber enden).
 
 **Beschriftungen** (`LayoutLabels`, `null` = Vorgabe): Bestellnummer, Referenz, Leistungsdatum (auch in der
-Rechnungsmaske), eigene USt-IdNr., „z. Hd.“ (leer erlaubt), Spaltenköpfe (leer erlaubt), Endbetrag, Nettobetrag,
+Rechnungsmaske), eigene Auftragsnummer, „Unser Angebot“ (auf Rechnungen aus einem Angebot), eigene USt-IdNr., „z. Hd.“ (leer erlaubt), Spaltenköpfe (leer erlaubt), Endbetrag, Nettobetrag,
 Steuerzeile (mit `{Satz}`). Nur der Text auf dem PDF ändert sich, im XML bleiben BT-13/BT-10. Der eigene Endbetrag
 gilt nur für Rechnungen mit genau einem Steuersatz ohne Rundungsdifferenz; Korrekturen und Stornos behalten
 „Korrekturbetrag“/„Stornobetrag“, der Titel bleibt „Rechnung“/„Rechnungskorrektur“/„Stornorechnung“. Beschriftungen
@@ -870,6 +908,14 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-29 | Berechtigungen im Prüfablauf vorerst „jeder darf alles“; wer eingereicht und freigegeben hat, steht im Protokoll | Entscheidung des Kunden steht noch aus; eine spätere Regel (anderer Benutzer, Rolle) soll ohne Umbau nachrüstbar sein |
 | 2026-11-29 | Angebot als eigener Dokumenttyp in der Tabelle `invoices` (Spalte `document_type`), eigener manueller Nummernkreis je Absendefirma mit Vorschlag „letzte + 1“, PDF/A ohne XML, gesperrt ab „erstellt“ | Maske, Rechenkern, Renderer und Repositories beider Datenbanken wiederverwendet; versendete Angebote sind aufbewahrungspflichtige Handelsbriefe |
 | 2026-11-29 | Angebotsstatus: Entwurf → erstellt → versendet; „angenommen“/„abgelehnt“ von Hand (optional); „abgerechnet“ automatisch, sobald eine daraus erzeugte Rechnung finalisiert ist; zunächst keine Teilabrechnung | einfacher Ablauf; Rechnung entsteht als neuer Entwurf mit Bezug auf das Angebot |
+| 2026-11-30 | Angebote erscheinen in der Rechnungsliste: eine gemeinsame Liste mit Spalte „Belegart“ (kein Umschalter, kein eigenes Fenster) | Wunsch des Nutzers; Summen, Export und Befehle müssen dabei die Belegart beachten |
+| 2026-11-30 | Angebotsmaske: Gültig bis, Einleitung, Positionen, Zahlungsbedingungen, Schlusstext (bisheriges Freitextfeld), Bestellnummer, Referenz, eigene Auftragsnummer; ohne Leistungsdatum und Fälligkeit | ein Angebot nennt keine Leistung und fordert keine Zahlung; die Bestellnummer wünscht der Nutzer auch im Angebot |
+| 2026-11-30 | „Rechnung aus Angebot“ nur aus erstellten bzw. versendeten Angeboten, nicht aus Entwürfen; mehrere Rechnungen aus einem Angebot bleiben möglich | der Bezug zeigt immer auf ein gesperrtes Angebot mit fester Nummer |
+| 2026-11-30 | Bezug auf das Angebot auf der Rechnung: Zeile „Unser Angebot“ mit der Nummer auf dem PDF (Beschriftung je Firma änderbar) und im XML als zugehöriges Dokument (BG-24, Typ 916, Beschreibung „Angebot vom …“); mit Mustang geprüft. Nummer und Datum werden über `offer_id` gelesen, nicht in der Rechnung gespeichert | EN 16931 hat kein eigenes Feld für das Angebot (erst das Profil EXTENDED); keine weitere Schemaänderung |
+| 2026-11-30 | Angebots-PDF als PDF/A-3b ohne eingebettete Datei (`PdfADocument`), Aufbau wie beim Einbetten des XML durch ZUGFeRD-csharp, Farbprofil aus dessen Ressourcen | derselbe Weg wie die Rechnung; Angebote sind aufbewahrungspflichtig |
+| 2026-11-30 | Zur Freigabe gehören Bankverbindung und Steuerdaten der Absendefirma: Ändern sie sich beim Speichern der Firma, fallen ihre freigegebenen Rechnungen auf „zur Prüfung“ zurück (mit Protokolleintrag). Umsetzung nach F4 mit Paket B | sonst ließe sich nach der Freigabe z. B. die IBAN ändern; Liste und Auswertungssicht zeigen so weiter den richtigen Prüfstatus |
+| 2026-11-30 | Vorgabedatei unter `%ProgramData%` (Review-Befund 4): Prüfung im Programm – sie gilt nur, wenn sie Administratoren oder SYSTEM gehört und für andere nicht beschreibbar ist. Umsetzung mit Paket B | auf dem Terminal Server dürfen „Benutzer“ unter `C:\ProgramData` Ordner und darin Dateien anlegen (`icacls`: `(CI)(WD,AD,WEA,WA)`); wirkt auch bei Installation pro Benutzer |
+| 2026-11-30 | Reihenfolge: Paket A der Review-Befunde, dann F4 in zwei Schritten (F4a Workflow und PDF, F4b Oberfläche), dann Paket B vor F5 | F4 baut auf den in Paket A korrigierten Stellen auf; Bericht zwischen den Schritten |
 
 ## 13. Offene Punkte und nächste Schritte
 
@@ -888,10 +934,19 @@ Schätzung 11–17 PT). Das Tutorial-Video pausiert so lange.
 | F1 | **Layout** (ohne Schemaänderung, Layout-JSON mit Vorgabewerten, bestehende Layouts unverändert): Layoutart „Informationsblock rechts“ (bisher) oder „Bezugszeile“ (nach der Beispielrechnung, Entscheidungen 2026-11-29); Textarten (Titel, Informationsblock, Tabelle, Steuerzeilen, Endbetrag, Hinweise, eigene kleine Schrift); „Nummer hinter dem Titel“ (dann nicht im Informationsblock); Beschriftungen je Firma (Bestellnummer, Referenz, Leistungsdatum, Spaltenköpfe, Endbetrag; Maske zeigt sie ebenfalls); Ausblenden von Kundennummer, Fälligkeit und Preis-Hinweis; Menge in Stück bei „1000 Stück“; Vorlagen „Standard“ und „Bezugszeile“; Platz für „Unsere Auftragsnummer“; Version 0.9.0 | 4–5 PT |
 | F2 | **Schemaversion 8** für beide Datenbanken: `document_type`, Status „zur Prüfung“/„freigegeben“ (Rechnung) und Angebotsstatus, „gültig bis“, Bezug Rechnung → Angebot, Nummern-Index je Firma und Dokumenttyp; Sperr-Trigger (änderbar bis „freigegeben“, gesperrt ab finalisiert bzw. erstellt); Sichten und `invoice_totals` nur für Rechnungen; Migration SQLite 7 → 8 (Fixture `schema-v7.db` vorher anlegen), `ferdinand-update-v8.sql` (Einrichtungsskript v7 einfrieren), Momentaufnahmen | 2–3 PT |
 | F3 | **Prüfablauf**: Einstellung je Firma, Einreichen/Freigeben/Zurückweisen (mit Begründung), Rückfall auf „zur Prüfung“ bei Änderung, Finalisieren nur aus „freigegeben“ (wenn aktiv), Protokoll, Liste und Filter, Tests | 2–3 PT |
-| F4 | **Angebot**: Anlegen, Maske (Gültig bis, Einleitung/Schluss, kein Leistungsdatum), PDF/A ohne XML im selben Layout, Ablage, Status, „Rechnung aus Angebot“, „abgerechnet“ beim Finalisieren der Rechnung, Liste/Filter/Suche/Export, Tests | 4–6 PT |
+| F4 | **Angebot**: Anlegen, Maske (Gültig bis, Einleitung/Schluss, kein Leistungsdatum), PDF/A ohne XML im selben Layout, Ablage, Status, „Rechnung aus Angebot“, „abgerechnet“ beim Finalisieren der Rechnung, Liste/Filter/Suche/Export, Tests – in zwei Schritten: F4a Abläufe und PDF (erledigt), F4b Oberfläche | 4–6 PT |
 | F5 | Anleitungen, Bildschirmfotos, Version, Prüfliste Terminal Server | 1–2 PT |
 
-Offen bis F4: Bezug auf das Angebot im XML (kein passendes Pflichtfeld; ggf. Freitext) und Ablageordner der Angebote.
+**Stand 2026-11-30 (F4a):** Abläufe und PDF für Angebote erledigt (Kapitel 7.4, 8.2), ohne Schemaänderung:
+Prüfregeln und Bezeichnungen, Angebots-PDF ohne XML, Ablage im Unterordner `Angebote`, „Rechnung aus Angebot“ mit
+Bezug auf PDF und im XML, Entscheidung des Kunden, „abgerechnet“, Nummernvorschlag; Tests für beide Datenbanken und mit
+Mustang. Es fehlt die Oberfläche (**F4b**): gemeinsame Liste mit Spalte „Belegart“ und Filter, Maske für Angebote,
+Befehle (Neues Angebot, Rechnung aus Angebot, Entscheidung), Export, Demodaten. Bis dahin lassen sich Angebote im
+Programm nicht anlegen. Für F4b: `MainViewModel` listet nur Rechnungen (`List(documentType: …)` kennt bisher keine
+gemischte Abfrage); die Maske muss `OfferId` und `Offer` aus dem geladenen Beleg in `BuildInvoice` übernehmen, sonst
+fehlt die Zeile „Unser Angebot“ in der Vorschau; offene Summe, Korrektur- und Prüfbefehle nur für Rechnungen. Der in F2
+notierte Fall „Angebotsentwurf löschen, auf den ein Rechnungsentwurf verweist“ entsteht über das Programm nicht mehr
+(Rechnung nur aus erstellten Angeboten); eine eigene Meldung dafür gibt es nicht.
 
 **Stand 2026-11-29 (F3):** Prüfablauf erledigt (Kapitel 7.0): Einstellung je Firma, Einreichen/Freigeben/Zurückweisen
 in der Maske, Rückfall auf „zur Prüfung“ bei Änderung, Finalisieren nur freigegeben (Maske, Workflow, Datenbank-

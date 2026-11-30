@@ -27,7 +27,8 @@ public enum LayoutKind
 public sealed record LayoutLabels
 {
     public const string DefaultOrderNumber = "Ihre Bestellung", DefaultBuyerReference = "Ihre Referenz",
-        DefaultServiceDate = "Leistungsdatum", DefaultSellerOrderReference = "Unsere Auftragsnummer", DefaultSellerVatId = "Unsere USt-IdNr.", DefaultNetTotal = "Nettobetrag",
+        DefaultServiceDate = "Leistungsdatum", DefaultSellerOrderReference = "Unsere Auftragsnummer", DefaultOfferReference = "Unser Angebot",
+        DefaultSellerVatId = "Unsere USt-IdNr.", DefaultNetTotal = "Nettobetrag",
         DefaultPositionHeader = "Pos.", DefaultNameHeader = "Bezeichnung", DefaultQuantityHeader = "Menge",
         DefaultTaxHeader = "USt", DefaultTotalHeader = "Gesamt", DefaultContactPrefix = "z. Hd.";
 
@@ -38,6 +39,8 @@ public sealed record LayoutLabels
     public string? BuyerReference { get; init; }
     public string? ServiceDate { get; init; }
     public string? SellerOrderReference { get; init; }
+    /// <summary>Auf der Rechnung: Nummer des Angebots, aus dem sie entstanden ist („Unser Angebot“).</summary>
+    public string? OfferReference { get; init; }
     public string? SellerVatId { get; init; }
     /// <summary>Vor dem Ansprechpartner im Anschriftfeld („z. Hd.“); leer = nur der Name.</summary>
     public string? ContactPrefix { get; init; }
@@ -61,7 +64,7 @@ public sealed record LayoutLabels
     internal IEnumerable<(string Name, string? Value)> Required() =>
     [
         ("Bestellnummer", OrderNumber), ("Referenz", BuyerReference), ("Leistungsdatum", ServiceDate),
-        ("Unsere Auftragsnummer", SellerOrderReference),
+        ("Unsere Auftragsnummer", SellerOrderReference), ("Unser Angebot", OfferReference),
         ("Eigene USt-IdNr.", SellerVatId), ("Nettobetrag", NetTotal), ("Endbetrag", GrandTotal), ("Steuerzeile", TaxLine),
     ];
 

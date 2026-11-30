@@ -7,7 +7,10 @@ using Ferdinand.Output.Xml;
 
 namespace Ferdinand.Output;
 
-/// <summary>Fertiges Rechnungsdokument (PDF/A-3 mit eingebettetem XML).</summary>
+/// <summary>
+/// Fertiges Dokument: Rechnung als PDF/A-3 mit eingebettetem XML, Angebot als PDF/A-3 ohne XML
+/// (<paramref name="Xml"/> ist dann leer).
+/// </summary>
 public sealed record FinalDocument(byte[] Pdf, byte[] Xml, string Sha256, IReadOnlyList<string> Warnings);
 
 /// <summary>Das Dokument kann nicht finalisiert werden (z. B. Inhalt passt nicht auf eine Seite, Blöcke überlappen).</summary>
@@ -41,6 +44,8 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
     /// </summary>
     public static Invoice WithPaymentTerms(Invoice invoice, InvoiceCalculation calc)
     {
+        // ein Angebot fordert keine Zahlung
+        if (invoice.DocumentType == DocumentType.Offer) return invoice;
         if (calc.DuePayable <= 0m || invoice.DueDate is not null || !string.IsNullOrWhiteSpace(invoice.PaymentTerms)) return invoice;
         return invoice with { PaymentTerms = invoice.Kind == InvoiceKind.Correction ? CorrectionTexts.RefundNote : DefaultPaymentTerms };
     }
@@ -58,8 +63,18 @@ public sealed class InvoiceDocumentGenerator(IEInvoiceWriter writer)
             throw new DocumentGenerationException(string.Join(Environment.NewLine, render.Blocking));
 
         var visual = PdfASanitizer.Sanitize(render.Pdf);
-        var pdf = writer.CreatePdfA3(visual, invoice, sender, calc);
-        var xml = writer.CreateXml(invoice, sender, calc);
+        byte[] pdf, xml;
+        if (invoice.DocumentType == DocumentType.Offer)
+        {
+            // Angebot: keine E-Rechnung – PDF/A-3 ohne eingebettetes XML
+            pdf = PdfADocument.Create(visual, $"{CorrectionTexts.Title(invoice)} {invoice.Number}".Trim(), sender.Address.Name, DateTimeOffset.Now);
+            xml = [];
+        }
+        else
+        {
+            pdf = writer.CreatePdfA3(visual, invoice, sender, calc);
+            xml = writer.CreateXml(invoice, sender, calc);
+        }
         var hash = Convert.ToHexStringLower(SHA256.HashData(pdf));
         return new FinalDocument(pdf, xml, hash, render.Warnings);
     }

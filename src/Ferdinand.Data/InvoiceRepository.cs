@@ -30,8 +30,9 @@ public sealed partial class InvoiceRepository(Database db)
     public long CreateDraft(Invoice invoice, out string fingerprint) => CreateDraft(invoice, AuditActions.Created, out fingerprint);
 
     /// <summary>Legt den Entwurf an und protokolliert <paramref name="action"/> mit allen gesetzten Feldern.</summary>
-    /// <param name="source">Bei Kopien: Nummer der Vorlage (Feld <c>Source</c> im Protokoll).</param>
-    private long CreateDraft(Invoice invoice, string action, out string fingerprint, string? source = null)
+    /// <param name="source">Bei Kopien und Rechnungen aus einem Angebot: Nummer der Vorlage (im Protokoll).</param>
+    /// <param name="sourceField">Feld des Protokolls für <paramref name="source"/>.</param>
+    private long CreateDraft(Invoice invoice, string action, out string fingerprint, string? source = null, string sourceField = "Source")
     {
         using var c = db.Open();
         using var tx = db.BeginWrite(c);
@@ -45,7 +46,7 @@ public sealed partial class InvoiceRepository(Database db)
         fingerprint = Fingerprint(created);
         IReadOnlyList<AuditChange> changes = source is null
             ? Changes(null, created)
-            : [new AuditChange("Source", null, source), .. Changes(null, created)];
+            : [new AuditChange(sourceField, null, source), .. Changes(null, created)];
         AuditLog.Write(db, c, tx, AuditEntity.Invoice, id, AuditLabel(created), action, changes);
         tx.Commit();
         return id;
@@ -58,7 +59,8 @@ public sealed partial class InvoiceRepository(Database db)
     private static readonly string[] AuditIgnored =
         ["Id", "Status", "CreatedAt", "FinalizedAt", "SentAt", "SenderSnapshot", "PdfPath", "PdfSha256", "RecipientId", "Recipient.Id",
          "Recipient.DefaultContact", // Spiegel von ContactPerson (die Maske überträgt den Ansprechpartner), sonst doppelt
-         "Recipient.RowVersion", "ApprovedFingerprint"]; // RecipientId: interne Verknüpfung, Kundennummer und Name stehen im Protokoll
+         "Recipient.RowVersion", "ApprovedFingerprint", // RecipientId: interne Verknüpfung, Kundennummer und Name stehen im Protokoll
+         "OfferId"]; // interne Verknüpfung; beim Anlegen aus einem Angebot steht dessen Nummer im Protokoll (OfferNumber)
 
     private static IReadOnlyList<AuditChange> Changes(Invoice? before, Invoice? after) => AuditDiff.Changes(before, after, AuditIgnored);
 
@@ -117,7 +119,10 @@ public sealed partial class InvoiceRepository(Database db)
         });
     }
 
-    /// <summary>Neuer Entwurf als Kopie (ohne Nummer, mit neuem Rechnungsdatum). Korrekturen werden nicht dupliziert.</summary>
+    /// <summary>
+    /// Neuer Entwurf als Kopie (ohne Nummer, mit neuem Datum). Korrekturen werden nicht dupliziert. Ein Angebot bleibt
+    /// ein Angebot; seine Gültigkeit verschiebt sich mit dem Datum.
+    /// </summary>
     public long Duplicate(long id, DateOnly invoiceDate)
     {
         var src = Get(id) ?? throw new KeyNotFoundException($"Rechnung {id} nicht gefunden.");
@@ -127,7 +132,8 @@ public sealed partial class InvoiceRepository(Database db)
         {
             Id = 0, Number = null, InvoiceDate = invoiceDate, SenderSnapshot = null,
             FinalizedAt = null, SentAt = null, PdfPath = null, PdfSha256 = null,
-            OfferId = null, OfferDecision = OfferDecision.None, // die Kopie stammt nicht aus dem Angebot
+            ValidUntil = src.ValidUntil is { } validUntil ? invoiceDate.AddDays(validUntil.DayNumber - src.InvoiceDate.DayNumber) : null,
+            OfferId = null, Offer = null, OfferDecision = OfferDecision.None, // die Kopie stammt nicht aus dem Angebot
             ReviewStatus = ReviewStatus.None, ApprovedFingerprint = null, ReviewNote = null,
         }, AuditActions.Duplicated, out _, AuditLabel(src));
     }
@@ -155,7 +161,7 @@ public sealed partial class InvoiceRepository(Database db)
         {
             Id = 0, Kind = InvoiceKind.Correction, Number = null, InvoiceDate = invoiceDate,
             CorrectedInvoiceId = originalId, IsCancellation = cancellation,
-            CorrectedInvoiceNumber = src.Number, CorrectedInvoiceDate = src.InvoiceDate, OfferId = null,
+            CorrectedInvoiceNumber = src.Number, CorrectedInvoiceDate = src.InvoiceDate, OfferId = null, Offer = null,
             ReviewStatus = ReviewStatus.None, ApprovedFingerprint = null, ReviewNote = null,
             PaymentTerms = CorrectionTexts.RefundNote, DueDate = null, // Zahlungsziel gilt nicht für die Korrektur
             FreeText = null, // z. B. „Vielen Dank für Ihren Auftrag“ passt nicht zu einer Korrektur
@@ -385,7 +391,7 @@ public sealed partial class InvoiceRepository(Database db)
 
     private Invoice? Get(DbConnection c, IDbTransaction? tx, long id)
     {
-        var row = c.QuerySingleOrDefault<InvoiceRow>($"SELECT * FROM {Sql.Invoices} WHERE id = @id;", new { id }, tx);
+        var row = c.QuerySingleOrDefault<InvoiceRow>($"{SelectWithOffer(Sql)} WHERE i.id = @id;", new { id }, tx);
         if (row is null) return null;
         var lines = c.Query<LineRow>($"SELECT {LineColumns} FROM {Sql.InvoiceLines} WHERE invoice_id = @id ORDER BY position;", new { id }, tx);
         return FromRow(row, lines.Select(FromRow).ToList());
@@ -400,7 +406,7 @@ public sealed partial class InvoiceRepository(Database db)
         // Ids als ein JSON-Parameter: keine Obergrenze für die Anzahl der SQL-Parameter
         var json = DbText.ToJson(ids.Distinct().ToArray())!;
         using var c = db.Open();
-        var rows = c.Query<InvoiceRow>($"SELECT * FROM {Sql.Invoices} WHERE id IN ({Sql.JsonArrayValues("@json")});", new { json }).ToList();
+        var rows = c.Query<InvoiceRow>($"{SelectWithOffer(Sql)} WHERE i.id IN ({Sql.JsonArrayValues("@json")});", new { json }).ToList();
         var lines = c.Query<LineRow>(
                 $"SELECT {LineColumns} FROM {Sql.InvoiceLines} WHERE invoice_id IN ({Sql.JsonArrayValues("@json")}) ORDER BY invoice_id, position;",
                 new { json })

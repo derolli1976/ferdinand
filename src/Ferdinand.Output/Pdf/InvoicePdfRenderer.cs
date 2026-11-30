@@ -131,19 +131,30 @@ public static class InvoicePdfRenderer
         var labels = l.Labels;
         var inv = r.Invoice;
         var rows = new List<Entry>();
+        var isOffer = inv.DocumentType == DocumentType.Offer;
         if (!l.NumberInTitle) rows.Add(new(CorrectionTexts.NumberLabel(inv), inv.Number ?? "(Entwurf)", Slot.Left));
         if (l.ShowCustomerNumber && !string.IsNullOrWhiteSpace(inv.Recipient.CustomerNumber))
             rows.Add(new("Kundennummer", inv.Recipient.CustomerNumber, Slot.Left));
-        if (inv.ServiceDate is { } sd) rows.Add(new(labels.ServiceDate ?? LayoutLabels.DefaultServiceDate, Date(sd), Slot.Middle));
-        else if (inv.ServicePeriodStart is { } ps && inv.ServicePeriodEnd is { } pe)
-            rows.Add(new("Leistungszeitraum", $"{Date(ps)} – {Date(pe)}", Slot.Middle));
-        if (l.ShowDueDate && inv.DueDate is { } due) rows.Add(new("Fällig am", Date(due), Slot.Middle));
+        if (isOffer)
+        {
+            // Angebot: Gültigkeit statt Leistungsdatum und Fälligkeit
+            if (inv.ValidUntil is { } validUntil) rows.Add(new("Gültig bis", Date(validUntil), Slot.Middle));
+        }
+        else
+        {
+            if (inv.ServiceDate is { } sd) rows.Add(new(labels.ServiceDate ?? LayoutLabels.DefaultServiceDate, Date(sd), Slot.Middle));
+            else if (inv.ServicePeriodStart is { } ps && inv.ServicePeriodEnd is { } pe)
+                rows.Add(new("Leistungszeitraum", $"{Date(ps)} – {Date(pe)}", Slot.Middle));
+            if (l.ShowDueDate && inv.DueDate is { } due) rows.Add(new("Fällig am", Date(due), Slot.Middle));
+        }
         if (!string.IsNullOrWhiteSpace(inv.OrderNumber))
             rows.Add(new(labels.OrderNumber ?? LayoutLabels.DefaultOrderNumber, inv.OrderNumber, Slot.Left));
         if (!string.IsNullOrWhiteSpace(inv.BuyerReference))
             rows.Add(new(labels.BuyerReference ?? LayoutLabels.DefaultBuyerReference, inv.BuyerReference, Slot.Left));
         if (!string.IsNullOrWhiteSpace(inv.SellerOrderReference))
             rows.Add(new(labels.SellerOrderReference ?? LayoutLabels.DefaultSellerOrderReference, inv.SellerOrderReference, Slot.Left));
+        if (!isOffer && inv.Offer is { } offer)
+            rows.Add(new(labels.OfferReference ?? LayoutLabels.DefaultOfferReference, offer.Number, Slot.Left));
         if (!string.IsNullOrWhiteSpace(inv.Recipient.VatId)) rows.Add(new("Ihre USt-IdNr.", inv.Recipient.VatId, Slot.Right));
         if (l.PrintSellerTaxId)
         {
@@ -188,7 +199,7 @@ public static class InvoicePdfRenderer
 
         // Informationsblock
         var rows = Entries(r);
-        rows.Insert(l.NumberInTitle ? 0 : 1, new("Rechnungsdatum", InvoiceDate(inv.InvoiceDate, l), Slot.Left));
+        rows.Insert(l.NumberInTitle ? 0 : 1, new(CorrectionTexts.DateLabel(inv.DocumentType), InvoiceDate(inv.InvoiceDate, l), Slot.Left));
 
         var labelWidth = l.Info.Width * 0.42;
         y = l.Info.Y;
@@ -228,6 +239,9 @@ public static class InvoicePdfRenderer
         }
         if (refLine) y = DrawReferenceLine(w, r, x, y, width) + Gap.RuleToHeader;
         else y += 4;
+        // Angebot: Einleitung über den Positionen
+        if (!string.IsNullOrWhiteSpace(inv.IntroText))
+            y += w.Text(inv.IntroText.Trim(), w.Regular, x, y, width) + 4;
         if (l.ShowPriceNote && inv.Lines.Any(line => line.TaxCategory == TaxCategory.S))
         {
             y += w.Text(PriceTexts.TableNote(inv.PriceMode), w.Small, x, y, width);
@@ -425,7 +439,8 @@ public static class InvoicePdfRenderer
             case TotalLineKind.Final when labels.GrandTotal is { } total:
                 // nur bei einer Rechnung mit genau einem Steuersatz und ohne Rundung – sonst stimmte der Text nicht
                 var rates = inv.Lines.Select(x => x.TaxCategory == TaxCategory.S ? (decimal?)x.TaxRate : null).Distinct().ToList();
-                if (inv.Kind == InvoiceKind.Correction || calc.RoundingAmount != 0m || rates is not [{ } single]) return line.Label;
+                if (inv.DocumentType == DocumentType.Offer || inv.Kind == InvoiceKind.Correction || calc.RoundingAmount != 0m
+                    || rates is not [{ } single]) return line.Label;
                 return total.Replace(LayoutLabels.RatePlaceholder, single.ToString("0.##", De), StringComparison.Ordinal);
             default:
                 return line.Label;

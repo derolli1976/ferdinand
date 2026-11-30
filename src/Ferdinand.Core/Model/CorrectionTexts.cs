@@ -10,7 +10,11 @@ public static class CorrectionTexts
     public const string RefundNote = "Den Betrag erstatten wir Ihnen auf Ihr Konto bzw. verrechnen ihn mit offenen Rechnungen.";
 
     /// <summary>Titel auf dem PDF bzw. in der Maske.</summary>
-    public static string Title(Invoice invoice) => Title(invoice.Kind, invoice.IsCancellation);
+    public static string Title(Invoice invoice) =>
+        invoice.DocumentType == DocumentType.Offer ? Offer : Title(invoice.Kind, invoice.IsCancellation);
+
+    /// <summary>Titel eines Angebots.</summary>
+    public const string Offer = "Angebot";
 
     public static string Title(InvoiceKind kind, bool isCancellation) =>
         kind != InvoiceKind.Correction ? "Rechnung" : isCancellation ? "Stornorechnung" : "Rechnungskorrektur";
@@ -21,11 +25,19 @@ public static class CorrectionTexts
 
     /// <summary>Beschriftung der Belegnummer im Informationsblock.</summary>
     public static string NumberLabel(Invoice invoice) =>
-        invoice.Kind != InvoiceKind.Correction ? "Rechnungsnr." : invoice.IsCancellation ? "Storno-Nr." : "Korrektur-Nr.";
+        invoice.DocumentType == DocumentType.Offer ? "Angebotsnr."
+        : invoice.Kind != InvoiceKind.Correction ? "Rechnungsnr." : invoice.IsCancellation ? "Storno-Nr." : "Korrektur-Nr.";
 
-    /// <summary>Letzte (fette) Zeile des Summenblocks.</summary>
+    /// <summary>Bezeichnung der Belegnummer in Meldungen („Rechnungsnummer“ bzw. „Angebotsnummer“).</summary>
+    public static string NumberName(DocumentType type) => type == DocumentType.Offer ? "Angebotsnummer" : "Rechnungsnummer";
+
+    /// <summary>Beschriftung des Belegdatums („Rechnungsdatum“ bzw. „Angebotsdatum“).</summary>
+    public static string DateLabel(DocumentType type) => type == DocumentType.Offer ? "Angebotsdatum" : "Rechnungsdatum";
+
+    /// <summary>Letzte (fette) Zeile des Summenblocks. Ein Angebot nennt nie einen „Zahlbetrag“.</summary>
     public static string TotalLabel(Invoice invoice, bool withRounding) =>
-        invoice.Kind != InvoiceKind.Correction ? (withRounding ? "Zahlbetrag" : "Gesamtbetrag")
+        invoice.DocumentType == DocumentType.Offer ? "Gesamtbetrag"
+        : invoice.Kind != InvoiceKind.Correction ? (withRounding ? "Zahlbetrag" : "Gesamtbetrag")
         : invoice.IsCancellation ? "Stornobetrag" : "Korrekturbetrag";
 
     /// <summary>Text für den Korrekturstand in der Rechnungsliste.</summary>

@@ -66,23 +66,33 @@ public static partial class InvoiceValidator
     {
         var issues = new List<ValidationIssue>();
         void Error(string field, string message) => issues.Add(new(field, message));
+        // Angebot: eigene Bezeichnungen, kein Leistungsdatum; alle übrigen Regeln gelten, damit aus dem Angebot später
+        // eine gültige Rechnung werden kann
+        var isOffer = invoice.DocumentType == DocumentType.Offer;
+        var numberName = CorrectionTexts.NumberName(invoice.DocumentType);
+        var dateName = CorrectionTexts.DateLabel(invoice.DocumentType);
 
         // --- Kopf ---
         if (string.IsNullOrWhiteSpace(invoice.Number))
-            Error(nameof(invoice.Number), "Die Rechnungsnummer fehlt.");
+            Error(nameof(invoice.Number), $"Die {numberName} fehlt.");
         else if (invoice.Number.Trim().Length > MaxNumberLength)
-            Error(nameof(invoice.Number), $"Die Rechnungsnummer darf höchstens {MaxNumberLength} Zeichen lang sein.");
+            Error(nameof(invoice.Number), $"Die {numberName} darf höchstens {MaxNumberLength} Zeichen lang sein.");
         else if (!NumberPattern().IsMatch(invoice.Number.Trim()))
-            Error(nameof(invoice.Number), "Die Rechnungsnummer darf nur Buchstaben (A–Z ohne Umlaute), Ziffern, Leerzeichen und - _ . / enthalten.");
+            Error(nameof(invoice.Number), $"Die {numberName} darf nur Buchstaben (A–Z ohne Umlaute), Ziffern, Leerzeichen und - _ . / enthalten.");
 
         ValidateTexts(invoice, sender, Error);
         if (invoice.InvoiceDate == default)
-            Error(nameof(invoice.InvoiceDate), "Das Rechnungsdatum fehlt.");
+            Error(nameof(invoice.InvoiceDate), $"Das {dateName} fehlt.");
 
         bool hasPeriod = invoice.ServicePeriodStart is not null || invoice.ServicePeriodEnd is not null;
-        if (invoice.ServiceDate is null && !hasPeriod)
+        if (isOffer)
+        {
+            if (invoice.ValidUntil is { } validUntil && invoice.InvoiceDate != default && validUntil < invoice.InvoiceDate)
+                Error(nameof(invoice.ValidUntil), "„Gültig bis“ liegt vor dem Angebotsdatum.");
+        }
+        else if (invoice.ServiceDate is null && !hasPeriod)
             Error(nameof(invoice.ServiceDate), "Leistungsdatum oder Leistungszeitraum angeben (§ 14 Abs. 4 Nr. 6 UStG).");
-        if (hasPeriod)
+        if (hasPeriod && !isOffer)
         {
             if (invoice.ServicePeriodStart is null || invoice.ServicePeriodEnd is null)
                 Error(nameof(invoice.ServicePeriodStart), "Leistungszeitraum: Beginn und Ende angeben.");
@@ -165,7 +175,7 @@ public static partial class InvoiceValidator
             try
             {
                 if (InvoiceCalculator.Calculate(invoice).DuePayable <= 0m)
-                    Error(nameof(invoice.Lines), "Der Rechnungsbetrag muss größer als 0 sein.");
+                    Error(nameof(invoice.Lines), $"Der {(isOffer ? "Angebotsbetrag" : "Rechnungsbetrag")} muss größer als 0 sein.");
             }
             catch (OverflowException)
             {
@@ -193,14 +203,15 @@ public static partial class InvoiceValidator
         }
 
         if (invoice.InvoiceDate == default) return warnings;
+        var dateName = CorrectionTexts.DateLabel(invoice.DocumentType);
         if (invoice.DueDate is { } due && due < invoice.InvoiceDate)
             Warning(nameof(invoice.DueDate), "Das Fälligkeitsdatum liegt vor dem Rechnungsdatum – bitte prüfen.");
         if (today is { } t)
         {
             if (invoice.InvoiceDate < t.AddYears(-1))
-                Warning(nameof(invoice.InvoiceDate), "Das Rechnungsdatum liegt mehr als ein Jahr zurück – bitte prüfen.");
+                Warning(nameof(invoice.InvoiceDate), $"Das {dateName} liegt mehr als ein Jahr zurück – bitte prüfen.");
             else if (invoice.InvoiceDate > t.AddDays(MaxDaysInFuture))
-                Warning(nameof(invoice.InvoiceDate), $"Das Rechnungsdatum liegt mehr als {MaxDaysInFuture} Tage in der Zukunft – bitte prüfen.");
+                Warning(nameof(invoice.InvoiceDate), $"Das {dateName} liegt mehr als {MaxDaysInFuture} Tage in der Zukunft – bitte prüfen.");
         }
         return warnings;
     }
@@ -234,6 +245,9 @@ public static partial class InvoiceValidator
             (nameof(invoice.OrderNumber), "Bestellnummer", invoice.OrderNumber),
             (nameof(invoice.BuyerReference), "Käuferreferenz", invoice.BuyerReference),
             (nameof(invoice.ContactPerson), "Ansprechpartner", invoice.ContactPerson),
+            (nameof(invoice.SellerOrderReference), "Unsere Auftragsnummer", invoice.SellerOrderReference),
+            (nameof(invoice.IntroText), "Einleitung", invoice.IntroText),
+            ("Recipient.CustomerNumber", "Empfänger: Kundennummer", invoice.Recipient.CustomerNumber),
             (nameof(invoice.CorrectedInvoiceNumber), "Nummer der Ursprungsrechnung", invoice.CorrectedInvoiceNumber),
             (nameof(invoice.PaymentTerms), "Zahlungsbedingungen", invoice.PaymentTerms),
             (nameof(invoice.FreeText), "Freitext", invoice.FreeText),

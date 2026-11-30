@@ -48,6 +48,15 @@ internal static class InvoiceMapping
     public const string LineColumns =
         "invoice_id, position, name, description, quantity, unit_key, gross_unit_price AS unit_price, tax_category, tax_rate, exemption_reason";
 
+    /// <summary>
+    /// Lesen einer Rechnung samt Bezug auf ihr Angebot: alle Spalten und – nur wenn das Angebot erstellt ist – dessen
+    /// Nummer und Datum (<see cref="Invoice.Offer"/>). Dahinter folgt die Bedingung auf <c>i</c>.
+    /// </summary>
+    public static string SelectWithOffer(SqlDialect sql) => $"""
+        SELECT i.*, o.number AS offer_number, o.invoice_date AS offer_date
+        FROM {sql.Invoices} i LEFT JOIN {sql.Invoices} o ON o.id = i.offer_id AND o.status <> 'Draft'
+        """;
+
     /// <summary>Dapper-Parameter zu einer Spalte, z. B. <c>sender_id</c> → <c>@SenderId</c>.</summary>
     public static string Param(string column) => "@" + string.Concat(column.Split('_').Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
 
@@ -133,6 +142,8 @@ internal static class InvoiceMapping
         ValidUntil = DbText.Date(r.ValidUntil),
         IntroText = r.IntroText,
         OfferId = r.OfferId,
+        Offer = r.OfferId is not null && r.OfferNumber is not null && DbText.Date(r.OfferDate) is { } offerDate
+            ? new OfferReference(r.OfferNumber, offerDate) : null,
         OfferDecision = r.OfferDecision is null ? Core.Model.OfferDecision.None : Enum.Parse<OfferDecision>(r.OfferDecision),
         ReviewStatus = r.ReviewStatus is null ? Core.Model.ReviewStatus.None : Enum.Parse<ReviewStatus>(r.ReviewStatus),
         ApprovedFingerprint = r.ApprovedFingerprint,
@@ -218,6 +229,10 @@ internal class InvoiceRow
     public string? ReviewStatus { get; set; }
     public string? ApprovedFingerprint { get; set; }
     public string? ReviewNote { get; set; }
+
+    // Keine Spalten der Tabelle: Nummer und Datum des erstellten Angebots zu offer_id (siehe InvoiceMapping.SelectWithOffer)
+    public string? OfferNumber { get; set; }
+    public string? OfferDate { get; set; }
 }
 
 /// <summary>Rechnung mit dem Korrekturstand aus den finalisierten Korrekturen (Rechnungsliste).</summary>

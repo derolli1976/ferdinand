@@ -22,6 +22,9 @@ public sealed record InvoiceLine
     public string? ExemptionReason { get; init; }
 }
 
+/// <summary>Bezug einer Rechnung auf das erstellte Angebot, aus dem sie entstanden ist.</summary>
+public sealed record OfferReference(string Number, DateOnly Date);
+
 public sealed record Invoice
 {
     public const int MaxLines = 3;
@@ -96,6 +99,13 @@ public sealed record Invoice
     public OfferDecision OfferDecision { get; init; } = OfferDecision.None;
     /// <summary>Rechnung: Angebot, aus dem sie erzeugt wurde (nur beim Anlegen gesetzt).</summary>
     public long? OfferId { get; init; }
+    /// <summary>
+    /// Rechnung: Nummer und Datum des erstellten Angebots zu <see cref="OfferId"/> – für die Zeile „Unser Angebot“ auf
+    /// dem PDF und den Verweis im XML. Wird beim Lesen ergänzt und nicht gespeichert; gehört deshalb weder zum
+    /// Fingerabdruck noch zum Protokoll (dort steht die Nummer des Angebots beim Anlegen der Rechnung).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public OfferReference? Offer { get; init; }
 
     // ------------------------------------------------------------------ Prüfung vor dem Finalisieren
 
