@@ -237,4 +237,42 @@ public sealed class MasterDataUiTests : AppTestContext
         Assert.Equal(second, vm.Selected!.Id);
         Assert.Equal("999", vm.ContactPhone);
     }
+
+    // ------------------------------------------------------------------ Datenzugriff scheitert beim Wechsel (Bindung)
+
+    [Fact]
+    public void Recipients_DirtySwitch_Yes_DatabaseFails_StaysOnRecordWithInput()
+    {
+        var (a, b) = TwoRecipients();
+        var vm = new RecipientsViewModel(Services, Ui);
+        vm.Selected = vm.Items.Single(r => r.Id == a);
+        vm.Street = "Neue Straße 5";
+        Ui.AskAnswer = true; // Ja = speichern
+        BreakDatabase();
+
+        vm.Selected = vm.Items.Single(r => r.Id == b);
+
+        Assert.Equal(a, vm.Selected!.Id);
+        Assert.Equal("Neue Straße 5", vm.Street);
+        Assert.True(vm.IsDirty);
+        Assert.Contains(Ui.Messages, m => m.StartsWith("ERROR: Der Zugriff auf die Daten ist fehlgeschlagen"));
+    }
+
+    [Fact]
+    public void Senders_Switch_DatabaseFails_ClearsSelectionAndFields()
+    {
+        var second = Services.Senders.Insert(Samples.ServiceSender() with { Id = 0 });
+        var vm = new SendersViewModel(Services, Ui);
+        vm.Selected = vm.Items.Single(s => s.Id == SenderId);
+        BreakDatabase();
+
+        vm.Selected = vm.Items.Single(s => s.Id == second);
+
+        // weder Liste „Service“ mit den Feldern von „Etiketten“ noch umgekehrt
+        Assert.Null(vm.Selected);
+        Assert.False(vm.IsEditing);
+        Assert.Equal(new SenderCompany().ShortName, vm.ShortName);
+        Assert.False(vm.IsDirty);
+        Assert.Contains(Ui.Messages, m => m.StartsWith("ERROR: Der Zugriff auf die Daten ist fehlgeschlagen"));
+    }
 }

@@ -253,4 +253,19 @@ public sealed class InvoiceEditorTests : AppTestContext
         Assert.Equal("Frau B", vm.ContactPerson);
         Assert.False(vm.HasDeliveryAddress);
     }
+
+    [Fact]
+    public void Editor_SenderChange_DatabaseFails_IsReported_AndSenderStays()
+    {
+        // Setter einer Bindung: WPF finge die Ausnahme still ab – neue Firma mit Briefbogen und Layout der bisherigen
+        var second = AddSender(Samples.ServiceSender());
+        var vm = NewEditor();
+        var first = vm.SelectedSender;
+        BreakDatabase();
+
+        vm.SelectedSender = vm.Senders.Single(s => s.Id == second);
+
+        Assert.Same(first, vm.SelectedSender);
+        Assert.Contains(Ui.Messages, m => m.StartsWith("ERROR: Der Zugriff auf die Daten ist fehlgeschlagen") && m.EndsWith("Die Absendefirma wurde nicht gewechselt."));
+    }
 }

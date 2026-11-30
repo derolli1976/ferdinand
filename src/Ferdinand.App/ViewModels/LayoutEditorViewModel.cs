@@ -58,7 +58,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         // vor allem anderen: jede Eigenschaftsänderung prüft das Layout und braucht dafür die Beschriftungen
         Labels = [.. LabelRow.All(sender.PriceMode)];
         foreach (var row in Labels) row.PropertyChanged += (_, _) => OnPropertyChanged(nameof(Labels));
-        (_template, var layout) = services.Workflow.LoadTemplate(sender.Id);
+        (_template, var layout) = services.Workflow.LoadTemplate(sender.Id, out _storedLayoutProblem);
         _latest = services.Workflow.LatestInvoice(sender.Id);
         InspectTemplate();
 
@@ -447,9 +447,17 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
     private LayoutPreview? _lastPreview;
 
+    // Das gespeicherte Layout war nicht verwendbar – der Editor zeigt das Standardlayout, bis gespeichert wird
+    private string? _storedLayoutProblem;
+
+    internal const string StoredLayoutUnusable =
+        "Hinweis: Das gespeicherte Layout konnte nicht verwendet werden: {0} Angezeigt wird das Standardlayout – " +
+        "bitte anpassen und speichern, dann ersetzt es das gespeicherte.";
+
     private void Revalidate()
     {
         Problems.Clear();
+        if (_storedLayoutProblem is not null) Problems.Add(string.Format(De.Culture, StoredLayoutUnusable, _storedLayoutProblem));
         foreach (var p in InputProblems()) Problems.Add(p);
         foreach (var p in ToLayout().Validate()) Problems.Add(p);
         if (_lastPreview is { } preview)
@@ -549,6 +557,11 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             return false;
         }
         IsDirty = false;
+        if (_storedLayoutProblem is not null)
+        {
+            _storedLayoutProblem = null;
+            Revalidate();
+        }
         // Das Layout selbst ist in Ordnung – gespeichert wird trotzdem, aber der Fehler (z. B. defekter Briefbogen) wird gezeigt
         if (checkFailed is not null)
             _ui.Info(string.Format(De.Culture, LayoutCheckFailed, checkFailed));
@@ -571,7 +584,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             return;
         }
         Sender = fresh;
-        (_template, var layout) = _services.Workflow.LoadTemplate(fresh.Id);
+        (_template, var layout) = _services.Workflow.LoadTemplate(fresh.Id, out _storedLayoutProblem);
         InspectTemplate();
         OnPropertyChanged(nameof(HasTemplate));
         ReloadedAfterConflict = true;

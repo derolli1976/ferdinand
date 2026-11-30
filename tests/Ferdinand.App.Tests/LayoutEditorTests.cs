@@ -33,6 +33,22 @@ public sealed class LayoutEditorTests : AppTestContext
     }
 
     [Fact]
+    public void Opens_WithUnusableStoredLayout_ShowsDefaultAndHint_UntilSaved()
+    {
+        // z. B. von einer neueren Programmversion gespeichert; früher scheiterte schon das Öffnen – „Standard
+        // wiederherstellen“ war nicht erreichbar
+        Services.Senders.SetLayout(SenderId, """{ "Kind": "NeuerAufbau" }""");
+        var vm = Editor();
+        Assert.Equal(LayoutConfig.Default.Info.X, vm.InfoX);
+        Assert.Contains(vm.Problems, p => p.StartsWith("Hinweis: Das gespeicherte Layout konnte nicht verwendet werden"));
+
+        Assert.True(vm.TrySave());
+        Assert.DoesNotContain(vm.Problems, p => p.Contains("gespeicherte Layout"));
+        Services.Workflow.LoadTemplate(SenderId, out var problem);
+        Assert.Null(problem);
+    }
+
+    [Fact]
     public void Save_PersistsLayout()
     {
         var vm = Editor();

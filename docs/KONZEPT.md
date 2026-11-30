@@ -384,11 +384,16 @@ Zahlbetrag     = Σ Netto + Σ Steuer = BT-112 = BT-115           (kein Rundungs
 | UN/ECE | H87 | H87 | HUR | DAY | KGM | MTR | MTK | LTR | LS |
 | Faktor | 1 | 1000 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 
-Im XML steht die Menge in UN/ECE-Einheiten (25 Tsd. Stk → 25 000 H87). `PriceFor` bestimmt Nettopreis (BT-146) und
-Basismenge (BT-149) so, dass die Nachrechnung `round2(Preis × Menge / Basis)` beim Empfänger exakt das Positionsnetto
-ergibt: ab der natürlichen Basis (1 bzw. 1000) bis zu sechsmal verzehnfacht, Rückfallebene Basis = Menge und Preis =
-Positionsnetto. Beispiel: 12 500 Stk à 0,0279 € brutto – ein 4-stelliger Stückpreis wiche um 0,57 € ab, daher höhere
-Basis. Das PDF zeigt den erfassten Einzelpreis.
+Im XML steht die Menge in UN/ECE-Einheiten (25 Tsd. Stk → 25 000 H87). Bei **Bruttopreisen** bestimmt `PriceFor`
+Nettopreis (BT-146) und Basismenge (BT-149) so, dass die Nachrechnung `round2(Preis × Menge / Basis)` beim Empfänger
+exakt das Positionsnetto ergibt: ab der natürlichen Basis (1 bzw. 1000) bis zu sechsmal verzehnfacht, Rückfallebene
+Basis = Menge und Preis = Positionsnetto. Beispiel: 12 500 Stk à 0,0279 € brutto – ein 4-stelliger Stückpreis wiche um
+0,57 € ab, daher höhere Basis. Das PDF zeigt den erfassten Einzelpreis.
+
+Bei **Nettopreisen** steht der erfasste Einzelpreis unverändert im XML (Basis 1 bzw. 1000): Die Nachrechnung geht per
+Konstruktion auf, und XML und PDF zeigen denselben Preis. Ein zurückgerechneter Preis ginge oft ebenfalls auf, wiche
+aber ab (57,556 Tsd. Stk à 12,35 € = 710,82 € ergäbe 12,3501) – Empfänger, die den Preis gegen die Bestellung prüfen,
+sähen eine Differenz.
 
 ### 4.5 Grenzen
 
@@ -594,7 +599,8 @@ doppelter Linie, Netto und Steuer darunter rechts. Die Spaltenbreiten der Bezugs
 
 **Gestaltung** (alle mit Vorgabewerten, die das Layout vor 0.9 ergeben – ältere Layouts bleiben unverändert; beim Umbau
 einmalig mit 66 Referenz-PDFs Wort für Wort geprüft, kein dauerhafter Test): Größe der kleinen Schrift, des Titels und des Endbetrags (leer = abgeleitet:
-−1,5 / +5 / Grundschrift), Endbetrag fett, Netto und Steuer klein, Zeilenabstand (1–1,6), Titel in Großbuchstaben und
+−1,5 / +5 / Grundschrift; die kleine Schrift höchstens so groß wie die Grundschrift, weil sich die Spaltenbreiten nach
+dieser richten), Endbetrag fett, Netto und Steuer klein, Zeilenabstand (1–1,6), Titel in Großbuchstaben und
 Farbe, Nummer hinter dem Titel (dann nicht im Informationsblock bzw. in der Bezugszeile; Einzug in mm, mindestens hinter
 dem Titel), Linienfarbe, Währungszeichen („€“/„EUR“), Bezeichnung fett, Datum ausgeschrieben; ausblendbar: Kundennummer,
 Fälligkeit, Hinweis zur Preisart, Spalte USt (nur bei einheitlichem Steuersatz – sonst erscheint sie trotzdem); „1000
@@ -616,12 +622,20 @@ alten Stand (`LayoutConfig.Normalize`), damit neue Eigenschaften nicht als Ände
 Der Layout-Editor bietet Zahlenfelder und Ziehen am Seitenbild (Raster 0,5 mm, gerendert mit `Windows.Data.Pdf`;
 fällt das aus, bleiben die Zahlenfelder). Vorschau wahlweise mit der Beispielrechnung „ungünstigster Fall“
 (`LayoutSample`: 7-zeilige Anschrift, 3 lange Positionen, große Beträge, 19/7 % mit Rundungszeile, Lieferanschrift,
-lange Texte) oder der letzten Rechnung der Firma. **Überlappung mit der Beispielrechnung verhindert das Speichern;
-Überlauf ist nur ein Hinweis.**
+eigene Auftragsnummer, lange Texte) oder der letzten Rechnung der Firma. **Überlappung mit der Beispielrechnung
+verhindert das Speichern; Überlauf ist nur ein Hinweis.**
+
+**Nicht verwendbares gespeichertes Layout** (defektes JSON, unbekannter Aufbau – etwa von einer neueren
+Programmversion gespeichert –, Werte außerhalb der Prüfregeln): `LayoutConfig.FromJson` wirft nie, liefert dann das
+Standardlayout und nennt den Grund. Die Rechnungsmaske zeigt ihn als Fehler, und Finalisieren wird abgelehnt – es
+entsteht keine unveränderliche Rechnung im Standardlayout statt in dem der Firma. Der Layout-Editor öffnet mit dem
+Standardlayout und einem Hinweis; Speichern ersetzt das gespeicherte Layout.
 
 ### 8.4 Inhalt und Summenblock
 
-Die Positionstabelle bricht Text um; die Zeilenhöhe ist das Maximum über alle Zellen. Über der Tabelle steht bei Positionen
+Die Positionstabelle bricht Text um; die Zeilenhöhe ist das Maximum über alle Zellen – ebenso im Informationsblock
+(Beschriftung und Wert; „Unsere Auftragsnummer“ ist breiter als die Beschriftungsspalte und steht zweizeilig). Ist eine
+Spalte schmaler als ein Zeichen, steht je Zeile ein Zeichen. Über der Tabelle steht bei Positionen
 der Kategorie S „Alle Beträge in Euro inkl. Umsatzsteuer.“ bzw. „Einzelpreise und Positionswerte in Euro zzgl.
 Umsatzsteuer.“, die Spalte
 heißt „Einzelpreis brutto/netto“. Der Renderer misst die tatsächlichen Unterkanten aller Blöcke; Überlauf über die
@@ -657,6 +671,12 @@ alle müssen vorkommen; je Wort Kopfdaten, Empfänger- und Lieferadresse aus dem
 zusätzlich als Datum `TT.MM.JJJJ`/`TT.MM.JJ`/`TT.MM.`/`MM.JJJJ`/`JJJJ` per `LIKE` auf die ISO-Datumsspalten bzw.
 als Betrag `1.234,50` gegen `TrimDecimal(gross_total)`; `%`, `_`, `\` gelten wörtlich), zeigt höchstens 500 Zeilen, Statusetiketten, die Spalte
 „Art“ mit Bezug und in der Statusleiste die offene Summe (Korrekturen negativ).
+
+**Datenzugriff in Bindungen:** Filter, Suche und die Auswahl in Listen laufen im Setter einer Bindung, wo WPF
+Ausnahmen still abfängt. Scheitert dort der Zugriff auf Datenbank oder Netzlaufwerk (`DatabaseMessages.IsAccessFailure`),
+wird er gemeldet, und die Anzeige bleibt stimmig: Die Rechnungsliste behält ihren Inhalt (erst lesen, dann tauschen),
+die Rechnungsmaske bleibt bei der bisherigen Absendefirma, in den Stammdaten bleibt beim Speichern der bisherige
+Datensatz mit seinen Eingaben bzw. ist nach einem gescheiterten Laden nichts ausgewählt.
 
 **Spalten der Rechnungsliste je Benutzer** (ab 0.8.0): Katalog `InvoiceListColumns` (21 Spalten, Schlüssel wie
 `number`, `due_date`; Standard = Ansicht bis 0.7.x, Nummer und Status Pflicht). Die Spalten im XAML tragen den
@@ -719,7 +739,8 @@ den Datenordner).
   (7.2); der Explorer-Aufruf baut keine eigene Befehlszeile.
 - **WebView2 eingeschränkt** (`PdfWebView`): keine DevTools, kein Kontextmenü, keine Skripte, keine Downloads, keine
   neuen Fenster, Navigation nur zur Vorschaudatei.
-- Vorschaudateien (Kundendaten) werden beim Schließen der Maske und beim Start (älter als 12 h) gelöscht.
+- Vorschaudateien (Kundendaten) werden beim Schließen der Maske und beim Start (älter als 12 h) gelöscht – ebenso
+  Druckkopien abgelegter Rechnungen (die Kopie verliert den Schreibschutz der Ablagedatei, sonst bliebe sie liegen).
 - `tools/validator/get-mustang.ps1` prüft den festen SHA-256 des Validators.
 
 **Grenzen:** Prüfsumme, Schreibschutz und Trigger schützen vor Fehlbedienung, nicht vor jemandem mit Schreibrecht auf
@@ -852,11 +873,12 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 
 ## 13. Offene Punkte und nächste Schritte
 
-**Offen: Befunde des Code-Reviews vom 2026-11-29** (Stand F3). Die beiden hohen Befunde sind behoben (Update-Skript v8,
-Kapitel 3.4; Schließen mit „Jetzt speichern?“). Die übrigen – neun mittlere, darunter die überdruckte Beschriftung
-„Unsere Auftragsnummer“, die Vorgabedatei unter `%ProgramData%` und liegenbleibende Druckkopien, sowie die niedrigen –
-stehen mit Fundstelle, Nachweis und Abhilfe in `docs/REVIEW-BEFUNDE.md`. Noch nicht priorisiert; vor F5 (Release)
-durchgehen.
+**Offen: Befunde des Code-Reviews vom 2026-11-29** (Stand F3). Behoben sind die beiden hohen Befunde (Update-Skript v8,
+Kapitel 3.4; Schließen mit „Jetzt speichern?“) und seit 2026-11-30 fünf mittlere (Paket A: überdruckte Beschriftung
+„Unsere Auftragsnummer“, Hänger im Umbruch und nicht lesbares Layout, Einzelpreis bei Nettopreisen im XML,
+liegenbleibende Druckkopien, stille Datenbankfehler in Bindungen – Kapitel 4.4, 8.3, 8.4, 9.1, 10). Die übrigen – vier
+mittlere, darunter die Vorgabedatei unter `%ProgramData%`, sowie die niedrigen – stehen mit Fundstelle, Nachweis und
+Abhilfe in `docs/REVIEW-BEFUNDE.md`; vor F5 (Release) durchgehen.
 
 **Geplant: Kundenfeedback nach der Präsentation – Layout, Prüfstatus, Angebot** (Entscheidungen 2026-11-29 in Kapitel 12;
 Schätzung 11–17 PT). Das Tutorial-Video pausiert so lange.

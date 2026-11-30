@@ -20,6 +20,7 @@ public static class LayoutSample
         DueDate = today.AddDays(14),
         OrderNumber = "BESTELLUNG-2026-004711",
         BuyerReference = "Projekt Musterumstellung",
+        SellerOrderReference = "AUFTRAG-2026-000815",
         ContactPerson = "Frau Dr. Beispiel-Mustermann",
         Recipient = new Recipient
         {

@@ -276,6 +276,8 @@ public sealed partial record LayoutConfig
         foreach (var (name, size) in new[] { ("Kleine Schrift", SmallFontSize), ("Titel", TitleFontSize), ("Endbetrag", TotalFontSize) })
             if (size is < MinDerivedFontSize or > MaxDerivedFontSize)
                 problems.Add($"{name}: Schriftgröße zwischen {MinDerivedFontSize:0} und {MaxDerivedFontSize:0} pt wählen.");
+        // Spaltenbreiten der Tabelle richten sich nach der Grundschrift, die Spaltenköpfe der Bezugszeile stehen in der kleinen
+        if (SmallFontSize > FontSize) problems.Add("Kleine Schrift: höchstens so groß wie die Grundschrift.");
         if (LineSpacing is < MinLineSpacing or > MaxLineSpacing) problems.Add($"Zeilenabstand zwischen 1 und 1,6 wählen.");
         if (ValueIndent is < 10 or > 80) problems.Add("Einzug für Nummer und Werte zwischen 10 und 80 mm wählen.");
         if (!FontFamilies.Contains(FontFamily)) problems.Add($"Schrift „{FontFamily}“ wird nicht unterstützt.");
@@ -312,12 +314,39 @@ public sealed partial record LayoutConfig
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
-    public static LayoutConfig FromJson(string? json)
+    /// <summary>Gespeichertes Layout; ist es nicht verwendbar, das Standardlayout (siehe <see cref="FromJson(string?, out string?)"/>).</summary>
+    public static LayoutConfig FromJson(string? json) => FromJson(json, out _);
+
+    /// <summary>
+    /// Liest ein gespeichertes Layout und wirft nie. Ist es nicht verwendbar – defektes JSON, unbekannter Aufbau (z. B.
+    /// von einer neueren Programmversion gespeichert), Werte außerhalb der Prüfregeln –, gilt das Standardlayout, und
+    /// <paramref name="problem"/> nennt den Grund als Satz. Aufrufer, die damit Rechnungen erzeugen, müssen ihn melden.
+    /// </summary>
+    public static LayoutConfig FromJson(string? json, out string? problem)
     {
+        problem = null;
         if (string.IsNullOrWhiteSpace(json)) return Default;
-        var layout = JsonSerializer.Deserialize<LayoutConfig>(json, Json) ?? Default;
+        LayoutConfig? layout;
+        try
+        {
+            layout = JsonSerializer.Deserialize<LayoutConfig>(json, Json);
+        }
+        catch (JsonException ex)
+        {
+            problem = $"Die gespeicherten Angaben sind nicht lesbar ({ex.Message.TrimEnd('.')}).";
+            return Default;
+        }
+        if (layout is null) return Default;
         // „Labels“: null in fremdem JSON wie fehlend behandeln
-        return layout.Labels is null ? layout with { Labels = new() } : layout;
+        if (layout.Labels is null) layout = layout with { Labels = new() };
+
+        if (layout is not { SenderLine: not null, Address: not null, Info: not null, Body: not null, FontFamily: not null, Currency: not null })
+            problem = "Es fehlen Angaben.";
+        else if (!Enum.IsDefined(layout.Kind))
+            problem = "Der Aufbau der Seite ist unbekannt.";
+        else if (layout.Validate() is [var first, ..])
+            problem = first;
+        return problem is null ? layout : Default;
     }
 
     /// <summary>

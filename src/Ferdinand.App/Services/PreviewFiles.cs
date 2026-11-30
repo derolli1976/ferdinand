@@ -21,14 +21,33 @@ public static class PreviewFiles
     }
 
     /// <summary>
+    /// Kopiert eine Datei in den Vorschauordner (Druckkopie). Abgelegte Rechnungen sind schreibgeschützt, und
+    /// <see cref="File.Copy(string, string, bool)"/> übernimmt das Attribut – die Kopie ließe sich nicht mehr löschen.
+    /// </summary>
+    public static void Copy(string source, string target)
+    {
+        File.Copy(source, target, overwrite: true);
+        File.SetAttributes(target, FileAttributes.Normal);
+    }
+
+    /// <summary>
     /// Löscht eine temporäre Datei (Vorschau, Druckkopie). Reines Aufräumen: Ist die Datei noch geöffnet oder fehlen
     /// Rechte, bleibt sie liegen und wird beim nächsten Start mit <see cref="DeleteOld"/> entfernt.
     /// </summary>
     public static void TryDelete(string? path)
     {
         if (path is null) return;
-        try { File.Delete(path); }
+        try { Delete(path); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Löscht auch schreibgeschützte Dateien (Reste von Druckkopien früherer Versionen).</summary>
+    private static void Delete(string path)
+    {
+        if (!File.Exists(path)) return;
+        var attributes = File.GetAttributes(path);
+        if (attributes.HasFlag(FileAttributes.ReadOnly)) File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+        File.Delete(path);
     }
 
     /// <summary>
@@ -48,7 +67,7 @@ public static class PreviewFiles
                 try
                 {
                     if (File.GetLastWriteTimeUtc(file) >= limit) continue;
-                    File.Delete(file);
+                    Delete(file);
                     deleted++;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

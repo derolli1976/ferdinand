@@ -83,6 +83,24 @@ public class NetPriceCalculatorTests
         Assert.Equal(141.61m, InvoiceCalculator.Calculate(Invoice(lines) with { PriceMode = PriceMode.Net }).DuePayable);
     }
 
+    /// <summary>
+    /// Der erfasste Nettopreis steht unverändert im XML (BT-146), wie im PDF – auch wenn Menge × Preis gerundet wird und
+    /// ein aus dem Positionsnetto zurückgerechneter Preis ebenfalls aufginge (57,556 Tsd. à 12,35 € → 12,3501).
+    /// </summary>
+    [Theory]
+    [InlineData("57.556", "12.35", "TSD", "710.82", "1000")]
+    [InlineData("3", "33.335", "STD", "100.01", "1")]
+    [InlineData("2.345", "8.39", "KG", "19.67", "1")]
+    public void EnteredPrice_IsThePriceInTheXml(string quantity, string price, string unit, string net, string basis)
+    {
+        var line = Net(Line(D(quantity), D(price), unit: unit)).Lines[0];
+
+        Assert.Equal(D(net), line.Net);
+        Assert.Equal(D(price), line.NetPrice);
+        Assert.Equal(D(basis), line.BasisQuantity);
+        Assert.Equal(line.Net, Money.Round2(line.NetPrice * line.BilledQuantity / line.BasisQuantity));
+    }
+
     /// <summary>Die Prüfregeln von EN 16931 gelten ohne Rundungsbetrag (BR-CO-10, BR-CO-14/17, BR-CO-15/16).</summary>
     [Fact]
     public void Sweep_EnRulesHoldWithoutRounding()

@@ -46,6 +46,8 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     // Zwischenspeicher, damit nicht jeder Tastendruck die (ggf. entfernte) Datenbank abfragt
     private byte[]? _template;
     private LayoutConfig _layout = LayoutConfig.Default;
+    // Das gespeicherte Layout der Firma ist nicht verwendbar (dann gilt das Standardlayout) – verhindert das Finalisieren
+    private string? _layoutProblem;
     private ValidationIssue? _numberIssue;
 
     public InvoiceEditorViewModel(AppServices services, IUiService ui, Invoice? existing = null)
@@ -240,9 +242,33 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     /// <summary>Das Fenster soll geschlossen werden (Ergebnis: gespeichert/finalisiert).</summary>
     public event EventHandler<bool>? CloseRequested;
 
-    partial void OnSelectedSenderChanged(SenderCompany? value)
+    // Die Absendefirma wird nach einem gescheiterten Wechsel zurückgestellt – nichts neu laden
+    private bool _restoringSender;
+
+    partial void OnSelectedSenderChanged(SenderCompany? oldValue, SenderCompany? newValue)
     {
-        (_template, _layout) = value is null ? (null, LayoutConfig.Default) : _services.Workflow.LoadTemplate(value.Id);
+        if (_restoringSender) return;
+        var value = newValue;
+        try
+        {
+            // erst alles lesen (Briefbogen, Layout, Nummernprüfung), dann übernehmen
+            string? layoutProblem = null;
+            var (template, layout) = value is null ? (null, LayoutConfig.Default) : _services.Workflow.LoadTemplate(value.Id, out layoutProblem);
+            CheckNumber(recalculate: false);
+            (_template, _layout, _layoutProblem) = (template, layout, layoutProblem);
+        }
+        catch (Exception ex) when (!_loading && DatabaseMessages.IsAccessFailure(ex))
+        {
+            // Setter einer Bindung: WPF finge die Ausnahme still ab – die Maske zeigte dann die neue Firma mit Briefbogen,
+            // Layout und Beschriftungen der bisherigen. Darum melden und bei der bisherigen Firma bleiben.
+            _ui.Error(DatabaseMessages.AccessFailed(_services.Settings, ex) + "\n\nDie Absendefirma wurde nicht gewechselt.");
+            _restoringSender = true;
+            try { SelectedSender = oldValue; }
+            finally { _restoringSender = false; }
+            // verzögert, weil WPF eine Änderung während der eigenen Aktualisierung der Auswahl nicht übernimmt
+            if (SynchronizationContext.Current is { } context) context.Post(_ => OnPropertyChanged(nameof(SelectedSender)), null);
+            return;
+        }
         OnPropertyChanged(nameof(OrderNumberLabel));
         OnPropertyChanged(nameof(BuyerReferenceLabel));
         OnPropertyChanged(nameof(ServiceDateLabel));
@@ -252,7 +278,6 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         // Schon erfasste Preise behalten ihre Preisart → Warnung (PriceModeWarnings), bis sie neu eingegeben sind
         if (!_loading && value is not null && !IsLinkedCorrection && value.PriceMode != PriceMode)
             PriceMode = value.PriceMode;
-        CheckNumber(recalculate: false);
     }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)

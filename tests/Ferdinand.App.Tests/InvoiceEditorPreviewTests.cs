@@ -57,6 +57,21 @@ public sealed class InvoiceEditorPreviewTests : AppTestContext
         Assert.False(vm.HasIssues, string.Join("; ", vm.Issues));
     }
 
+    [Fact]
+    public void Editor_UnusableStoredLayout_IsShown_AndBlocksFinalize()
+    {
+        // z. B. von einer neueren Programmversion gespeichert: Mit dem Standardlayout darf keine Rechnung entstehen
+        Services.Senders.SetLayout(SenderId, """{ "Kind": "NeuerAufbau" }""");
+        var vm = NewEditor();
+        FillValid(vm);
+        Assert.Contains(vm.Issues, i => i.StartsWith("Das gespeicherte Layout der Absendefirma kann nicht verwendet werden"));
+        Assert.NotNull(vm.RenderPreview(writeFile: false)); // Vorschau mit dem Standardlayout
+
+        var result = Services.Workflow.Finalize(CreateDraft(SenderId, "RE-2"));
+        Assert.False(result.Success);
+        Assert.Equal("Layout", Assert.Single(result.Issues).Field);
+    }
+
     // ------------------------------------------------------------------ Fehler der Vorschau sichtbar machen
 
     /// <summary>Editor mit defektem Briefbogen (an der Prüfung beim Hochladen vorbei gespeichert).</summary>

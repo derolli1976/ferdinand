@@ -38,9 +38,11 @@ public partial class PrintWindow : Window
         try
         {
             _copy = PreviewFiles.NewPath();
-            await Task.Run(() => File.Copy(_source, _copy, overwrite: true));
-            if (_closed) return;
-            await PdfWebView.ShowAsync(Preview, _copy);
+            var copy = _copy;
+            await Task.Run(() => PreviewFiles.Copy(_source, copy));
+            // Während des Kopierens geschlossen: Das Aufräumen in „Closed“ kam zu früh (Datei noch in Arbeit)
+            if (_closed) { PreviewFiles.TryDelete(copy); return; }
+            await PdfWebView.ShowAsync(Preview, copy);
             if (_closed) return;
             PrintButton.IsEnabled = true;
             PdfWebView.Print(Preview); // Druckdialog gleich öffnen – das Fenster bleibt für einen weiteren Druck

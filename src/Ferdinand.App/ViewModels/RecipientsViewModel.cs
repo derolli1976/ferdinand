@@ -19,7 +19,7 @@ public sealed partial class RecipientsViewModel : MasterDetailViewModel<Recipien
 
     private readonly AppServices _services;
 
-    public RecipientsViewModel(AppServices services, IUiService ui) : base(ui, EditFields, r => r.Id)
+    public RecipientsViewModel(AppServices services, IUiService ui) : base(ui, services.Settings, EditFields, r => r.Id)
     {
         _services = services;
         Load();
@@ -42,7 +42,16 @@ public sealed partial class RecipientsViewModel : MasterDetailViewModel<Recipien
             value ??= "";
             if (_search == value) return;
             if (!Guard.ConfirmLeave(TrySave)) { Guard.Revert(() => OnPropertyChanged(nameof(Search))); return; }
-            if (SetProperty(ref _search, value)) Load();
+            if (!SetProperty(ref _search, value)) return;
+            // Setter einer Bindung: WPF finge die Ausnahme still ab, die Liste passte dann nicht zur Suche
+            try
+            {
+                Load();
+            }
+            catch (Exception ex) when (DatabaseMessages.IsAccessFailure(ex))
+            {
+                Ui.Error(DatabaseMessages.AccessFailed(_services.Settings, ex) + "\n\nDie Liste zeigt noch den Stand vor der Suche.");
+            }
         }
     }
     private string _search = "";

@@ -192,11 +192,10 @@ public static class InvoicePdfRenderer
 
         var labelWidth = l.Info.Width * 0.42;
         y = l.Info.Y;
+        // Zeilenhöhe = höhere der beiden Zellen: Auch die Beschriftung kann umbrechen („Unsere Auftragsnummer“)
         foreach (var (label, value, _) in rows)
-        {
-            w.Text(label, w.Small, l.Info.X, y, labelWidth);
-            y += Math.Max(w.LineHeight(w.Small), w.Text(value, w.SmallBold, l.Info.X + labelWidth, y, l.Info.Width - labelWidth));
-        }
+            y += Max(w.LineHeight(w.Small), w.Text(label, w.Small, l.Info.X, y, labelWidth),
+                w.Text(value, w.SmallBold, l.Info.X + labelWidth, y, l.Info.Width - labelWidth));
         return (senderBottom, addressBottom, y);
     }
 
@@ -564,8 +563,9 @@ internal sealed class PageWriter
                 }
                 if (current.Length > 0) result.Add(current);
                 current = word;
-                // Überlange Wörter hart umbrechen
-                while (TooWide(current))
+                // Überlange Wörter hart umbrechen; ein einzelnes Zeichen bleibt stehen, auch wenn es breiter ist als die
+                // Spalte (sonst entstünden endlos leere Zeilen)
+                while (current.Length > 1 && TooWide(current))
                 {
                     int n = current.Length - 1;
                     while (n > 1 && _g.MeasureString(current[..n], font).Width > maxPt) n--;

@@ -134,6 +134,21 @@ public class RendererTests
         var hard = w.Wrap(new string('X', 200), w.Regular, 20); // überlanges Wort ohne Leerzeichen
         Assert.True(hard.Count > 1);
         Assert.Equal(200, hard.Sum(l => l.Length));
+
+        // Spalte schmaler als ein Zeichen: je Zeile ein Zeichen, keine leeren Zeilen (früher Endlosschleife)
+        Assert.Equal(["W", "W", "W"], w.Wrap("WW W", w.Regular, 0.5));
+    }
+
+    [Fact]
+    public void InfoBlock_WrappedLabel_CountsForTheRowHeight()
+    {
+        // „Unsere Auftragsnummer“ ist breiter als die Beschriftungsspalte (27,3 mm) und bricht um; die nächste Zeile
+        // muss darunter beginnen
+        var inv = All().First().Invoice with { SellerOrderReference = "4711" };
+        var shortLabel = LayoutConfig.Default with { Labels = new LayoutLabels { SellerOrderReference = "Auftrag" } };
+        var wrapped = Render(inv).Extents.InfoBottom;
+        var single = Render(inv, layout: shortLabel).Extents.InfoBottom;
+        Assert.True(wrapped > single + 2, $"{single} → {wrapped}");
     }
 
     // ------------------------------------------------------------------ Lieferanschrift

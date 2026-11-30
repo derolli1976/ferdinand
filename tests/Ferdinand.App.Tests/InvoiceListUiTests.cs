@@ -44,6 +44,29 @@ public sealed class InvoiceListUiTests : AppTestContext
     }
 
     [Fact]
+    public void Main_FilterAndSearch_DatabaseFails_IsReported_AndListStays()
+    {
+        // Filter und Suche laufen im Setter einer Bindung – dort finge WPF die Ausnahme still ab
+        var senderId = AddSender();
+        Services.Invoices.CreateDraft(Samples.All().First().Invoice with { SenderId = senderId, Number = "RE-A" });
+        Services.Invoices.CreateDraft(Samples.All().First().Invoice with { SenderId = senderId, Number = "RE-B" });
+        var main = new MainViewModel(Services, Ui);
+        BreakDatabase();
+
+        main.Search = "RE-B";
+        main.StatusFilter = main.StatusOptions.Single(o => o.Value == new StatusChoice(InvoiceStatus.Sent));
+
+        Assert.Equal(2, Ui.Messages.Count(m => m.StartsWith("ERROR: Der Zugriff auf die Daten ist fehlgeschlagen")));
+        Assert.Equal(["RE-A", "RE-B"], main.Invoices.Select(r => r.Number).Order());
+        Assert.Equal("2 Rechnungen", main.CountText);
+
+        // „Aktualisieren“ ist ein Befehl (Meldung über die allgemeine Fehlerbehandlung) – Filter und Liste bleiben vollständig
+        Assert.ThrowsAny<System.Data.Common.DbException>(main.Refresh);
+        Assert.Equal(2, main.SenderOptions.Count);
+        Assert.Equal(2, main.Invoices.Count);
+    }
+
+    [Fact]
     public void Main_RecipientFilter_SortedByName_KeepsSelection_FallsBackWhenDeleted()
     {
         var senderId = AddSender();

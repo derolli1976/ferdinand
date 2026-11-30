@@ -99,10 +99,27 @@ public sealed partial class MainViewModel : ObservableObject
         nameof(ShowPdfInExplorerCommand), nameof(SavePdfAsCommand))]
     public partial InvoiceRow? Selected { get; set; }
 
-    partial void OnStatusFilterChanged(Option<StatusChoice>? value) => LoadInvoices();
-    partial void OnSenderFilterChanged(Option<long?>? value) => LoadInvoices();
-    partial void OnRecipientFilterChanged(RecipientFilterOption? value) => LoadInvoices();
-    partial void OnSearchChanged(string value) => LoadInvoices();
+    partial void OnStatusFilterChanged(Option<StatusChoice>? value) => ReloadAfterFilterChange();
+    partial void OnSenderFilterChanged(Option<long?>? value) => ReloadAfterFilterChange();
+    partial void OnRecipientFilterChanged(RecipientFilterOption? value) => ReloadAfterFilterChange();
+    partial void OnSearchChanged(string value) => ReloadAfterFilterChange();
+
+    /// <summary>
+    /// Filter oder Suche geändert. Läuft im Setter einer Bindung, wo WPF Ausnahmen still abfängt – darum hier fangen und
+    /// melden. Die Liste behält ihren bisherigen Inhalt (<see cref="LoadInvoices"/> tauscht erst nach dem Lesen).
+    /// </summary>
+    private void ReloadAfterFilterChange()
+    {
+        try
+        {
+            LoadInvoices();
+        }
+        catch (Exception ex) when (DatabaseMessages.IsAccessFailure(ex))
+        {
+            _ui.Error(DatabaseMessages.AccessFailed(_services.Settings, ex) +
+                      "\n\nDie Rechnungsliste zeigt noch den Stand vor der Änderung von Filter oder Suche.");
+        }
+    }
 
     /// <summary>
     /// Das Hauptfenster ist wieder aktiv (z. B. nach Outlook oder einem anderen Fenster): Liste neu laden, damit
@@ -118,7 +135,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Refresh();
         }
-        catch (Exception ex) when (ex is System.Data.Common.DbException or IOException or UnauthorizedAccessException or TimeoutException)
+        catch (Exception ex) when (DatabaseMessages.IsAccessFailure(ex))
         {
             // Aktualisieren beim Aktivieren ist nur eine Bequemlichkeit: still übergehen, F5 meldet den Fehler
         }
@@ -127,7 +144,10 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void Refresh()
     {
+        // erst lesen, dann die Auswahlen neu aufbauen: Scheitert eine Abfrage, bleiben Filter und Liste, wie sie waren
         var senders = _services.Senders.List();
+        var recipients = _services.Recipients.Search(null, -1)
+            .OrderBy(r => r.Address.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.CustomerNumber).ToList();
         var current = SenderFilter?.Value;
         SenderOptions.Clear();
         SenderOptions.Add(new(null, "Alle Firmen"));
@@ -140,9 +160,7 @@ public sealed partial class MainViewModel : ObservableObject
             var currentRecipient = RecipientFilter?.Value;
             RecipientOptions.Clear();
             RecipientOptions.Add(RecipientFilterOption.All);
-            foreach (var r in _services.Recipients.Search(null, -1)
-                         .OrderBy(r => r.Address.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.CustomerNumber))
-                RecipientOptions.Add(RecipientFilterOption.From(r));
+            foreach (var r in recipients) RecipientOptions.Add(RecipientFilterOption.From(r));
             // Gelöschter Empfänger: Filter zurück auf „Alle“
             RecipientFilter = RecipientOptions.FirstOrDefault(o => o.Value == currentRecipient) ?? RecipientOptions[0];
             StatusFilter ??= StatusOptions[0];
@@ -162,11 +180,14 @@ public sealed partial class MainViewModel : ObservableObject
         var names = SenderOptions.Where(o => o.Value is not null).ToDictionary(o => o.Value!.Value, o => o.Label);
         _lastLoad = _time.GetTimestamp();
         var selectedId = Selected?.Summary.Id;
-        Invoices.Clear();
+        // erst lesen, dann tauschen: Scheitert die Abfrage, bleibt die bisherige Liste stehen (nicht leer)
         var lastEdits = _services.Audit.Latest(AuditEntity.Invoice);
-        foreach (var s in _services.Invoices.List(StatusFilter.Value.Status, SenderFilter.Value, Search, recipientId: RecipientFilter?.Value,
-                     reviewStatus: StatusFilter.Value.Review))
-            Invoices.Add(new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")) { LastEdit = lastEdits.GetValueOrDefault(s.Id) });
+        var rows = _services.Invoices.List(StatusFilter.Value.Status, SenderFilter.Value, Search, recipientId: RecipientFilter?.Value,
+                reviewStatus: StatusFilter.Value.Review)
+            .Select(s => new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")) { LastEdit = lastEdits.GetValueOrDefault(s.Id) })
+            .ToList();
+        Invoices.Clear();
+        foreach (var row in rows) Invoices.Add(row);
         Selected = Invoices.FirstOrDefault(r => r.Summary.Id == selectedId);
         UpdateSummary();
     }

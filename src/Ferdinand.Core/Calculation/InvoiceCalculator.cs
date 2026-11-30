@@ -95,7 +95,11 @@ public static class InvoiceCalculator
         {
             var unit = Units.Find(l.UnitKey) ?? Units.Piece;
             var billed = l.Quantity * unit.Factor;
-            var (price, basis) = PriceFor(net[i], billed, unit.Factor);
+            // Nettopreise: Der erfasste Preis ist schon BT-146 und steht so auch im PDF; die Nachrechnung geht per
+            // Konstruktion auf (Positionsnetto = round2(Menge × Preis)). Zurückgerechnet wird nur bei Bruttopreisen.
+            var (price, basis) = priceMode == PriceMode.Net && billed > 0m && Money.DecimalPlaces(l.UnitPrice) <= PriceDecimals
+                ? (l.UnitPrice, unit.Factor)
+                : PriceFor(net[i], billed, unit.Factor);
             var rate = l.TaxCategory == TaxCategory.S ? l.TaxRate : 0m;
             return new LineCalculation(amount[i], net[i], price, basis, billed, unit.UneceCode, l.TaxCategory, rate);
         }).ToList();

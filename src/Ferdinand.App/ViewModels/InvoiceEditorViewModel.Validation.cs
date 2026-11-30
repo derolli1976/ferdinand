@@ -1,4 +1,5 @@
 using Ferdinand.App.Services;
+using Ferdinand.Application;
 using Ferdinand.Core.Calculation;
 using Ferdinand.Core.Model;
 using Ferdinand.Core.Validation;
@@ -93,6 +94,7 @@ public sealed partial class InvoiceEditorViewModel
         }
         // Überlauf/Überlappung aus der letzten Vorschau – verhindern das Finalisieren
         issues.AddRange(_layoutProblems);
+        if (_layoutProblem is not null) issues.Add(InvoiceWorkflow.LayoutUnusable(_layoutProblem));
 
         Issues.Clear();
         foreach (var issue in issues) Issues.Add(issue);

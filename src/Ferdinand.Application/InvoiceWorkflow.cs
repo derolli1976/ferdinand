@@ -155,7 +155,9 @@ public sealed class InvoiceWorkflow
     private FinalizeResult? CreateDocument(Invoice invoice, SenderCompany sender, Invoice? original, out FinalDocument doc)
     {
         doc = null!;
-        var (template, layout) = LoadTemplate(invoice.SenderId);
+        var (template, layout) = LoadTemplate(invoice.SenderId, out var layoutProblem);
+        // Mit dem Standardlayout statt dem der Firma darf keine unveränderliche Rechnung entstehen
+        if (layoutProblem is not null) return FinalizeResult.Failed([new("Layout", LayoutUnusable(layoutProblem))]);
 
         // Briefbögen aus älteren Versionen (oder direkt gespeicherte) wurden ggf. nie geprüft. Eine finalisierte
         // Rechnung ist unveränderlich – lieber hier abbrechen als ein ungültiges PDF/A ablegen.
@@ -483,8 +485,20 @@ public sealed class InvoiceWorkflow
         _invoices.List(senderId: senderId, limit: 1) is [var latest] ? _invoices.Get(latest.Id) : null;
 
     /// <summary>Briefbogen (falls hinterlegt) und Layout einer Absendefirma (Standardlayout, falls keins gespeichert).</summary>
-    public (byte[]? Template, LayoutConfig Layout) LoadTemplate(long senderId) =>
-        (_senders.GetTemplate(senderId)?.Pdf, LayoutConfig.FromJson(_senders.GetLayout(senderId)));
+    public (byte[]? Template, LayoutConfig Layout) LoadTemplate(long senderId) => LoadTemplate(senderId, out _);
+
+    /// <summary>
+    /// Wie <see cref="LoadTemplate(long)"/>; <paramref name="layoutProblem"/> nennt den Grund, wenn das gespeicherte
+    /// Layout nicht verwendbar ist und deshalb das Standardlayout geliefert wird (<see cref="LayoutConfig.FromJson(string?, out string?)"/>).
+    /// </summary>
+    public (byte[]? Template, LayoutConfig Layout) LoadTemplate(long senderId, out string? layoutProblem) =>
+        (_senders.GetTemplate(senderId)?.Pdf, LayoutConfig.FromJson(_senders.GetLayout(senderId), out layoutProblem));
+
+    /// <summary>Meldung zu einem nicht verwendbaren gespeicherten Layout (verhindert das Finalisieren).</summary>
+    public static string LayoutUnusable(string problem) =>
+        $"Das gespeicherte Layout der Absendefirma kann nicht verwendet werden: {problem} Bitte unter „Absendefirmen“ mit " +
+        "„Layout bearbeiten…“ öffnen und neu speichern. Wurde es mit einer neueren Programmversion gespeichert, bitte " +
+        "FERDInAND aktualisieren.";
 
     /// <summary>Die Ablage-Datei kann nicht (sicher) geschrieben werden; wird als Prüfmeldung zurückgegeben.</summary>
     private sealed class ArchiveFileException(string field, string message) : IOException(message)

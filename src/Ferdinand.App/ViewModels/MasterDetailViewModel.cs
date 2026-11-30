@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ferdinand.App.Services;
+using Ferdinand.Application;
 
 namespace Ferdinand.App.ViewModels;
 
@@ -19,15 +20,19 @@ public abstract partial class MasterDetailViewModel<TItem> : ObservableObject wh
     private bool _reloading;
 
     /// <param name="ui">Dialoge.</param>
+    /// <param name="settings">Einstellungen der Sitzung (für die Meldung bei gescheitertem Datenzugriff).</param>
     /// <param name="editFields">Eigenschaften, deren Änderung als ungespeicherte Änderung zählt.</param>
     /// <param name="idOf">Kennung eines Datensatzes (zum Wiederfinden nach dem Neuladen).</param>
-    protected MasterDetailViewModel(IUiService ui, IReadOnlySet<string> editFields, Func<TItem, long> idOf)
+    protected MasterDetailViewModel(IUiService ui, AppSettings settings, IReadOnlySet<string> editFields, Func<TItem, long> idOf)
     {
         Ui = ui;
+        _settings = settings;
         _editFields = editFields;
         _idOf = idOf;
         Guard = new UnsavedChanges(ui, () => IsDirty, v => IsDirty = v, () => GuardLabel);
     }
+
+    private readonly AppSettings _settings;
 
     protected IUiService Ui { get; }
 
@@ -45,21 +50,50 @@ public abstract partial class MasterDetailViewModel<TItem> : ObservableObject wh
     /// <summary>Die Felder gehören zu einem neuen, noch nicht gespeicherten Datensatz.</summary>
     protected bool IsNew { get; set; }
 
-    /// <summary>Auswahl; bei ungespeicherten Änderungen wird vorher gefragt (Ja = speichern, Nein = verwerfen, Abbrechen = bleiben).</summary>
+    /// <summary>
+    /// Auswahl; bei ungespeicherten Änderungen wird vorher gefragt (Ja = speichern, Nein = verwerfen, Abbrechen = bleiben).
+    /// Die Auswahl wird über eine Bindung gesetzt, wo WPF Ausnahmen still abfängt (die Liste zeigte dann den neuen, die
+    /// Felder den alten Datensatz). Scheitert der Datenzugriff, wird er darum hier gemeldet: beim Speichern bleibt der
+    /// bisherige Datensatz mit seinen Eingaben, beim Laden des neuen ist danach nichts ausgewählt.
+    /// </summary>
     public TItem? Selected
     {
         get => _selected;
         set
         {
             if (ReferenceEquals(_selected, value)) return;
-            if (!_reloading && !Guard.ConfirmLeave(TrySave)) { Guard.Revert(() => OnPropertyChanged(nameof(Selected))); return; }
+            try
+            {
+                if (!_reloading && !Guard.ConfirmLeave(TrySave)) { RevertSelection(); return; }
+            }
+            catch (Exception ex) when (!_reloading && DatabaseMessages.IsAccessFailure(ex))
+            {
+                Ui.Error(DatabaseMessages.AccessFailed(_settings, ex));
+                RevertSelection();
+                return;
+            }
             // Nach dem Speichern ist die Liste neu geladen – das gewünschte Element dort wiederfinden
             if (value is not null && !Items.Contains(value)) value = Items.FirstOrDefault(i => _idOf(i) == _idOf(value)) ?? value;
             if (!SetProperty(ref _selected, value)) return;
-            OnSelectedChanged(value);
-            RefreshHistory();
+            try
+            {
+                OnSelectedChanged(value);
+                RefreshHistory();
+            }
+            catch (Exception ex) when (!_reloading && DatabaseMessages.IsAccessFailure(ex))
+            {
+                // Felder können halb gefüllt sein: Auswahl aufheben (leert die Felder ohne Datenzugriff)
+                _selected = null;
+                OnSelectedChanged(null);
+                History = HistoryViewModel.Unsaved;
+                Ui.Error(DatabaseMessages.AccessFailed(_settings, ex));
+                RevertSelection();
+            }
         }
     }
+
+    /// <summary>Die Liste wieder auf <see cref="Selected"/> stellen (verzögert, siehe <see cref="UnsavedChanges.Revert"/>).</summary>
+    private void RevertSelection() => Guard.Revert(() => OnPropertyChanged(nameof(Selected)));
 
     /// <summary>„Zuletzt bearbeitet von …“ und Bearbeitungshistorie des ausgewählten Datensatzes.</summary>
     [ObservableProperty] public partial HistoryViewModel History { get; private set; } = HistoryViewModel.Unsaved;

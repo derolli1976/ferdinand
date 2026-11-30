@@ -38,6 +38,12 @@ public abstract class AppTestContext : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>
+    /// Macht die SQLite-Datenbank unlesbar: Jede weitere Abfrage scheitert wie bei getrenntem Netzlaufwerk (die Datei
+    /// wird nicht offen gehalten).
+    /// </summary>
+    protected void BreakDatabase() => File.WriteAllText(Services.Settings.DatabasePath, "keine Datenbank");
+
     protected long AddSender(SenderCompany? sender = null) => Services.Senders.Insert((sender ?? Samples.Sender()) with { Id = 0 });
 
     internal InvoiceEditorViewModel NewEditor(Invoice? existing = null) => new(Services, Ui, existing);

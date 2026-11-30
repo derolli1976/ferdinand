@@ -74,6 +74,28 @@ public class LayoutOptionsTests
         Assert.Equal(new LayoutLabels(), LayoutConfig.FromJson("""{ "Labels": null }""").Labels);
     }
 
+    [Fact]
+    public void FromJson_UnusableLayout_FallsBackToDefault_WithReason_AndNeverThrows()
+    {
+        string[] unusable =
+        [
+            "{ kaputt", "[1]",
+            """{ "Kind": "NeuerAufbau" }""", """{ "Kind": 5 }""",        // z. B. von einer neueren Version gespeichert
+            """{ "Body": null }""", """{ "FontFamily": null }""",
+            """{ "LineSpacing": 0 }""", """{ "Info": { "X": 125, "Y": 50, "Width": 0 } }""",
+        ];
+        foreach (var json in unusable)
+        {
+            Assert.Equal(LayoutConfig.Default, LayoutConfig.FromJson(json, out var problem));
+            Assert.False(string.IsNullOrWhiteSpace(problem), json);
+            Assert.Equal(LayoutConfig.Default.ToJson(), LayoutConfig.Normalize(json));
+        }
+        LayoutConfig.FromJson(Layout08, out var none);
+        Assert.Null(none);
+        LayoutConfig.FromJson(null, out none);
+        Assert.Null(none);
+    }
+
     // ------------------------------------------------------------------ Prüfregeln
 
     [Fact]
@@ -98,6 +120,9 @@ public class LayoutOptionsTests
         Assert.Contains(p, x => x.StartsWith("Beschriftung Nettobetrag: höchstens"));
         // leere Spaltenüberschrift ist erlaubt
         Assert.Empty((LayoutConfig.Default with { Labels = new LayoutLabels { NameHeader = "", ContactPrefix = "" } }).Validate());
+        // die kleine Schrift darf nicht größer sein als die Grundschrift (Spaltenbreiten richten sich nach dieser)
+        Assert.Contains((LayoutConfig.Default with { SmallFontSize = 9.5 }).Validate(), x => x.StartsWith("Kleine Schrift: höchstens"));
+        Assert.Empty((LayoutConfig.Default with { SmallFontSize = 9 }).Validate());
     }
 
     [Fact]

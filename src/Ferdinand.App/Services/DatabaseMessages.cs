@@ -51,4 +51,15 @@ public static class DatabaseMessages
             if (ex is SqlException sql) return sql;
         return null;
     }
+
+    /// <summary>
+    /// Zugriff auf Datenbank oder Netzlaufwerk gescheitert (nicht erreichbar, Zeitlimit, Datei gesperrt). Im Setter
+    /// einer Bindung fängt WPF solche Ausnahmen still ab – dort gezielt fangen und mit <see cref="AccessFailed"/> melden.
+    /// </summary>
+    public static bool IsAccessFailure(Exception ex) =>
+        ex is System.Data.Common.DbException or IOException or UnauthorizedAccessException or TimeoutException;
+
+    /// <summary>Meldung zu <see cref="IsAccessFailure"/>.</summary>
+    public static string AccessFailed(AppSettings settings, Exception ex) =>
+        Unavailable(settings, ex) ?? $"Der Zugriff auf die Daten ist fehlgeschlagen:\n\n{ex.Message}";
 }

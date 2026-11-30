@@ -15,7 +15,7 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Brutto- oder Nettopreise je Absendefirma (Standard brutto), Einheit „1000 Stück“, max. 3 Positionen, einseitige
   Rechnungen.
 
-## Projektstand (Stand 2026-11-26)
+## Projektstand (Stand 2026-11-30)
 
 - Funktional vollständig für den ersten Einsatz; auf dem Terminal Server getestet. Noch **nicht an Kunden
   ausgeliefert**. Releases v0.1.0–v0.7.0 gibt es auf GitHub; 1.0.0 bei Auslieferung.
@@ -34,11 +34,13 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Dokumenttyp. F1 (Layout), F2 (Schemaversion 8) und F3 (Prüfablauf) umgesetzt, Version 0.9.0 (nicht
   ausgeliefert); nächste Phase F4 (Angebot). Zurückgestellt auf Wunsch des Nutzers: Anleitungen und
   Bildschirmfotos (Layout-Editor, Maske mit Auftragsnummer und Prüfbereich, Einrichtung mit `ferdinand-update-v8.sql`)
-  – vor dem Release in F5 nachziehen. Push nach `digicreate` steht seit `2c057a7` aus (Nutzer macht ihn vom Büro aus). Kundendokumente nie ins Repo einchecken.
-- **Code-Review vom 2026-11-29** (Stand F3): Die beiden hohen Befunde sind behoben (`1b9526c`: Update-Skript v8 mit
-  Wächter, Fenster bleiben bei Speicherfehler offen). **Alle weiteren Befunde stehen in `docs/REVIEW-BEFUNDE.md`** –
-  am Sessionstart lesen, Reihenfolge mit dem Nutzer klären (noch nicht priorisiert), Erledigtes dort streichen. Offene
-  Entscheidung: Absicherung der Vorgabedatei unter `%ProgramData%` (Befund 4).
+  – vor dem Release in F5 nachziehen. Kundendokumente nie ins Repo einchecken.
+- **Code-Review vom 2026-11-29** (Stand F3): Behoben sind die beiden hohen Befunde (`1b9526c`) und am 2026-11-30 fünf
+  mittlere (Paket A: Befunde 3, 5, 6, 7, 8). **Alle weiteren Befunde stehen in `docs/REVIEW-BEFUNDE.md`** – am
+  Sessionstart lesen, Erledigtes dort streichen. Vorgeschlagene Reihenfolge (vom Nutzer noch zu bestätigen): F4, dann
+  Paket B vor F5. Offen beim Nutzer: Absicherung der Vorgabedatei unter `%ProgramData%` (Befund 4, dafür
+  `icacls C:\ProgramData` vom Terminal Server), Stammdaten in der Freigabe, Probelauf der Release-Action (seit
+  `47be7a7` lief nichts auf dem Runner).
 - **Tutorial-Video** (Konzept Kapitel 13, Phasen V1–V4): V1 und V2 erledigt (`tools/TutorialBuild`, Drehbuch
   `docs/tutorial/drehbuch.yaml`, Video nur lokal unter `artifacts/tutorial`). Aufnahmen im Demo-Modus für Kapitel 2–3;
   **pausiert** wegen F1–F5, danach V3 (vollständiges Drehbuch). Stimme: ElevenLabs `eleven_v4`, „Carla Blum“ (`ELEVENLABS_API_KEY`).
@@ -129,6 +131,14 @@ dotnet run --project tools/TutorialBuild            # Tutorial-Video (docs/tutor
   Falsche XAML-Bindungspfade fallen beim Build nicht auf – nach Umbauten an ViewModels die Fenster ansehen.
 - WPF schließt ein Fenster zu Ende, wenn die Behandlung von `Closing` eine Ausnahme wirft (ungespeicherte Eingaben
   wären weg). Rückfragen beim Schließen deshalb immer über `WindowClosing.MayClose` bzw. `ConfirmWith` führen.
+- WPF fängt Ausnahmen im Setter einer Bindung still ab (Filter, Suche, Auswahl in Listen): Die Anzeige passt dann nicht
+  mehr zu den Daten, ohne Meldung. Datenzugriffe dort mit `DatabaseMessages.IsAccessFailure` fangen und über `_ui.Error`
+  melden; erst lesen, dann die Anzeige tauschen. In App-Tests macht `AppTestContext.BreakDatabase()` die
+  SQLite-Datenbank unlesbar.
+- Ein nicht verwendbares gespeichertes Layout ergibt das Standardlayout mit Begründung
+  (`LayoutConfig.FromJson(json, out problem)`) – wer damit Rechnungen erzeugt, muss sie melden. Defektes JSON lässt
+  sich im Test nicht über `SenderRepository.SetLayout` speichern (das Protokoll liest das neue JSON); gültiges JSON mit
+  unbekanntem `Kind` geht.
 - UI-Tests per Maus (Drag & Drop): `SetProcessDpiAwarenessContext(-4)` (Per-Monitor-V2) setzen, sonst passen
   UIA-Koordinaten und `SetCursorPos` bei Bildschirmskalierung nicht zusammen.
 - MessageBox-Schaltflächen haben kein Invoke-Pattern; sie erscheinen aber als `Pane` mit Namen „OK“/„Ja“ und lassen
@@ -147,7 +157,8 @@ dotnet run --project tools/TutorialBuild            # Tutorial-Video (docs/tutor
   aus dem Benutzer-PATH). Probelauf ohne Kosten: `--anbieter windows`.
   `aufnehmen` und `bauen` (bei geänderten Aktionen oder neuer App) steuern Maus und Tastatur – den Nutzer vorher
   warnen und nie ungeprüft hinter andere Befehle hängen.
-- GateGuard (ECC-Plugin) ist für dieses Projekt abgeschaltet (`.claude/settings.json`).
+- GateGuard (ECC-Plugin) ist für dieses Projekt abgeschaltet (`.claude/settings.json`). Das gilt für Claude Code; unter
+  Copilot in VS Code hat der ECC-Hook am 2026-11-30 zunächst jeden Werkzeugaufruf abgelehnt („hook errored“).
 
 ## Git
 

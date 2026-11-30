@@ -32,7 +32,7 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
     /// </summary>
     private SenderCompany? _loaded;
 
-    public SendersViewModel(AppServices services, IUiService ui) : base(ui, EditFields, s => s.Id)
+    public SendersViewModel(AppServices services, IUiService ui) : base(ui, services.Settings, EditFields, s => s.Id)
     {
         _services = services;
         IsLocked = !services.AdminLock.IsUnlocked;

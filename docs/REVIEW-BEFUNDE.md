@@ -1,8 +1,8 @@
 # Review vom 2026-11-29 – offene Befunde
 
 Arbeitsliste für die nächste Session. Geprüft wurde der Stand `3aa6fa7` (F3, Version 0.9.0, nicht ausgeliefert). Die
-Befunde 1 und 2 sind mit `1b9526c` behoben; alles Weitere ist **offen** und noch nicht mit dem Nutzer priorisiert.
-Erledigte Befunde hier streichen; ist die Liste leer, die Datei löschen und die Verweise in `CLAUDE.md` und
+Befunde 1 und 2 sind mit `1b9526c` behoben, die Befunde 3, 5, 6, 7 und 8 am 2026-11-30 (Paket A); alles Weitere ist
+**offen**. Erledigte Befunde hier streichen; ist die Liste leer, die Datei löschen und die Verweise in `CLAUDE.md` und
 `docs/KONZEPT.md` (Kapitel 13) entfernen.
 
 ## Wie geprüft wurde
@@ -23,6 +23,16 @@ Erledigte Befunde hier streichen; ist die Liste leer, die Datei löschen und die
   (nummerierte Rückfragen mit Empfehlung, wie in `CLAUDE.md`).
 - Offen zu Befund 4: wo die Vorgabedatei unter `%ProgramData%` abgesichert wird (siehe dort).
 
+## Reihenfolge (2026-11-30)
+
+- Freigegeben und erledigt: **Paket A** vor F4 (Befunde 3, 5, 6, 7, 8 – Stellen, auf denen F4 aufbaut).
+- Vorgeschlagen, vom Nutzer noch nicht bestätigt: danach F4, dann **Paket B** vor F5 (Befunde 11 – erst nachstellen –,
+  9, 10, 4 und die niedrigen). Die zwei niedrigen Befunde mit Bezug zu F4 (Steuerzeichen-Prüfung, Fingerabdruck bei
+  neuen Feldern) mit F4 erledigen, die Punkte zu `TutorialBuild` bis V3 zurückstellen.
+- Offen beim Nutzer: Befund 4 (Empfehlung Prüfung im Programm; dafür die Ausgabe von `icacls C:\ProgramData` vom
+  Terminal Server), Stammdaten in der Freigabe (siehe „Niedrig“), Probelauf der Release-Action (seit `47be7a7` lief
+  nichts auf dem GitHub-Runner – auch F1–F3 und `WindowClosingTests` nicht).
+
 ## Erledigt (`1b9526c`)
 
 1. **Update-Skript v8** führte nach einem Fehler die folgenden Batches einzeln aus (`sqlcmd` ohne `-b`, Management
@@ -33,20 +43,38 @@ Erledigte Befunde hier streichen; ist die Liste leer, die Datei löschen und die
    Datenbank durchgespielt; `WindowClosingTests` ist der erste Test, der ein Fenster öffnet, und lief noch nicht auf
    dem GitHub-Runner.
 
+## Erledigt am 2026-11-30 (Paket A)
+
+Alle Tests grün (1.137, mit Mustang und LocalDB). Nicht im laufenden Programm durchgespielt – siehe jeweils „Offen“.
+
+3. **„Unsere Auftragsnummer“ im Informationsblock überdruckt.** Die Zeilenhöhe ist jetzt die höhere von Beschriftung
+   und Wert (`InvoicePdfRenderer.DrawHeader`). `LayoutSample.WorstCase` hat eine eigene Auftragsnummer – der
+   Layout-Editor prüft Überlappung also mit der Zeile; bestehende Layouts können dort neue Hinweise zeigen. Im PDF
+   angesehen (Standardlayout, Beispielrechnung).
+5. **Druckkopien blieben in `%TEMP%\Ferdinand`.** `PreviewFiles.Copy` nimmt der Kopie den Schreibschutz; `TryDelete`
+   und `DeleteOld` löschen auch schreibgeschützte Reste früherer Versionen (beim nächsten Start, älter als 12 h).
+   Wird das Druckfenster während des Kopierens geschlossen, wird die Kopie gelöscht. Offen: dieser Zweig im Fenster
+   ist nicht getestet (nur das Dateiverhalten).
+6. **Datenbankfehler in Bindungen verschwanden still.** Filter und Suche der Rechnungsliste, Suche und Auswahl in den
+   Stammdaten und der Wechsel der Absendefirma in der Maske fangen gescheiterte Zugriffe
+   (`DatabaseMessages.IsAccessFailure`) und melden sie. Die Rechnungsliste liest erst und tauscht dann (auch die
+   Filterauswahlen in `Refresh`); die Maske bleibt bei der bisherigen Firma; in den Stammdaten bleibt beim Speichern
+   der bisherige Datensatz mit seinen Eingaben, nach einem gescheiterten Laden ist nichts ausgewählt (Felder leer).
+   Die drei gemeldeten Stellen sind mit Tests nachgestellt (unlesbare SQLite-Datei). Offen: im laufenden Programm mit
+   getrennter Datenbank ansehen, ob Liste bzw. Auswahlfeld sichtbar zurückspringen (verzögerte Benachrichtigung wie
+   bei `UnsavedChanges.Revert`).
+7. **Nettopreise: Einzelpreis im XML wich vom PDF ab.** Bei Nettopreisen steht der erfasste Preis im XML (Basis 1
+   bzw. 1000); zurückgerechnet wird nur noch bei Bruttopreisen (Konzept 4.4). Mustang prüft das mit den vorhandenen
+   Netto-Beispielen (`netto_kg_bruch`: 8,39 statt bisher 8,3881).
+8. **Hänger im Umbruch, `FromJson` ohne Fehlerbehandlung.** `Wrap` lässt ein einzelnes Zeichen stehen, auch wenn es
+   breiter ist als die Spalte; das Layout aus dem Befund rendert jetzt (einmalig nachgestellt). `FromJson` wirft nie:
+   defektes JSON, unbekannter Aufbau, fehlende Angaben oder Werte außerhalb der Prüfregeln ergeben das Standardlayout
+   mit Begründung – die Maske zeigt sie als Fehler, Finalisieren wird abgelehnt, der Layout-Editor öffnet mit Hinweis
+   (Konzept 8.3). **Neue Prüfregel:** die kleine Schrift höchstens so groß wie die Grundschrift (in 0.9 neu, also in
+   keinem ausgelieferten Layout). Titel und Endbetrag sind nicht gekoppelt – große Beträge können weiter in der Zahl
+   umbrechen (Befund 11).
+
 ## Mittel
-
-### 3. „Unsere Auftragsnummer“ wird im Standardlayout überdruckt – belegt (Messung), nicht im PDF angesehen
-
-- Stelle: `src/Ferdinand.Output/Pdf/InvoicePdfRenderer.cs:197` – `w.Text(label, w.Small, l.Info.X, y, labelWidth);`
-  Der Rückgabewert (Höhe) wird verworfen; die Zeilenhöhe kommt nur aus dem Wert.
-- Messung (Arial 7,5 pt, WPF-Textmessung): Beschriftungsspalte 27,3 mm (65 mm × 0,42). „Unsere Auftragsnummer“ ist
-  28,7 mm breit und bricht um; alle anderen Vorgabetexte passen (längster: „Rechnungsnummer“ 23,1 mm).
-- Folge: Die zweite Zeile „Auftragsnummer“ wird von der nächsten Beschriftung überdruckt; steht sie zuletzt, ist die
-  Unterkante des Blocks zu klein. Gilt ebenso für eigene Beschriftungen (bis 60 Zeichen) und größere Schrift.
-- Abhilfe: `y += Max(LineHeight, Höhe der Beschriftung, Höhe des Werts)`, wie es die Bezugszeile schon macht.
-- Dazu gehört: `LayoutSample.WorstCase` (`src/Ferdinand.Output/Layout/LayoutSample.cs`) setzt
-  `SellerOrderReference` nicht – der Layout-Editor prüft Überlappung also ohne die neue Zeile. Feld ergänzen; danach
-  können bestehende Layouts im Editor neue Hinweise zeigen.
 
 ### 4. Vorgabedatei unter `%ProgramData%` kann jeder Benutzer anlegen – am Code geprüft, Windows-Rechte nicht getestet
 
@@ -65,63 +93,6 @@ Erledigte Befunde hier streichen; ist die Liste leer, die Datei löschen und die
 - Im Chat wurde zunächst der Installer empfohlen; wegen der Installation pro Benutzer ist die Prüfung im Programm
   (ggf. zusätzlich der Installer) die robustere Wahl. Vor der Umsetzung die Standardrechte auf dem Terminal Server
   prüfen.
-
-### 5. Druckkopien finalisierter Rechnungen bleiben in `%TEMP%\Ferdinand` – belegt (Dateiverhalten)
-
-- Stellen: `src/Ferdinand.App/Views/PrintWindow.xaml.cs:41` (`File.Copy(_source, _copy, overwrite: true)`),
-  `src/Ferdinand.App/Services/PreviewFiles.cs` (`TryDelete`, `DeleteOld`).
-- Belegt: Die Kopie einer schreibgeschützten Datei ist `ReadOnly, Archive`; `File.Delete` wirft
-  `UnauthorizedAccessException`. Beide Löschwege schlucken die Ausnahme. Quelle ist immer schreibgeschützt (Ablage
-  bzw. `PdfCopies.Write`).
-- Folge: Jede gedruckte Rechnung hinterlässt dauerhaft eine `vorschau-<guid>.pdf` mit Kundendaten (Konzept
-  Kapitel 10 verspricht das Aufräumen).
-- Nebenfall: Wird das Fenster während des Kopierens geschlossen (`if (_closed) return;`), wird die Kopie nicht
-  gelöscht.
-- Abhilfe: nach dem Kopieren Attribute auf `Normal` setzen oder in `TryDelete`/`DeleteOld` vor dem Löschen
-  zurücksetzen (so macht es `PdfCopies.DeleteOld`); im `_closed`-Zweig löschen. Test in `PreviewFilesTests`.
-
-### 6. Datenbankfehler beim Filtern und Suchen verschwinden still – am Code geprüft
-
-- Stelle: `src/Ferdinand.App/ViewModels/MainViewModel.cs:102–105` (`OnSearchChanged` usw. rufen `LoadInvoices`),
-  `:165` (`Invoices.Clear();` vor den Abfragen).
-- Szenario: Die Methoden laufen im Setter einer WPF-Bindung; WPF fängt dort Ausnahmen ab und zeigt nichts. Scheitert
-  die Abfrage, bleibt ein leeres Gitter ohne Meldung, die Statuszeile nennt die alte Anzahl.
-- Weitere Stellen (gemeldet): Datensatzwechsel mit „Ja, speichern“ in den Stammdaten
-  (`MasterDetailViewModel.cs:56`) – Liste zeigt B, Felder zeigen A; Wechsel der Absendefirma in der Maske
-  (`OnSelectedSenderChanged`) – Briefbogen und Layout bleiben die der alten Firma.
-- Abhilfe: erst in eine lokale Liste lesen, dann tauschen; in den Settern Ausnahmen fangen und über `_ui.Error`
-  melden, in den Stammdaten zusätzlich die Auswahl zurücksetzen.
-
-### 7. Nettopreise: Einzelpreis im XML weicht vom PDF ab – belegt
-
-- Stelle: `src/Ferdinand.Core/Calculation/InvoiceCalculator.cs:98` – `PriceFor(net[i], billed, unit.Factor)` rechnet
-  den Preis aus dem Positionsnetto zurück, auch wenn der erfasste Preis schon netto ist.
-- Belegt (Preisart netto): 57,556 Tsd. Stk à 12,35 € → Netto 710,82 €, XML-Preis **12,3501** je 1000; 3 Std à
-  33,335 € → Netto 100,01 €, XML-Preis **33,3367**. In beiden Fällen ginge der erfasste Preis ebenfalls auf. Bei
-  glatten Werten (10 Stk à 12,35 €) stimmen beide überein.
-- Folge: Das XML ist in sich gültig, zeigt aber einen anderen Einzelpreis (BT-146) als das PDF. Empfänger, die den
-  Preis gegen die Bestellung prüfen, sehen eine Abweichung.
-- Abhilfe: bei `PriceMode.Net` zuerst `(l.UnitPrice, unit.Factor)` verwenden – die Nachrechnung geht per Konstruktion
-  auf (Positionsnetto = round(Menge × Preis)); `PriceFor` bleibt für Bruttopreise. Der vorhandene Test
-  `NetPrices_SimplePrice_IsWrittenUnchanged` deckt nur den glatten Fall. Konzept 4.4 anpassen, mit Mustang prüfen.
-
-### 8. Layout-Robustheit: Hänger im Umbruch, `FromJson` ohne Fehlerbehandlung – belegt bzw. am Code geprüft
-
-- **Hänger – belegt.** `src/Ferdinand.Output/Pdf/InvoicePdfRenderer.cs:549` (`Wrap`): Ist ein einzelnes Zeichen
-  breiter als die Spalte, ist `n = 0`, es wird endlos `""` angehängt. Nachgestellt mit einem laut `Validate()`
-  gültigen Layout: `LayoutConfig.ReferenceLineTemplate with { FontSize = 7, SmallFontSize = 24, ShowTaxColumn = true,
-  Labels = … with { TaxHeader = "W", PositionHeader = "W" } }` und `LayoutSample.WorstCase` – die Vorschau war nach
-  6 s nicht fertig und hatte 3 GB belegt. **Nur mit Zeitlimit in eigenem Prozess nachstellen.**
-  Abhilfe: mindestens ein Zeichen je Zeile übernehmen (`n = Math.Max(1, …)`); zusätzlich in `Validate` die
-  abgeleiteten Schriftgrößen an die Grundschrift koppeln.
-- **`FromJson` – am Code geprüft.** `src/Ferdinand.Output/Layout/LayoutConfig.cs:310`: defektes JSON oder ein
-  unbekannter Enum-Text wirft `JsonException`. Dann scheitern Vorschau und Finalisieren der Firma, und der
-  Layout-Editor öffnet nicht mehr („Standard wiederherstellen“ ist unerreichbar). Werte werden beim Laden nicht
-  geprüft (`"LineSpacing": 0`, Blockbreite 0, `"Kind": 5`). Heute nur über direkte Datenbankänderung erreichbar;
-  wird real, sobald eine neuere Version ohne Schemawechsel einen neuen `LayoutKind` einführt und ein Arbeitsplatz
-  noch nicht aktualisiert ist.
-  Abhilfe: `JsonException` fangen, `Enum.IsDefined` und `Validate()` prüfen, mit Hinweis auf `Default`
-  zurückfallen; `Normalize` darf nie werfen.
 
 ### 9. Briefbogen-Prüfung überspringt unlesbare Inhaltsströme – am Code geprüft
 
@@ -256,5 +227,8 @@ Die Versuche liegen nicht im Repo. Das Wesentliche zum Wiederholen:
   Hindernis anlegen (`CREATE TABLE ferdinand.ck_invoices_document_type (x int);`), dann das Skript Batch für Batch
   ausführen und nach Fehlern weitermachen – so arbeitet `LocalDb.TestDatabase.RunScriptContinuing`.
 - **WPF-Closing:** Fenster mit `Closing`-Behandlung, die wirft; `Close()` – `Closed` wird trotzdem ausgelöst.
-- **Befunde 3, 5, 7, 8:** kleines Konsolenprojekt (`net10.0-windows10.0.19041.0`, `UseWPF`) mit Verweis auf
-  `Ferdinand.Core` und `Ferdinand.Output`; Werte und Layout stehen beim jeweiligen Befund.
+- **Befunde 3, 5, 7, 8:** jetzt durch Tests abgedeckt (`RendererTests`, `PreviewFilesTests`, `NetPriceCalculatorTests`,
+  `LayoutOptionsTests`). Für weitere Versuche: kleines Konsolenprojekt (`net10.0-windows10.0.19041.0`, `UseWPF`) mit
+  Verweis auf `Ferdinand.Core` und `Ferdinand.Output`.
+- **Datenbankausfall in App-Tests:** `AppTestContext.BreakDatabase()` überschreibt die SQLite-Datei (sie wird nicht
+  offen gehalten) – jede weitere Abfrage scheitert.
