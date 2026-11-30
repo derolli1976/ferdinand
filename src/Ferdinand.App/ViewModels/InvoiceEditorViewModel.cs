@@ -13,7 +13,8 @@ using Ferdinand.Output.Layout;
 namespace Ferdinand.App.ViewModels;
 
 /// <summary>
-/// Rechnungsmaske: Erfassen, live rechnen und prüfen, speichern, finalisieren. Aufgeteilt in Teildateien:
+/// Rechnungsmaske (auch für Angebote, <see cref="IsOffer"/>): Erfassen, live rechnen und prüfen, speichern,
+/// finalisieren bzw. Angebot erstellen. Aufgeteilt in Teildateien:
 /// Empfänger und Kundennummer (<c>.Recipient</c>), Rechnen und Prüfen (<c>.Validation</c>), Vorschau (<c>.Preview</c>),
 /// Mehrbenutzerbetrieb – Konflikte beim Speichern und vergebene Rechnungsnummer (<c>.Sessions</c>).
 /// </summary>
@@ -24,7 +25,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     [
         nameof(IsDirty), nameof(Title), nameof(HasIssues), nameof(HasWarnings), nameof(KindTitle), nameof(StatusText),
         nameof(CanAddLine), nameof(RecentLines), nameof(PriceModeHint), nameof(History), nameof(OrderNumberLabel),
-        nameof(BuyerReferenceLabel), nameof(ServiceDateLabel), nameof(SellerOrderReferenceLabel),
+        nameof(BuyerReferenceLabel), nameof(ServiceDateLabel), nameof(SellerOrderReferenceLabel), nameof(OfferReferenceText),
         // Prüfbereich (InvoiceEditorViewModel.Review.cs)
         nameof(ReviewStatus), nameof(ReviewInfo), nameof(ReviewSelfHint), nameof(RequiresReview), nameof(ShowReview),
         nameof(CanSubmitForReview), nameof(CanApprove), nameof(CanReject), nameof(HasReviewSelfHint), nameof(IsAwaitingReview),
@@ -50,10 +51,14 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private string? _layoutProblem;
     private ValidationIssue? _numberIssue;
 
-    public InvoiceEditorViewModel(AppServices services, IUiService ui, Invoice? existing = null)
+    /// <param name="existing">Gespeicherter Entwurf; <c>null</c> = neuer Beleg der <paramref name="documentType"/>.</param>
+    /// <param name="documentType">Belegart eines neuen Belegs (bei <paramref name="existing"/> gilt dessen Belegart).</param>
+    public InvoiceEditorViewModel(AppServices services, IUiService ui, Invoice? existing = null,
+        DocumentType documentType = DocumentType.Invoice)
     {
         _services = services;
         _ui = ui;
+        DocumentType = existing?.DocumentType ?? documentType;
         Senders = services.Senders.List();
         Recipients = new ObservableCollection<Recipient>(services.Recipients.Search(null, 1000));
         RecentPaymentTerms = services.Invoices.RecentPaymentTerms();
@@ -75,9 +80,11 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         {
             var today = DateTime.Today;
             InvoiceDate = today;
-            ServiceDate = today;
+            // Angebote nennen kein Leistungsdatum
+            ServiceDate = IsOffer ? null : today;
             SelectedSender = Senders.FirstOrDefault();
             PriceMode = SelectedSender?.PriceMode ?? PriceMode.Gross;
+            SuggestOfferNumber();
         }
         else
         {
@@ -133,6 +140,58 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     private void RefreshHistory() =>
         History = HistoryViewModel.Load(_services.Audit, AuditEntity.Invoice, InvoiceId,
             id => Senders.FirstOrDefault(s => s.Id == id)?.ShortName);
+
+    // ------------------------------------------------------------------ Belegart
+
+    /// <summary>Belegart: Rechnung (mit Korrekturen und Stornos) oder Angebot; steht beim Anlegen fest.</summary>
+    public DocumentType DocumentType { get; }
+    public bool IsOffer => DocumentType == DocumentType.Offer;
+    public bool IsInvoice => !IsOffer;
+    /// <summary>Überschrift des Kopfbereichs: „Rechnung“ bzw. „Angebot“.</summary>
+    public string DocumentHeader => IsOffer ? CorrectionTexts.Offer : "Rechnung";
+    /// <summary>„Rechnungsnummer“ bzw. „Angebotsnummer“.</summary>
+    public string NumberLabel => CorrectionTexts.NumberName(DocumentType);
+    /// <summary>„Rechnungsdatum“ bzw. „Angebotsdatum“.</summary>
+    public string DateLabel => CorrectionTexts.DateLabel(DocumentType);
+    /// <summary>Angebote haben kein Leistungsdatum: der Bereich heißt dann nur „Referenzen“.</summary>
+    public string ReferencesHeader => IsOffer ? "Referenzen" : "Leistung und Referenzen";
+    /// <summary>Beim Angebot ist der Freitext der Schlusstext unter den Positionen.</summary>
+    public string FreeTextLabel => IsOffer ? "Schlusstext" : "Freitext";
+    public string TextsHeader => IsOffer ? "Zahlungsbedingungen und Schlusstext" : "Zahlungsbedingungen und Freitext";
+    /// <summary>Hauptschaltfläche: „Finalisieren…“ bzw. „Angebot erstellen…“.</summary>
+    public string FinalizeButtonText => IsOffer ? "Angebot erstellen…" : "Finalisieren…";
+    public string FinalizeButtonToolTip => IsOffer
+        ? "Angebot als PDF erzeugen, ablegen und sperren"
+        : "E-Rechnung erzeugen, ablegen und sperren";
+    /// <summary>„finalisiert“ bzw. „erstellt“ – für Meldungen.</summary>
+    private string FinalizedWord => IsOffer ? "erstellt" : "finalisiert";
+
+    /// <summary>Angebot: „Gültig bis“ (optional, nicht vor dem Angebotsdatum).</summary>
+    [ObservableProperty] public partial DateTime? ValidUntil { get; set; }
+    /// <summary>Angebot: Einleitung über den Positionen.</summary>
+    [ObservableProperty] public partial string IntroText { get; set; } = "";
+
+    // Rechnung aus einem Angebot: Bezug, beim Laden übernommen und beim Speichern mitgeführt (sonst fehlt „Unser
+    // Angebot“ in der Vorschau bzw. ginge der Bezug beim Neuanlegen eines gelöschten Entwurfs verloren)
+    private long? _offerId;
+    private OfferReference? _offer;
+
+    /// <summary>z. B. „Aus Angebot AN-2026-001 vom 20.11.2026“; leer ohne Bezug.</summary>
+    public string OfferReferenceText => _offer is { } o ? $"Aus Angebot {o.Number} vom {De.Date(o.Date)}"
+        : _offerId is not null ? "Aus einem Angebot (noch nicht erstellt)" : "";
+    public bool HasOfferReference => OfferReferenceText.Length > 0;
+
+    /// <summary>Zuletzt vorgeschlagene Angebotsnummer: bei Wechsel der Firma neu vorschlagen, solange sie unverändert ist.</summary>
+    private string? _suggestedNumber;
+
+    /// <summary>Neues Angebot: nächste Nummer im Angebotskreis der Absendefirma vorschlagen (letzte + 1).</summary>
+    private void SuggestOfferNumber()
+    {
+        if (!IsOffer || InvoiceId is not null || SelectedSender is null) return;
+        if (Number.Length > 0 && Number != _suggestedNumber) return; // selbst eingetragen
+        _suggestedNumber = _services.Invoices.SuggestNumber(SelectedSender.Id, DocumentType.Offer) ?? "";
+        Number = _suggestedNumber;
+    }
 
     // ------------------------------------------------------------------ Kopf
 
@@ -219,7 +278,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
 
     [ObservableProperty] public partial bool IsDirty { get; set; }
 
-    public string Title => InvoiceId is null ? "Neue Rechnung" : $"{KindTitle} {Number}".TrimEnd() + " (Entwurf)";
+    public string Title => InvoiceId is null ? (IsOffer ? "Neues Angebot" : "Neue Rechnung") : $"{KindTitle} {Number}".TrimEnd() + " (Entwurf)";
     public bool HasIssues => Issues.Count > 0;
     public bool HasWarnings => Warnings.Count > 0;
     /// <summary>Beschriftungen wie auf dem PDF der gewählten Absendefirma (im Layout änderbar).</summary>
@@ -228,14 +287,15 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     public string ServiceDateLabel => _layout.Labels.ServiceDate ?? LayoutLabels.DefaultServiceDate;
     public string SellerOrderReferenceLabel => _layout.Labels.SellerOrderReference ?? LayoutLabels.DefaultSellerOrderReference;
 
-    /// <summary>Art des Belegs als Überschrift: „Rechnung“, „Rechnungskorrektur“ oder „Stornorechnung“.</summary>
-    public string KindTitle => CorrectionTexts.Title(IsCorrection ? InvoiceKind.Correction : InvoiceKind.Invoice, IsCancellation);
+    /// <summary>Art des Belegs als Überschrift: „Rechnung“, „Rechnungskorrektur“, „Stornorechnung“ oder „Angebot“.</summary>
+    public string KindTitle => IsOffer ? CorrectionTexts.Offer
+        : CorrectionTexts.Title(IsCorrection ? InvoiceKind.Correction : InvoiceKind.Invoice, IsCancellation);
     public string StatusText =>
-        HasIssues ? $"{Issues.Count} Fehler – noch nicht finalisierbar"
+        HasIssues ? $"{Issues.Count} Fehler – noch nicht {(IsOffer ? "zu erstellen" : "finalisierbar")}"
         : RequiresReview && ReviewStatus == ReviewStatus.None ? "Bereit zur Prüfung – vor dem Finalisieren einreichen"
         : RequiresReview && ReviewStatus == ReviewStatus.InReview ? "Zur Prüfung eingereicht – wartet auf Freigabe"
-        : HasWarnings ? $"Bereit zum Finalisieren – {Warnings.Count} Hinweis(e) prüfen"
-        : "Bereit zum Finalisieren";
+        : HasWarnings ? $"Bereit zum {(IsOffer ? "Erstellen" : "Finalisieren")} – {Warnings.Count} Hinweis(e) prüfen"
+        : IsOffer ? "Bereit zum Erstellen" : "Bereit zum Finalisieren";
 
     /// <summary>Die Vorschau sollte neu erzeugt werden (Fenster entprellt).</summary>
     public event EventHandler? PreviewRequested;
@@ -274,6 +334,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(ServiceDateLabel));
         OnPropertyChanged(nameof(SellerOrderReferenceLabel));
         RaiseReviewState();
+        if (!_loading) SuggestOfferNumber();
         // Wechsel der Firma durch den Benutzer: deren Preisart übernehmen (beim Laden bleibt die gespeicherte)
         // Schon erfasste Preise behalten ihre Preisart → Warnung (PriceModeWarnings), bis sie neu eingegeben sind
         if (!_loading && value is not null && !IsLinkedCorrection && value.PriceMode != PriceMode)
@@ -362,18 +423,22 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             var label = $"{KindTitle} {Number.Trim()}".TrimEnd();
             if (NotApprovedProblem() is { } notApproved)
             {
-                _ui.Error($"{label} kann noch nicht finalisiert werden:\n• {notApproved}");
+                _ui.Error($"{label} kann noch nicht {FinalizedWord} werden:\n• {notApproved}");
                 return;
             }
             if (HasIssues)
             {
-                _ui.Error($"{label} kann noch nicht finalisiert werden:\n• " + string.Join("\n• ", Issues));
+                _ui.Error($"{label} kann noch nicht {FinalizedWord} werden:\n• " + string.Join("\n• ", Issues));
                 return;
             }
             var hints = HasWarnings ? "\n\nBitte die Hinweise prüfen:\n• " + string.Join("\n• ", Warnings) : "";
-            if (!_ui.Confirm($"{label} jetzt finalisieren?{hints}\n\n" +
-                             "Dabei wird die E-Rechnung (PDF/A-3 mit ZUGFeRD-XML) erzeugt und schreibgeschützt abgelegt. " +
-                             "Danach kann sie nicht mehr geändert werden – Änderungen nur noch per Rechnungskorrektur."))
+            if (!_ui.Confirm(IsOffer
+                    ? $"{label} jetzt erstellen?{hints}\n\n" +
+                      "Dabei wird das Angebot als PDF/A erzeugt und schreibgeschützt abgelegt. Danach kann es nicht mehr " +
+                      "geändert werden – für ein geändertes Angebot das Angebot duplizieren und neu erstellen."
+                    : $"{label} jetzt finalisieren?{hints}\n\n" +
+                      "Dabei wird die E-Rechnung (PDF/A-3 mit ZUGFeRD-XML) erzeugt und schreibgeschützt abgelegt. " +
+                      "Danach kann sie nicht mehr geändert werden – Änderungen nur noch per Rechnungskorrektur."))
                 return;
             // Finalisiert wird der gespeicherte Stand: Hat eine andere Sitzung ihn während der Rückfrage geändert,
             // gelöscht oder finalisiert, behandelt das erneute Speichern den Fall (Konflikt, neu anlegen, schließen)
@@ -387,7 +452,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // z. B. Netzlaufwerk weg während des Sperrens – ob die Rechnung finalisiert ist, zeigt die Rechnungsliste
-                _ui.Error($"{label} konnte nicht finalisiert werden: {ex.Message}\n\nBitte den Status in der Rechnungsliste prüfen.");
+                _ui.Error($"{label} konnte nicht {FinalizedWord} werden: {ex.Message}\n\nBitte den Status in der Rechnungsliste prüfen.");
                 return;
             }
             if (!result.Success)
@@ -398,7 +463,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
                     if (AskNewNumber()) continue;
                     return;
                 }
-                _ui.Error($"{label} konnte nicht finalisiert werden:\n• " + string.Join("\n• ", result.Issues.Select(i => i.Message)));
+                _ui.Error($"{label} konnte nicht {FinalizedWord} werden:\n• " + string.Join("\n• ", result.Issues.Select(i => i.Message)));
                 return;
             }
 
@@ -412,7 +477,8 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
     {
         var warnings = result.Warnings.Count > 0 ? "\n\nHinweise:\n• " + string.Join("\n• ", result.Warnings) : "";
         // „nur Datenbank“: keine Datei in der Ablage (PdfPath leer)
-        var where = result.PdfPath is { } path ? $"Finalisiert und abgelegt:\n{path}" : "Finalisiert – das PDF ist in der Datenbank gespeichert.";
+        var done = IsOffer ? "Erstellt" : "Finalisiert";
+        var where = result.PdfPath is { } path ? $"{done} und abgelegt:\n{path}" : $"{done} – das PDF ist in der Datenbank gespeichert.";
         try
         {
             if (_ui.Confirm($"{where}{warnings}\n\nPDF jetzt öffnen?") && InvoiceId is long id && _services.Invoices.Get(id) is { } invoice)
@@ -421,7 +487,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // z. B. SQL Server direkt nach dem Finalisieren nicht erreichbar – die Rechnung ist finalisiert, die Maske schließt
-            _ui.Error($"Die Rechnung ist finalisiert, das PDF konnte aber nicht geöffnet werden: {ex.Message}\n\n" +
+            _ui.Error($"{(IsOffer ? "Das Angebot ist erstellt" : "Die Rechnung ist finalisiert")}, das PDF konnte aber nicht geöffnet werden: {ex.Message}\n\n" +
                       "Es lässt sich später über die Rechnungsliste öffnen.");
         }
         finally
@@ -505,6 +571,11 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
         ContactPerson = inv.ContactPerson ?? "";
         PaymentTerms = inv.PaymentTerms ?? "";
         FreeText = inv.FreeText ?? "";
+        ValidUntil = De.ToDateTime(inv.ValidUntil);
+        IntroText = inv.IntroText ?? "";
+        _offerId = inv.OfferId;
+        _offer = inv.Offer;
+        OnPropertyChanged(nameof(OfferReferenceText));
 
         LoadRecipient(inv);
 

@@ -36,7 +36,7 @@ public sealed class InvoiceListExportUiTests : AppTestContext
         Assert.True(correction.Gross < 0 && correction.Net < 0 && correction.Tax < 0);
         Assert.Equal("10001", re.CustomerNumber);
         Assert.StartsWith("Korrektur", correction.Kind);
-        Assert.Equal("teilweise korrigiert", re.Correction);
+        Assert.Equal("teilweise korrigiert", re.Note);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public sealed class InvoiceListExportUiTests : AppTestContext
         view.SortDescriptions.Clear();
         view.SortDescriptions.Add(new SortDescription("Number", ListSortDirection.Descending));
         Assert.Equal(["RE-C", "RE-B", "RE-A"], main.ListEntries().Select(e => e.Number));
-        Assert.Equal("Alle Rechnungen", main.ListInfo().Filter);
+        Assert.Equal("Alle Belege", main.ListInfo().Filter);
     }
 
     [Fact]

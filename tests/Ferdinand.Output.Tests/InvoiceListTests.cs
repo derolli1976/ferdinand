@@ -29,15 +29,36 @@ public class InvoiceListTests
         Assert.Equal("Rechnungsliste", Text("A1"));
         Assert.Contains("Status: Finalisiert", Text("A2"));
         Assert.Equal("Nummer", Text("A4"));
-        Assert.Equal("Kundennr.", Text("E4"));
+        Assert.Equal("Belegart", Text("B4"));
+        Assert.Equal("Kundennr.", Text("F4"));
         Assert.Equal("RE-1", Text("A5"));
-        Assert.Equal(new DateTime(2026, 11, 21).ToOADate().ToString(System.Globalization.CultureInfo.InvariantCulture), Text("C5"));
-        Assert.Equal("119", Text("I5"));
-        Assert.Equal("-23.80", Text("I6"));
-        Assert.Equal("SUM(I5:I6)", cells["I8"].CellFormula!.Text);
-        Assert.Equal("95.20", Text("I8"));
-        Assert.Equal("A4:L6", sheet.Descendants<AutoFilter>().Single().Reference!.Value);
+        Assert.Equal("Rechnung", Text("B5"));
+        Assert.Equal(new DateTime(2026, 11, 21).ToOADate().ToString(System.Globalization.CultureInfo.InvariantCulture), Text("D5"));
+        Assert.Equal("119", Text("J5"));
+        Assert.Equal("-23.80", Text("J6"));
+        Assert.Equal("SUMIF(B5:B6,\"Rechnung\",J5:J6)", cells["J8"].CellFormula!.Text);
+        Assert.Equal("95.20", Text("J8"));
+        Assert.Equal("Summe (2 Rechnungen)", Text("A8"));
+        Assert.Equal("A4:M6", sheet.Descendants<AutoFilter>().Single().Reference!.Value);
         Assert.Equal("Rechnungen", doc.WorkbookPart.Workbook!.Descendants<Sheet>().Single().Name!.Value);
+    }
+
+    [Fact]
+    public void Offers_AreListed_ButNotSummed()
+    {
+        var offer = Entry("AN-1", 500m) with { Kind = "Angebot", Status = "Erstellt", Note = "angenommen", IsOffer = true };
+        var bytes = InvoiceListExcel.Create([.. Sample, offer], Info);
+        using var doc = SpreadsheetDocument.Open(new MemoryStream(bytes), false);
+        var cells = doc.WorkbookPart!.WorksheetParts.Single().Worksheet!.Descendants<Cell>().ToDictionary(c => c.CellReference!.Value!);
+        string Text(string r) => cells[r].InlineString?.InnerText ?? cells[r].CellValue?.Text ?? "";
+
+        Assert.Equal("Angebot", Text("B7"));
+        Assert.Equal("angenommen", Text("L7"));
+        Assert.Equal("SUMIF(B5:B7,\"Rechnung\",J5:J7)", cells["J9"].CellFormula!.Text);
+        Assert.Equal("95.20", Text("J9"));
+        Assert.Equal("Summe (2 Rechnungen, ohne 1 Angebot)", Text("A9"));
+        Assert.Equal("Summe (0 Rechnungen, ohne 2 Angebote)", InvoiceListFormat.SumLabel([offer, offer]));
+        Assert.NotEmpty(InvoiceListPdf.Create([.. Sample, offer], Info));
     }
 
     [Fact]

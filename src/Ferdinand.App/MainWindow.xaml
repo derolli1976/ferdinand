@@ -8,6 +8,7 @@
         WindowStartupLocation="CenterScreen">
     <Window.InputBindings>
         <KeyBinding Key="N" Modifiers="Control" Command="{Binding NewCommand}" />
+        <KeyBinding Key="N" Modifiers="Control+Shift" Command="{Binding NewOfferCommand}" />
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
         <KeyBinding Key="F1" Command="{Binding OpenManualCommand}" />
         <KeyBinding Key="P" Modifiers="Control" Command="{Binding PrintCommand}" />
@@ -40,6 +41,7 @@
         <Menu DockPanel.Dock="Top" BorderBrush="{StaticResource BorderLight}" BorderThickness="0,0,0,1">
             <MenuItem Header="_Datei">
                 <MenuItem Header="_Neue Rechnung" InputGestureText="Strg+N" Command="{Binding NewCommand}" />
+                <MenuItem Header="Neues A_ngebot" InputGestureText="Strg+Umschalt+N" Command="{Binding NewOfferCommand}" />
                 <MenuItem Header="_Ablage öffnen" Command="{Binding OpenArchiveCommand}" />
                 <MenuItem Header="_Datenbank und Speicherorte…" Command="{Binding EditSettingsCommand}" />
                 <MenuItem Header="Pr_otokoll…" Command="{Binding ShowAuditLogCommand}" />
@@ -60,6 +62,11 @@
                 <MenuItem Header="_Stornieren" Command="{Binding CancelCommand}" />
                 <MenuItem Header="_Rechnungskorrektur" Command="{Binding CorrectionCommand}" />
                 <MenuItem Header="_Korrektur Altrechnung…" Command="{Binding ExternalCorrectionCommand}" />
+                <Separator />
+                <MenuItem Header="Rechnung aus _Angebot" Command="{Binding InvoiceFromOfferCommand}" />
+                <MenuItem Header="Angebot an_genommen" Command="{Binding AcceptOfferCommand}" />
+                <MenuItem Header="Angebot a_bgelehnt" Command="{Binding RejectOfferCommand}" />
+                <MenuItem Header="Entscheidung _zurücknehmen" Command="{Binding ResetOfferDecisionCommand}" />
                 <Separator />
                 <MenuItem Header="Als _versendet markieren" Command="{Binding MarkSentCommand}" />
                 <MenuItem Header="_PDF öffnen" Command="{Binding OpenPdfCommand}" />
@@ -103,6 +110,13 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource Glyph}" Text="&#xE710;" />
                         <TextBlock Text="Neue Rechnung" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding NewOfferCommand}" Margin="0,0,16,0"
+                        AutomationProperties.Name="Neues Angebot" ToolTip="Neues Angebot anlegen (Strg+Umschalt+N)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE7C3;" />
+                        <TextBlock Text="Neues Angebot" />
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ToolButton}" Command="{Binding OpenCommand}" AutomationProperties.Name="Öffnen"
@@ -186,27 +200,32 @@
             <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="200" />
+                    <ColumnDefinition Width="110" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="170" />
+                    <ColumnDefinition Width="190" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="240" />
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="220" />
                     <ColumnDefinition Width="*" MaxWidth="420" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="Status" Style="{StaticResource FieldLabel}" />
-                <ComboBox Grid.Column="1" ItemsSource="{Binding StatusOptions}" DisplayMemberPath="Label" SelectedItem="{Binding StatusFilter}"
-                          AutomationProperties.Name="Status" />
-                <TextBlock Grid.Column="2" Text="Firma" Style="{StaticResource FieldLabel}" Margin="8,0,8,0" />
-                <ComboBox Grid.Column="3" ItemsSource="{Binding SenderOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SenderFilter}"
+                <TextBlock Text="Belegart" Style="{StaticResource FieldLabel}" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding DocumentTypeOptions}" DisplayMemberPath="Label" SelectedItem="{Binding DocumentTypeFilter}"
+                          AutomationProperties.Name="Belegart" ToolTip="Rechnungen (mit Korrekturen und Stornos), Angebote oder beides" />
+                <TextBlock Grid.Column="2" Text="Status" Style="{StaticResource FieldLabel}" Margin="8,0,8,0" />
+                <ComboBox Grid.Column="3" ItemsSource="{Binding StatusOptions}" DisplayMemberPath="Label" SelectedItem="{Binding StatusFilter}"
+                          AutomationProperties.Name="Status" ToolTip="„Finalisiert (nicht versendet)“ umfasst auch erstellte Angebote" />
+                <TextBlock Grid.Column="4" Text="Firma" Style="{StaticResource FieldLabel}" Margin="8,0,8,0" />
+                <ComboBox Grid.Column="5" ItemsSource="{Binding SenderOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SenderFilter}"
                           AutomationProperties.Name="Firma" />
-                <TextBlock Grid.Column="4" Text="Empfänger" Style="{StaticResource FieldLabel}" Margin="8,0,8,0" />
+                <TextBlock Grid.Column="6" Text="Empfänger" Style="{StaticResource FieldLabel}" Margin="8,0,8,0" />
                 <!-- Anzeige „Kundennummer – Name“; Tippen springt zum Namen (TextSearch über Name) -->
-                <ComboBox Grid.Column="5" ItemsSource="{Binding RecipientOptions}" DisplayMemberPath="Label"
+                <ComboBox Grid.Column="7" ItemsSource="{Binding RecipientOptions}" DisplayMemberPath="Label"
                           SelectedItem="{Binding RecipientFilter}" IsTextSearchEnabled="True" TextSearch.TextPath="Name"
-                          AutomationProperties.Name="Empfänger" ToolTip="Nur Rechnungen dieses Empfängers (Tippen springt zum Namen)" />
-                <Grid Grid.Column="6" Margin="8,0,0,0">
+                          AutomationProperties.Name="Empfänger" ToolTip="Nur Belege dieses Empfängers (Tippen springt zum Namen)" />
+                <Grid Grid.Column="8" Margin="8,0,0,0">
                     <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=300}" Margin="0,2,0,2" Padding="28,4,28,4"
-                             AutomationProperties.Name="Suche" ToolTip="Sucht in allen Angaben der Rechnung und den Positionen, auch nach Datum (26.11.2026, 11.2026) und Betrag (348,75). Mehrere Wörter: alle müssen vorkommen." />
+                             AutomationProperties.Name="Suche" ToolTip="Sucht in allen Angaben des Belegs und den Positionen, auch nach Datum (26.11.2026, 11.2026) und Betrag (348,75). Mehrere Wörter: alle müssen vorkommen." />
                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE721;" FontSize="12" Foreground="{StaticResource Muted}"
                                HorizontalAlignment="Left" Margin="10,1,0,0" IsHitTestVisible="False" />
                     <TextBlock Text="Suchen (Nummer, Kunde, Position, Datum, Betrag …)" Foreground="{StaticResource DisabledText}" VerticalAlignment="Center"
@@ -231,7 +250,7 @@
             <DataGrid x:Name="InvoiceGrid" Grid.Row="1" ItemsSource="{Binding Invoices}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False"
                       IsReadOnly="True" SelectionMode="Single" CanUserSortColumns="True" CanUserReorderColumns="True" PreviewKeyDown="GridPreviewKeyDown"
                       ColumnReordered="GridColumnReordered"
-                      AutomationProperties.Name="Rechnungen">
+                      AutomationProperties.Name="Belege">
                 <DataGrid.ColumnHeaderStyle>
                     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                         <Setter Property="ContextMenu" Value="{StaticResource ColumnMenu}" />
@@ -256,6 +275,11 @@
                         <MenuItem Header="_Stornieren" Command="{Binding CancelCommand}" />
                         <MenuItem Header="_Rechnungskorrektur" Command="{Binding CorrectionCommand}" />
                         <Separator />
+                        <MenuItem Header="Rechnung aus _Angebot" Command="{Binding InvoiceFromOfferCommand}" />
+                        <MenuItem Header="Angebot an_genommen" Command="{Binding AcceptOfferCommand}" />
+                        <MenuItem Header="Angebot a_bgelehnt" Command="{Binding RejectOfferCommand}" />
+                        <MenuItem Header="Entscheidung _zurücknehmen" Command="{Binding ResetOfferDecisionCommand}" />
+                        <Separator />
                         <MenuItem Header="_Unverändert prüfen" Command="{Binding VerifyCommand}" />
                         <MenuItem Header="Entwurf _löschen" InputGestureText="Entf" Command="{Binding DeleteDraftCommand}" />
                     </ContextMenu>
@@ -266,6 +290,7 @@
                             <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold" /></Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
+                    <DataGridTextColumn Header="Belegart" local:ListColumn.Key="document_type" Binding="{Binding DocumentType}" Width="Auto" MinWidth="32" />
                     <DataGridTextColumn Header="Art" local:ListColumn.Key="kind" Binding="{Binding Kind}" Width="220" MinWidth="32">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
@@ -302,13 +327,22 @@
                                         <TextBlock x:Name="StatusLabel" Style="{StaticResource PillText}" Text="{Binding StatusText}"
                                                    Foreground="{StaticResource PillDraftText}" />
                                     </Border>
-                                    <Border Style="{StaticResource Pill}" Background="{StaticResource PillCorrectionBackground}" Margin="6,0,0,0"
-                                            Visibility="{Binding HasCorrection, Converter={StaticResource BoolToVis}}">
-                                        <TextBlock Style="{StaticResource PillText}" Text="{Binding CorrectionText}"
+                                    <!-- Korrekturstand einer Rechnung (orange) bzw. Stand eines Angebots (angenommen/abgerechnet grün, abgelehnt orange) -->
+                                    <Border x:Name="NotePill" Style="{StaticResource Pill}" Background="{StaticResource PillCorrectionBackground}" Margin="6,0,0,0"
+                                            Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock x:Name="NoteLabel" Style="{StaticResource PillText}" Text="{Binding NoteText}"
                                                    Foreground="{StaticResource PillCorrectionText}" />
                                     </Border>
                                 </StackPanel>
                                 <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding OfferState}" Value="Accepted">
+                                        <Setter TargetName="NotePill" Property="Background" Value="{StaticResource PillSentBackground}" />
+                                        <Setter TargetName="NoteLabel" Property="Foreground" Value="{StaticResource PillSentText}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding OfferState}" Value="Billed">
+                                        <Setter TargetName="NotePill" Property="Background" Value="{StaticResource PillSentBackground}" />
+                                        <Setter TargetName="NoteLabel" Property="Foreground" Value="{StaticResource PillSentText}" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding StatusKind}" Value="Finalized">
                                         <Setter TargetName="StatusPill" Property="Background" Value="{StaticResource PillFinalBackground}" />
                                         <Setter TargetName="StatusLabel" Property="Foreground" Value="{StaticResource PillFinalText}" />
@@ -328,6 +362,7 @@
                     <DataGridTextColumn Header="Kundennummer" local:ListColumn.Key="customer_number" Binding="{Binding CustomerNumber}" Width="Auto" MinWidth="32" />
                     <DataGridTextColumn Header="Leistungsdatum" local:ListColumn.Key="service_date" Binding="{Binding ServiceDate}" SortMemberPath="ServiceDateSort" Width="Auto" MinWidth="32" />
                     <DataGridTextColumn Header="Fällig am" local:ListColumn.Key="due_date" Binding="{Binding DueDate}" SortMemberPath="Summary.Details.DueDate" Width="Auto" MinWidth="32" />
+                    <DataGridTextColumn Header="Gültig bis" local:ListColumn.Key="valid_until" Binding="{Binding ValidUntil}" SortMemberPath="Summary.Details.ValidUntil" Width="Auto" MinWidth="32" />
                     <DataGridTextColumn Header="Bestellnummer" local:ListColumn.Key="order_number" Binding="{Binding OrderNumber}" Width="Auto" MinWidth="32" />
                     <DataGridTextColumn Header="Ihre Referenz" local:ListColumn.Key="buyer_reference" Binding="{Binding BuyerReference}" Width="Auto" MinWidth="32" />
                     <DataGridTextColumn Header="Unsere Auftragsnr." local:ListColumn.Key="seller_order_reference" Binding="{Binding SellerOrderReference}" Width="Auto" MinWidth="32" />

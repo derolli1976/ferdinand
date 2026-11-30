@@ -19,8 +19,8 @@ public sealed partial class InvoiceEditorViewModel
     /// <summary>Hinweis, wenn der angemeldete Benutzer die Rechnung selbst eingereicht hat; sonst leer.</summary>
     [ObservableProperty] public partial string ReviewSelfHint { get; private set; } = "";
 
-    /// <summary>Die Absendefirma verlangt die Prüfung (Rechnungen, Korrekturen, Stornos).</summary>
-    public bool RequiresReview => SelectedSender?.RequireReview == true;
+    /// <summary>Die Absendefirma verlangt die Prüfung (Rechnungen, Korrekturen, Stornos – nie Angebote).</summary>
+    public bool RequiresReview => !IsOffer && SelectedSender?.RequireReview == true;
     /// <summary>Prüfbereich zeigen: Prüfung verlangt oder schon begonnen bzw. zurückgewiesen.</summary>
     public bool ShowReview => RequiresReview || ReviewStatus != ReviewStatus.None || ReviewInfo.Length > 0;
     public bool CanSubmitForReview => RequiresReview && ReviewStatus == ReviewStatus.None;

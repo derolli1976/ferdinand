@@ -5,7 +5,7 @@ using Ferdinand.Core.Model;
 namespace Ferdinand.App.ViewModels;
 
 /// <summary>
-/// PDF einer finalisierten Rechnung öffnen, drucken, im Explorer zeigen, speichern und prüfen. Maßgeblich ist das PDF
+/// PDF einer finalisierten Rechnung bzw. eines erstellten Angebots öffnen, drucken, im Explorer zeigen, speichern und prüfen. Maßgeblich ist das PDF
 /// in der Datenbank (SQL Server), sonst die Datei in der Ablage; verwendet wird es nur, wenn es unverändert ist
 /// (SHA-256). Ein PDF aus der Datenbank wird als temporäre Kopie (<see cref="PdfCopies"/>) bereitgestellt.
 /// </summary>
@@ -40,7 +40,7 @@ internal sealed class InvoicePdfActions(AppServices services, IUiService ui)
     {
         var (pdf, check) = services.Workflow.LoadPdf(invoice.Id);
         if (pdf is null) { ReportUnusable(invoice, check, "gespeichert"); return; }
-        var name = (string.IsNullOrWhiteSpace(invoice.Number) ? "Rechnung" : ArchiveNames.SafeName(invoice.Number)) + ".pdf";
+        var name = (string.IsNullOrWhiteSpace(invoice.Number) ? CorrectionTexts.Title(invoice) : ArchiveNames.SafeName(invoice.Number)) + ".pdf";
         if (ui.PickSaveFile($"{Label(invoice)} speichern unter", "PDF-Dateien (*.pdf)|*.pdf", name) is not { } target) return;
         try { File.WriteAllBytes(target, pdf); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -101,5 +101,5 @@ internal sealed class InvoicePdfActions(AppServices services, IUiService ui)
     private void ReportUnusable(Invoice invoice, ArchiveCheck check, string action) =>
         ui.Error($"{Label(invoice)}: Das PDF fehlt oder wurde verändert – es wird nicht {action}.\n\n{check.Describe()}");
 
-    private static string Label(Invoice invoice) => $"{CorrectionTexts.Title(invoice.Kind, invoice.IsCancellation)} {invoice.Number}";
+    private static string Label(Invoice invoice) => $"{CorrectionTexts.Title(invoice)} {invoice.Number}";
 }

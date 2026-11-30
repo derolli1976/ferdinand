@@ -7,18 +7,18 @@ using Ferdinand.Output.Lists;
 
 namespace Ferdinand.App.ViewModels;
 
-/// <summary>Rechnungsliste mit dem eingestellten Filter als Excel/PDF exportieren und drucken.</summary>
+/// <summary>Rechnungsliste (Rechnungen und Angebote) mit dem eingestellten Filter als Excel/PDF exportieren und drucken.</summary>
 public sealed partial class MainViewModel
 {
     /// <summary>
-    /// Alle Rechnungen zu Status, Firma, Empfänger und Suche (ohne die Begrenzung der Anzeige), sortiert wie die Liste. Beträge
-    /// mit Vorzeichen: Korrekturen und Stornos negativ; Netto und USt aus den gespeicherten Positionen.
+    /// Alle Belege zu Status, Belegart, Firma, Empfänger und Suche (ohne die Begrenzung der Anzeige), sortiert wie die
+    /// Liste. Beträge mit Vorzeichen: Korrekturen und Stornos negativ; Netto und USt aus den gespeicherten Positionen.
+    /// Angebote stehen mit ihrer Belegart in der Liste, zählen aber nicht zu den Summen (siehe <see cref="InvoiceListEntry.IsOffer"/>).
     /// </summary>
     internal IReadOnlyList<InvoiceListEntry> ListEntries()
     {
         var names = _services.Senders.List().ToDictionary(s => s.Id, s => s.ShortName);
-        var rows = _services.Invoices.List(StatusFilter?.Value.Status, SenderFilter?.Value, Search, limit: -1, recipientId: RecipientFilter?.Value,
-                reviewStatus: StatusFilter?.Value.Review)
+        var rows = ListSummaries(limit: -1)
             .Select(s => new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")))
             .ToList();
         // alle Rechnungen mit Positionen in einem Durchgang laden (nicht je Zeile)
@@ -30,8 +30,8 @@ public sealed partial class MainViewModel
                 ? InvoiceCalculator.Calculate(invoice)
                 : InvoiceCalculator.Calculate([]);
             return new InvoiceListEntry(r.Number, r.Kind, r.Summary.InvoiceDate, r.SenderName, r.Summary.CustomerNumber, r.Recipient,
-                sign * calc.NetTotal, sign * calc.TaxTotal, sign * r.Summary.GrossTotal, r.StatusText, r.CorrectionText,
-                r.Summary.SentAt is { } sent ? DateOnly.FromDateTime(sent.LocalDateTime) : null);
+                sign * calc.NetTotal, sign * calc.TaxTotal, sign * r.Summary.GrossTotal, r.StatusText, r.NoteText,
+                r.Summary.SentAt is { } sent ? DateOnly.FromDateTime(sent.LocalDateTime) : null, r.IsOffer);
         }).ToList();
     }
 
@@ -57,11 +57,12 @@ public sealed partial class MainViewModel
     internal InvoiceListInfo ListInfo()
     {
         var parts = new List<string>();
-        if (StatusFilter?.Value.Status is not null) parts.Add("Status: " + StatusFilter.Label);
+        if (DocumentTypeFilter?.Value is not null) parts.Add("Belegart: " + DocumentTypeFilter.Label);
+        if (StatusFilter is { } status && status != StatusOptions[0]) parts.Add("Status: " + status.Label);
         if (SenderFilter?.Value is not null) parts.Add("Firma: " + SenderFilter.Label);
         if (RecipientFilter?.Value is not null) parts.Add("Empfänger: " + RecipientFilter.Label);
         if (!string.IsNullOrWhiteSpace(Search)) parts.Add($"Suche: „{Search.Trim()}“");
-        return new InvoiceListInfo("Rechnungsliste", parts.Count == 0 ? "Alle Rechnungen" : string.Join(" · ", parts), DateTime.Now, IsDemo);
+        return new InvoiceListInfo("Rechnungsliste", parts.Count == 0 ? "Alle Belege" : string.Join(" · ", parts), DateTime.Now, IsDemo);
     }
 
     private string DefaultListFileName(string extension) => $"Rechnungsliste_{DateTime.Today:yyyy-MM-dd}.{extension}";

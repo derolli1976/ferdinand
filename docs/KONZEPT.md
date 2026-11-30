@@ -589,6 +589,20 @@ ohne XML.
 - **Abgerechnet** (`IsOfferBilled`): sobald eine Rechnung aus dem Angebot finalisiert ist; abgeleitet, bleibt auch
   nach einem Storno.
 - **Duplizieren:** bleibt ein Angebot, die Gültigkeit verschiebt sich mit dem Datum.
+- **Oberfläche:** Angebote stehen in der gemeinsamen Rechnungsliste (Spalte und Filter „Belegart“, Vorgabe „Alle“).
+  Status: Entwurf / Erstellt / Versendet, dazu ein zweites Etikett „angenommen“, „abgelehnt“ oder „abgerechnet“
+  („abgerechnet“ geht der Entscheidung vor; der Statusfilter kennt dieselben drei Stände, „Finalisiert (nicht
+  versendet)“ umfasst erstellte Angebote). Offene Summe und Summen im Export (Excel per `SUMIF` auf die Belegart)
+  zählen nur Rechnungen; die Statusleiste zählt „Belege“. Befehle: „Neues Angebot“ (Datei, Werkzeugleiste,
+  Strg+Umschalt+N), „Rechnung aus Angebot“ (Rückfrage, wenn schon Rechnungen daraus angelegt sind oder das Angebot
+  abgelehnt ist), „Angebot angenommen/abgelehnt“, „Entscheidung zurücknehmen“ (Menü Rechnung, Kontextmenü). Storno,
+  Korrektur und Prüfung bleiben Rechnungen vorbehalten.
+- **Maske** (`InvoiceEditorViewModel` mit Belegart): Angebotsnummer (Vorschlag aus `SuggestNumber`, beim Wechsel der
+  Firma neu, solange unverändert), Angebotsdatum, Gültig bis (leer vorbelegt), Einleitung, Positionen,
+  Zahlungsbedingungen, Schlusstext (`FreeText`), Bestellnummer, Referenz, eigene Auftragsnummer; ohne Leistungsdatum
+  und Fälligkeit (beim Speichern leer, auch wenn ausgeblendete Felder Werte hätten), ohne Prüfbereich, Schaltfläche
+  „Angebot erstellen…“. Eine Rechnung aus einem Angebot zeigt „Aus Angebot <Nr> vom <Datum>“ und führt `OfferId` und
+  `Offer` beim Speichern mit.
 
 ## 8. Layout und PDF
 
@@ -916,6 +930,7 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-30 | Zur Freigabe gehören Bankverbindung und Steuerdaten der Absendefirma: Ändern sie sich beim Speichern der Firma, fallen ihre freigegebenen Rechnungen auf „zur Prüfung“ zurück (mit Protokolleintrag). Umsetzung nach F4 mit Paket B | sonst ließe sich nach der Freigabe z. B. die IBAN ändern; Liste und Auswertungssicht zeigen so weiter den richtigen Prüfstatus |
 | 2026-11-30 | Vorgabedatei unter `%ProgramData%` (Review-Befund 4): Prüfung im Programm – sie gilt nur, wenn sie Administratoren oder SYSTEM gehört und für andere nicht beschreibbar ist. Umsetzung mit Paket B | auf dem Terminal Server dürfen „Benutzer“ unter `C:\ProgramData` Ordner und darin Dateien anlegen (`icacls`: `(CI)(WD,AD,WEA,WA)`); wirkt auch bei Installation pro Benutzer |
 | 2026-11-30 | Reihenfolge: Paket A der Review-Befunde, dann F4 in zwei Schritten (F4a Workflow und PDF, F4b Oberfläche), dann Paket B vor F5 | F4 baut auf den in Paket A korrigierten Stellen auf; Bericht zwischen den Schritten |
+| 2026-11-30 | Liste mit Angeboten (F4b): Filter „Belegart“ (Alle/Rechnungen/Angebote, Vorgabe Alle); Status der Angebote Entwurf/Erstellt/Versendet mit zweitem Etikett angenommen/abgelehnt/abgerechnet („abgerechnet“ vor der Entscheidung, auch im Statusfilter); offene Summe und Exportsummen nur aus Rechnungen, Zähler „Belege“; Export mit Angeboten und Spalte „Belegart“; Befehle Neues Angebot, Rechnung aus Angebot, Angenommen/Abgelehnt/Entscheidung zurücknehmen; Storno, Korrektur und Prüfung nur für Rechnungen; drei Demo-Angebote | Rückfragen 1–6 vor F4b, Empfehlungen übernommen |
 
 ## 13. Offene Punkte und nächste Schritte
 
@@ -934,8 +949,19 @@ Schätzung 11–17 PT). Das Tutorial-Video pausiert so lange.
 | F1 | **Layout** (ohne Schemaänderung, Layout-JSON mit Vorgabewerten, bestehende Layouts unverändert): Layoutart „Informationsblock rechts“ (bisher) oder „Bezugszeile“ (nach der Beispielrechnung, Entscheidungen 2026-11-29); Textarten (Titel, Informationsblock, Tabelle, Steuerzeilen, Endbetrag, Hinweise, eigene kleine Schrift); „Nummer hinter dem Titel“ (dann nicht im Informationsblock); Beschriftungen je Firma (Bestellnummer, Referenz, Leistungsdatum, Spaltenköpfe, Endbetrag; Maske zeigt sie ebenfalls); Ausblenden von Kundennummer, Fälligkeit und Preis-Hinweis; Menge in Stück bei „1000 Stück“; Vorlagen „Standard“ und „Bezugszeile“; Platz für „Unsere Auftragsnummer“; Version 0.9.0 | 4–5 PT |
 | F2 | **Schemaversion 8** für beide Datenbanken: `document_type`, Status „zur Prüfung“/„freigegeben“ (Rechnung) und Angebotsstatus, „gültig bis“, Bezug Rechnung → Angebot, Nummern-Index je Firma und Dokumenttyp; Sperr-Trigger (änderbar bis „freigegeben“, gesperrt ab finalisiert bzw. erstellt); Sichten und `invoice_totals` nur für Rechnungen; Migration SQLite 7 → 8 (Fixture `schema-v7.db` vorher anlegen), `ferdinand-update-v8.sql` (Einrichtungsskript v7 einfrieren), Momentaufnahmen | 2–3 PT |
 | F3 | **Prüfablauf**: Einstellung je Firma, Einreichen/Freigeben/Zurückweisen (mit Begründung), Rückfall auf „zur Prüfung“ bei Änderung, Finalisieren nur aus „freigegeben“ (wenn aktiv), Protokoll, Liste und Filter, Tests | 2–3 PT |
-| F4 | **Angebot**: Anlegen, Maske (Gültig bis, Einleitung/Schluss, kein Leistungsdatum), PDF/A ohne XML im selben Layout, Ablage, Status, „Rechnung aus Angebot“, „abgerechnet“ beim Finalisieren der Rechnung, Liste/Filter/Suche/Export, Tests – in zwei Schritten: F4a Abläufe und PDF (erledigt), F4b Oberfläche | 4–6 PT |
+| F4 | **Angebot**: Anlegen, Maske (Gültig bis, Einleitung/Schluss, kein Leistungsdatum), PDF/A ohne XML im selben Layout, Ablage, Status, „Rechnung aus Angebot“, „abgerechnet“ beim Finalisieren der Rechnung, Liste/Filter/Suche/Export, Tests – in zwei Schritten: F4a Abläufe und PDF, F4b Oberfläche (beide erledigt) | 4–6 PT |
 | F5 | Anleitungen, Bildschirmfotos, Version, Prüfliste Terminal Server | 1–2 PT |
+
+**Stand 2026-11-30 (F4b):** Oberfläche für Angebote erledigt (Kapitel 7.4 „Oberfläche“ und „Maske“), ohne
+Schemaänderung: `InvoiceRepository.List` mit `documentType: null` für alle Belege und Filter nach Angebotsstand
+(`OfferListState`, „abgerechnet“ per Unterabfrage), `InvoiceSummary` mit Belegart, Entscheidung, „abgerechnet“ und
+„Gültig bis“, Suche auch in Einleitung und „Gültig bis“; neue Listenspalten „Belegart“ (sichtbar) und „Gültig bis“
+(ausgeblendet); Export mit Spalte „Belegart“ und „Vermerk“ (statt „Korrektur“, auch Stand des Angebots); drei
+Demo-Angebote (abgerechnet mit RE-…-0106, erstellt, Entwurf). Anleitungen und Bildschirmfotos folgen in F5. Danach
+Paket B der Review-Befunde. Vom Nutzer entschieden, mit Paket B umzusetzen: (1) der Nummernvorschlag für Angebote
+überspringt auch Nummern von Entwürfen (nur der Vorschlag; eindeutig bleibt die Nummer erst beim Erstellen); (2) das
+Protokoll zeigt Einträge von Angeboten als „Angebot“, „erstellt“ und „Angebotsnummer“ (nur Anzeige, keine
+Schemaänderung).
 
 **Stand 2026-11-30 (F4a):** Abläufe und PDF für Angebote erledigt (Kapitel 7.4, 8.2), ohne Schemaänderung:
 Prüfregeln und Bezeichnungen, Angebots-PDF ohne XML, Ablage im Unterordner `Angebote`, „Rechnung aus Angebot“ mit

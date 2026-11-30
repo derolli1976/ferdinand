@@ -58,7 +58,7 @@ public sealed class InvoiceListUiTests : AppTestContext
 
         Assert.Equal(2, Ui.Messages.Count(m => m.StartsWith("ERROR: Der Zugriff auf die Daten ist fehlgeschlagen")));
         Assert.Equal(["RE-A", "RE-B"], main.Invoices.Select(r => r.Number).Order());
-        Assert.Equal("2 Rechnungen", main.CountText);
+        Assert.Equal("2 Belege", main.CountText);
 
         // „Aktualisieren“ ist ein Befehl (Meldung über die allgemeine Fehlerbehandlung) – Filter und Liste bleiben vollständig
         Assert.ThrowsAny<System.Data.Common.DbException>(main.Refresh);
@@ -140,7 +140,7 @@ public sealed class InvoiceListUiTests : AppTestContext
         CreateDraft(sender, "RE-B");
         var main = Main();
 
-        Assert.Equal("2 Rechnungen", main.CountText);
+        Assert.Equal("2 Belege", main.CountText);
         var gross = main.Invoices.Single(r => r.Number == "RE-A").Summary.GrossTotal;
         Assert.Equal("offen (nicht versendet): " + De.Euro(gross), main.OpenSumText);
         Assert.Contains(AppInfo.Version, main.VersionText);
@@ -151,7 +151,7 @@ public sealed class InvoiceListUiTests : AppTestContext
         Assert.Equal("offen (nicht versendet): " + De.Euro(0m), main.OpenSumText);
 
         main.Search = "RE-B";
-        Assert.Equal("1 Rechnung", main.CountText);
+        Assert.Equal("1 Beleg", main.CountText);
     }
 
     [Fact]
@@ -159,13 +159,13 @@ public sealed class InvoiceListUiTests : AppTestContext
     {
         var main = Main();
         Assert.True(main.IsEmpty);
-        Assert.Equal("Noch keine Rechnungen – mit „Neue Rechnung“ beginnen.", main.EmptyText);
+        Assert.Equal("Noch keine Belege – mit „Neue Rechnung“ oder „Neues Angebot“ beginnen.", main.EmptyText);
 
         CreateDraft(AddSender(), "RE-A");
         main.Search = "gibt es nicht";
         Assert.True(main.HasSearch);
         Assert.True(main.IsEmpty);
-        Assert.Equal("Keine Rechnungen gefunden.", main.EmptyText);
+        Assert.Equal("Keine Belege gefunden.", main.EmptyText);
 
         main.ClearSearchCommand.Execute(null);
         Assert.Equal("", main.Search);

@@ -108,6 +108,56 @@ public abstract class DocumentTypeTests : IDisposable
             _invoices.CreateCorrection(offerId, new DateOnly(2026, 11, 30))).Message);
     }
 
+    [Fact]
+    public void MixedList_ShowsBothTypes_WithOfferState_AndFiltersLikeTheDisplay()
+    {
+        var invoice = Finalized("RE-1");
+        var open = Finalized("AN-1", DocumentType.Offer);
+        var accepted = Finalized("AN-2", DocumentType.Offer);
+        var rejected = Finalized("AN-3", DocumentType.Offer);
+        var billed = Finalized("AN-4", DocumentType.Offer);
+        var draft = _invoices.CreateDraft(Doc("AN-5", DocumentType.Offer) with
+        {
+            ValidUntil = new DateOnly(2026, 12, 24), IntroText = "Gern bieten wir Ihnen Haftetiketten an",
+        }, out _);
+        _invoices.SetOfferDecision(accepted, OfferDecision.Accepted);
+        _invoices.SetOfferDecision(rejected, OfferDecision.Rejected);
+        _invoices.SetOfferDecision(billed, OfferDecision.Accepted); // „abgerechnet“ geht vor
+        var fromOffer = _invoices.CreateInvoiceFromOffer(billed, new DateOnly(2026, 11, 30));
+        _invoices.UpdateDraft(_invoices.Get(fromOffer)! with { Number = "RE-2" });
+        _invoices.MarkFinalized(fromOffer, Sender, "Invoice/RE-2.pdf", new string('c', 64), DateTimeOffset.Now);
+        // ein Rechnungsentwurf aus einem Angebot macht es noch nicht „abgerechnet“
+        _invoices.CreateInvoiceFromOffer(accepted, new DateOnly(2026, 11, 30));
+
+        var all = _invoices.List(documentType: null).ToDictionary(s => s.Id);
+        Assert.Equal(8, all.Count);
+        Assert.Equal(DocumentType.Invoice, all[invoice].DocumentType);
+        Assert.False(all[invoice].IsOffer);
+        Assert.Null(all[invoice].OfferState);
+        Assert.Null(all[open].OfferState);
+        Assert.Equal(OfferListState.Accepted, all[accepted].OfferState);
+        Assert.Equal(OfferListState.Rejected, all[rejected].OfferState);
+        Assert.True(all[billed].OfferBilled);
+        Assert.Equal(OfferListState.Billed, all[billed].OfferState);
+        Assert.Equal(OfferDecision.Accepted, all[billed].OfferDecision);
+        Assert.Null(all[draft].OfferState);
+        Assert.Equal(new DateOnly(2026, 12, 24), all[draft].Details!.ValidUntil);
+        Assert.False(all[fromOffer].OfferBilled); // nur Angebote sind „abgerechnet“
+
+        Assert.Equal([accepted], _invoices.List(documentType: null, offerState: OfferListState.Accepted).Select(s => s.Id));
+        Assert.Equal([rejected], _invoices.List(documentType: null, offerState: OfferListState.Rejected).Select(s => s.Id));
+        Assert.Equal([billed], _invoices.List(documentType: null, offerState: OfferListState.Billed).Select(s => s.Id));
+        // „Finalisiert (nicht versendet)“ umfasst erstellte Angebote
+        Assert.Equal([invoice, open, accepted, rejected, billed, fromOffer],
+            _invoices.List(InvoiceStatus.Finalized, documentType: null).Select(s => s.Id).Order());
+        // Vorgabe bleibt: nur Rechnungen
+        Assert.DoesNotContain(_invoices.List(), s => s.IsOffer);
+
+        // Suche in Einleitung und „Gültig bis“
+        Assert.Equal([draft], _invoices.List(search: "Haftetiketten", documentType: null).Select(s => s.Id));
+        Assert.Equal([draft], _invoices.List(search: "24.12.2026", documentType: null).Select(s => s.Id));
+    }
+
     // ------------------------------------------------------------------ Regeln der Datenbank
 
     [Fact]

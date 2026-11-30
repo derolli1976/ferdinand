@@ -140,9 +140,9 @@ public sealed partial class InvoiceEditorViewModel
 
     // ------------------------------------------------------------------ Vergebene Rechnungsnummer
 
-    /// <summary>Die eingetragene Nummer ist für die Absendefirma schon an eine finalisierte Rechnung vergeben.</summary>
+    /// <summary>Die eingetragene Nummer ist für die Absendefirma schon an einen finalisierten Beleg derselben Art vergeben.</summary>
     private bool NumberTaken() =>
-        SelectedSender is { } sender && !string.IsNullOrWhiteSpace(Number) && _services.Invoices.NumberExists(sender.Id, Number);
+        SelectedSender is { } sender && !string.IsNullOrWhiteSpace(Number) && _services.Invoices.NumberExists(sender.Id, Number, DocumentType);
 
     /// <summary>
     /// Fragt eine neue Rechnungsnummer ab (Vorschlag: nächste freie mit hochgezählten Ziffern am Ende) und trägt sie
@@ -152,11 +152,11 @@ public sealed partial class InvoiceEditorViewModel
     {
         var sender = SelectedSender!;
         var old = Number.Trim();
-        var suggestion = InvoiceNumbers.Suggest(old, n => _services.Invoices.NumberExists(sender.Id, n));
-        var message = $"Die Rechnungsnummer „{old}“ ist für diese Absendefirma bereits vergeben (z. B. inzwischen in einer " +
-                      "anderen Sitzung finalisiert). Bitte eine neue Rechnungsnummer eingeben" +
+        var suggestion = InvoiceNumbers.Suggest(old, n => _services.Invoices.NumberExists(sender.Id, n, DocumentType));
+        var message = $"Die {NumberLabel} „{old}“ ist für diese Absendefirma bereits vergeben (z. B. inzwischen in einer " +
+                      $"anderen Sitzung {FinalizedWord}). Bitte eine neue {NumberLabel} eingeben" +
                       (suggestion is null ? "." : " – vorgeschlagen ist die nächste freie Nummer.");
-        var number = _ui.AskText("Rechnungsnummer vergeben", message, suggestion ?? old, NewNumberProblem);
+        var number = _ui.AskText($"{NumberLabel} vergeben", message, suggestion ?? old, NewNumberProblem);
         if (number is null) return false;
         Number = number;
         return true;
@@ -165,11 +165,11 @@ public sealed partial class InvoiceEditorViewModel
     /// <summary>Prüfung im Dialog „Rechnungsnummer vergeben“: nicht leer, nicht vergeben, kein gleicher Dateiname.</summary>
     private string? NewNumberProblem(string number)
     {
-        if (string.IsNullOrWhiteSpace(number)) return "Bitte eine Rechnungsnummer eingeben.";
+        if (string.IsNullOrWhiteSpace(number)) return $"Bitte eine {NumberLabel} eingeben.";
         var sender = SelectedSender!;
         return _services.Workflow.NumberIssue(sender, new Invoice
         {
-            Id = InvoiceId ?? 0, SenderId = sender.Id, Number = number.Trim(),
+            Id = InvoiceId ?? 0, SenderId = sender.Id, Number = number.Trim(), DocumentType = DocumentType,
             InvoiceDate = De.ToDateOnly(InvoiceDate) ?? DateOnly.FromDateTime(DateTime.Today),
         })?.Message;
     }

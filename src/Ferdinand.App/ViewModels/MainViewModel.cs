@@ -8,7 +8,10 @@ using Ferdinand.Data;
 
 namespace Ferdinand.App.ViewModels;
 
-/// <summary>Hauptfenster: Rechnungsliste mit Filter und Befehlen zur markierten Rechnung, Stammdaten, Einstellungen.</summary>
+/// <summary>
+/// Hauptfenster: Rechnungsliste (Rechnungen und Angebote) mit Filter und Befehlen zum markierten Beleg, Stammdaten,
+/// Einstellungen.
+/// </summary>
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly AppServices _services;
@@ -63,7 +66,18 @@ public sealed partial class MainViewModel : ObservableObject
         new(new(null), "Alle"), new(new(InvoiceStatus.Draft), "Entwürfe"),
         new(new(InvoiceStatus.Draft, ReviewStatus.InReview), "Zur Prüfung"), new(new(InvoiceStatus.Draft, ReviewStatus.Approved), "Freigegeben"),
         new(new(InvoiceStatus.Finalized), "Finalisiert (nicht versendet)"), new(new(InvoiceStatus.Sent), "Versendet"),
+        new(new(null, Offer: OfferListState.Accepted), "Angebote: angenommen"),
+        new(new(null, Offer: OfferListState.Rejected), "Angebote: abgelehnt"),
+        new(new(null, Offer: OfferListState.Billed), "Angebote: abgerechnet"),
     ];
+
+    /// <summary>Filter „Belegart“: alle, nur Rechnungen (mit Korrekturen und Stornos) oder nur Angebote.</summary>
+    public IReadOnlyList<Option<DocumentType?>> DocumentTypeOptions { get; } =
+    [
+        new(null, "Alle"), new(DocumentType.Invoice, "Rechnungen"), new(DocumentType.Offer, "Angebote"),
+    ];
+
+    [ObservableProperty] public partial Option<DocumentType?>? DocumentTypeFilter { get; set; }
 
     public ObservableCollection<Option<long?>> SenderOptions { get; } = [];
     public ObservableCollection<InvoiceRow> Invoices { get; } = [];
@@ -82,10 +96,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool HasSearch => Search.Length > 0;
 
-    /// <summary>Anzahl der angezeigten Rechnungen.</summary>
+    /// <summary>Anzahl der angezeigten Belege.</summary>
     [ObservableProperty] public partial string CountText { get; private set; } = "";
 
-    /// <summary>Summe der finalisierten, noch nicht versendeten Belege der Liste (Korrekturen abgezogen).</summary>
+    /// <summary>Summe der finalisierten, noch nicht versendeten Rechnungen der Liste (Korrekturen abgezogen, ohne Angebote).</summary>
     [ObservableProperty] public partial string OpenSumText { get; private set; } = "";
 
     /// <summary>Die Liste ist leer (Hinweis statt leerer Tabelle).</summary>
@@ -96,10 +110,12 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(DuplicateCommand), nameof(CorrectionCommand), nameof(CancelCommand),
         nameof(MarkSentCommand), nameof(DeleteDraftCommand), nameof(OpenPdfCommand), nameof(VerifyCommand), nameof(PrintCommand),
-        nameof(ShowPdfInExplorerCommand), nameof(SavePdfAsCommand))]
+        nameof(ShowPdfInExplorerCommand), nameof(SavePdfAsCommand), nameof(InvoiceFromOfferCommand), nameof(AcceptOfferCommand),
+        nameof(RejectOfferCommand), nameof(ResetOfferDecisionCommand))]
     public partial InvoiceRow? Selected { get; set; }
 
     partial void OnStatusFilterChanged(Option<StatusChoice>? value) => ReloadAfterFilterChange();
+    partial void OnDocumentTypeFilterChanged(Option<DocumentType?>? value) => ReloadAfterFilterChange();
     partial void OnSenderFilterChanged(Option<long?>? value) => ReloadAfterFilterChange();
     partial void OnRecipientFilterChanged(RecipientFilterOption? value) => ReloadAfterFilterChange();
     partial void OnSearchChanged(string value) => ReloadAfterFilterChange();
@@ -164,6 +180,7 @@ public sealed partial class MainViewModel : ObservableObject
             // Gelöschter Empfänger: Filter zurück auf „Alle“
             RecipientFilter = RecipientOptions.FirstOrDefault(o => o.Value == currentRecipient) ?? RecipientOptions[0];
             StatusFilter ??= StatusOptions[0];
+            DocumentTypeFilter ??= DocumentTypeOptions[0];
         }
         finally
         {
@@ -182,8 +199,7 @@ public sealed partial class MainViewModel : ObservableObject
         var selectedId = Selected?.Summary.Id;
         // erst lesen, dann tauschen: Scheitert die Abfrage, bleibt die bisherige Liste stehen (nicht leer)
         var lastEdits = _services.Audit.Latest(AuditEntity.Invoice);
-        var rows = _services.Invoices.List(StatusFilter.Value.Status, SenderFilter.Value, Search, recipientId: RecipientFilter?.Value,
-                reviewStatus: StatusFilter.Value.Review)
+        var rows = ListSummaries(limit: 500)
             .Select(s => new InvoiceRow(s, names.GetValueOrDefault(s.SenderId, "?")) { LastEdit = lastEdits.GetValueOrDefault(s.Id) })
             .ToList();
         Invoices.Clear();
@@ -192,35 +208,52 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateSummary();
     }
 
+    /// <summary>Belege zu den eingestellten Filtern und der Suche (<paramref name="limit"/> &lt; 0 = alle, für den Export).</summary>
+    private IReadOnlyList<InvoiceSummary> ListSummaries(int limit)
+    {
+        var status = StatusFilter?.Value ?? StatusOptions[0].Value;
+        return _services.Invoices.List(status.Status, SenderFilter?.Value, Search, limit, RecipientFilter?.Value,
+            DocumentTypeFilter?.Value, status.Review, status.Offer);
+    }
+
+    /// <summary>Ein Filter außer „Alle“ ist eingestellt oder es wird gesucht.</summary>
+    private bool IsFiltered =>
+        StatusFilter is { } status && status != StatusOptions[0] || DocumentTypeFilter?.Value is not null || SenderFilter?.Value is not null
+        || RecipientFilter?.Value is not null || !string.IsNullOrWhiteSpace(Search);
+
     private void UpdateSummary()
     {
-        CountText = Invoices.Count == 1 ? "1 Rechnung" : $"{Invoices.Count} Rechnungen";
+        CountText = Invoices.Count == 1 ? "1 Beleg" : $"{Invoices.Count} Belege";
         OpenSumText = "offen (nicht versendet): " + De.Euro(OpenSum(Invoices));
         IsEmpty = Invoices.Count == 0;
-        var filtered = StatusFilter?.Value.Status is not null || SenderFilter?.Value is not null || RecipientFilter?.Value is not null
-                       || !string.IsNullOrWhiteSpace(Search);
-        EmptyText = filtered ? "Keine Rechnungen gefunden." : "Noch keine Rechnungen – mit „Neue Rechnung“ beginnen.";
+        EmptyText = IsFiltered ? "Keine Belege gefunden." : "Noch keine Belege – mit „Neue Rechnung“ oder „Neues Angebot“ beginnen.";
     }
 
     /// <summary>
-    /// Summe der finalisierten, nicht versendeten Belege. Korrekturen und Stornos (positiv gespeichert) mindern die
-    /// Summe, weil sie dem Kunden gutgeschrieben werden.
+    /// Summe der finalisierten, nicht versendeten Rechnungen. Korrekturen und Stornos (positiv gespeichert) mindern die
+    /// Summe, weil sie dem Kunden gutgeschrieben werden. Angebote zählen nicht (keine Forderung).
     /// </summary>
     internal static decimal OpenSum(IEnumerable<InvoiceRow> rows) =>
-        rows.Where(r => r.IsFinalized).Sum(r => r.IsCorrection ? -r.Summary.GrossTotal : r.Summary.GrossTotal);
+        rows.Where(r => r.IsFinalized && !r.IsOffer).Sum(r => r.IsCorrection ? -r.Summary.GrossTotal : r.Summary.GrossTotal);
 
     [RelayCommand]
     private void ClearSearch() => Search = "";
 
     [RelayCommand]
-    private void New()
+    private void New() => OpenNew(DocumentType.Invoice);
+
+    /// <summary>Neues Angebot (Maske ohne Leistungsdatum und Fälligkeit, Nummernvorschlag aus dem Angebotskreis).</summary>
+    [RelayCommand]
+    private void NewOffer() => OpenNew(DocumentType.Offer);
+
+    private void OpenNew(DocumentType type)
     {
         if (_services.Senders.List().Count == 0)
         {
             _ui.Info(NoSenderHint);
             return;
         }
-        _ui.ShowEditor(new InvoiceEditorViewModel(_services, _ui));
+        _ui.ShowEditor(new InvoiceEditorViewModel(_services, _ui, documentType: type));
         Refresh();
     }
 
@@ -232,6 +265,10 @@ public sealed partial class MainViewModel : ObservableObject
     private bool SelectedCanDuplicate => Selected?.CanDuplicate == true;
     private bool SelectedCanCancel => Selected?.CanCancel == true;
     private bool SelectedCanCorrect => Selected?.CanCorrect == true;
+    private bool SelectedCanCreateInvoice => Selected?.CanCreateInvoice == true;
+    private bool SelectedCanAccept => Selected is { CanDecide: true } s && s.Summary.OfferDecision != OfferDecision.Accepted;
+    private bool SelectedCanReject => Selected is { CanDecide: true } s && s.Summary.OfferDecision != OfferDecision.Rejected;
+    private bool SelectedCanResetDecision => Selected is { CanDecide: true } s && s.Summary.OfferDecision != OfferDecision.None;
 
     /// <summary>Entwurf bearbeiten bzw. PDF einer finalisierten Rechnung öffnen.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
@@ -254,11 +291,59 @@ public sealed partial class MainViewModel : ObservableObject
         Refresh();
     }
 
-    /// <summary>Die markierte Rechnung gibt es nicht mehr (in einer anderen Sitzung gelöscht): Hinweis, Liste neu laden.</summary>
+    /// <summary>Der markierte Beleg existiert nicht mehr (in einer anderen Sitzung gelöscht): Hinweis, Liste neu laden.</summary>
     private void ReportDeleted(InvoiceRow row)
     {
-        _ui.Info($"{(row.IsDraft ? "Der Entwurf" : "Die Rechnung")} {row.Number} existiert nicht mehr (in einer anderen Sitzung gelöscht). " +
-                 "Die Liste wird aktualisiert.");
+        _ui.Info($"{(row.IsDraft ? "Der Entwurf" : row.IsOffer ? "Das Angebot" : "Die Rechnung")} {row.Number} existiert nicht mehr " +
+                 "(in einer anderen Sitzung gelöscht). Die Liste wird aktualisiert.");
+        Refresh();
+    }
+
+    // ------------------------------------------------------------------ Angebote
+
+    /// <summary>
+    /// Neuer Rechnungsentwurf aus dem markierten (erstellten oder versendeten) Angebot. Gibt es schon Rechnungen daraus
+    /// oder ist das Angebot abgelehnt, wird nachgefragt.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(SelectedCanCreateInvoice))]
+    private void InvoiceFromOffer()
+    {
+        if (Selected is not { } row) return;
+        var offer = _services.Invoices.Get(row.Summary.Id);
+        if (offer is null) { ReportDeleted(row); return; }
+        var earlier = _services.Invoices.InvoicesFromOffer(offer.Id);
+        var questions = new List<string>();
+        if (earlier.Count > 0)
+            questions.Add($"Aus Angebot {row.Number} wurde bereits {(earlier.Count == 1 ? "eine Rechnung" : $"{earlier.Count} Rechnungen")} angelegt: " +
+                          string.Join(", ", earlier.Select(i => i.Status == InvoiceStatus.Draft ? $"{i.Number ?? "ohne Nummer"} (Entwurf)" : i.Number)) + ".");
+        if (offer.OfferDecision == OfferDecision.Rejected)
+            questions.Add($"Angebot {row.Number} ist als abgelehnt markiert.");
+        if (questions.Count > 0 && !_ui.Confirm(string.Join("\n\n", questions) + "\n\nTrotzdem eine weitere Rechnung aus dem Angebot anlegen?"))
+            return;
+        long id;
+        try { id = _services.Invoices.CreateInvoiceFromOffer(offer.Id, DateOnly.FromDateTime(DateTime.Today)); }
+        catch (KeyNotFoundException) { ReportDeleted(row); return; }
+        catch (InvalidOperationException ex) { _ui.Error(ex.Message); Refresh(); return; }
+        _ui.ShowEditor(new InvoiceEditorViewModel(_services, _ui, _services.Invoices.Get(id)!));
+        Refresh();
+    }
+
+    [RelayCommand(CanExecute = nameof(SelectedCanAccept))]
+    private void AcceptOffer() => SetOfferDecision(OfferDecision.Accepted);
+
+    [RelayCommand(CanExecute = nameof(SelectedCanReject))]
+    private void RejectOffer() => SetOfferDecision(OfferDecision.Rejected);
+
+    [RelayCommand(CanExecute = nameof(SelectedCanResetDecision))]
+    private void ResetOfferDecision() => SetOfferDecision(OfferDecision.None);
+
+    /// <summary>Entscheidung des Kunden am markierten Angebot festhalten (jederzeit änderbar, im Protokoll vermerkt).</summary>
+    private void SetOfferDecision(OfferDecision decision)
+    {
+        if (Selected is not { } row) return;
+        try { _services.Invoices.SetOfferDecision(row.Summary.Id, decision); }
+        catch (RecordDeletedException) { ReportDeleted(row); return; }
+        catch (InvalidOperationException ex) { _ui.Error(ex.Message); }
         Refresh();
     }
 
@@ -331,11 +416,11 @@ public sealed partial class MainViewModel : ObservableObject
         var today = DateOnly.FromDateTime(DateTime.Today);
         var first = DateOnly.FromDateTime(finalizedAt.LocalDateTime);
         var date = _ui.AskDate("Als versendet markieren",
-            $"Rechnung {Selected.Number} als versendet markieren. Wann wurde sie verschickt?", today, first, today);
+            $"{Selected.Label} als versendet markieren. Wann wurde {(Selected.IsOffer ? "es" : "sie")} verschickt?", today, first, today);
         if (date is null) return;
         if (date < first || date > today)
         {
-            _ui.Error($"Das Versanddatum muss zwischen {De.Date(first)} (Finalisierung) und {De.Date(today)} liegen.");
+            _ui.Error($"Das Versanddatum muss zwischen {De.Date(first)} ({(Selected.IsOffer ? "Erstellung" : "Finalisierung")}) und {De.Date(today)} liegen.");
             return;
         }
         _services.Invoices.MarkSent(Selected.Summary.Id, SentAt(date.Value, today, finalizedAt));

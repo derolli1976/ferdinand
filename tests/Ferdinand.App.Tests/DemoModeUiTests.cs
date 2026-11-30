@@ -32,7 +32,7 @@ public sealed class DemoModeUiTests : IDisposable
         Assert.True(main.IsDemo);
         Assert.Contains("DEMO-MODUS", MainViewModel.DemoBanner);
         Assert.False(main.EditSettingsCommand.CanExecute(null));
-        Assert.Equal(10, main.Invoices.Count);
+        Assert.Equal(14, main.Invoices.Count); // 11 Rechnungen und 3 Angebote
 
         var info = main.ListInfo();
         Assert.True(info.Demo);

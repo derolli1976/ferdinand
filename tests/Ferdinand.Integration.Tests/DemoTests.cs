@@ -44,9 +44,19 @@ public sealed class DemoTests : IDisposable
         Assert.Equal(610.49m, Of($"SV-{y}-0041").GrossTotal);      // Nettopreise, Entwurf
         Assert.Equal(610.60m, Of($"RE-{y}-0105").GrossTotal);      // Beispiel der Anleitung, brutto
         Assert.Equal(4, list.Count(i => i.Status == InvoiceStatus.Draft));
-        Assert.Equal(6, list.Count(i => i.Status != InvoiceStatus.Draft));
+        Assert.Equal(7, list.Count(i => i.Status != InvoiceStatus.Draft));
 
-        foreach (var s in list.Where(i => i.Status != InvoiceStatus.Draft))
+        // Angebote: abgerechnet (daraus RE-…-0106), erstellt, Entwurf
+        var offers = invoices.List(limit: -1, documentType: DocumentType.Offer);
+        Assert.Equal(OfferListState.Billed, offers.Single(o => o.Number == $"AN-{y}-0011").OfferState);
+        Assert.Equal(InvoiceStatus.Finalized, offers.Single(o => o.Number == $"AN-{y}-0012").Status);
+        Assert.Null(offers.Single(o => o.Number == $"AN-{y}-0012").OfferState);
+        Assert.Equal(InvoiceStatus.Draft, offers.Single(o => o.Number == $"AN-{y}-0013").Status);
+        Assert.Equal($"AN-{y}-0011", invoices.Get(Of($"RE-{y}-0106").Id)!.Offer?.Number);
+        // die Liste beginnt weiter mit den Rechnungen (Bildschirmfotos)
+        Assert.DoesNotContain(invoices.List(limit: 10, documentType: null), s => s.IsOffer);
+
+        foreach (var s in list.Concat(offers).Where(i => i.Status != InvoiceStatus.Draft))
             Assert.True(File.Exists(Path.Combine(settings.EffectiveArchiveDirectory, invoices.Get(s.Id)!.PdfPath!)), s.Number);
         // Datumswerte relativ zu heute
         Assert.Equal(Today.AddDays(-2), Of($"RE-{y}-0105").InvoiceDate);

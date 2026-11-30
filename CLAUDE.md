@@ -2,72 +2,6 @@
 
 Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbeitet wird.
 
-## Übergabe vom 2026-11-30 (Copilot → Claude Code) – nach der Übernahme diesen Abschnitt löschen
-
-Die Sitzung endete nach **F4a**, vor **F4b**. Der Nutzer hat F4b noch nicht freigegeben („F4b starten“ abwarten) und
-die Rückfragen dazu noch nicht beantwortet.
-
-**Stand im Arbeitsbaum** (zuerst `git fetch github`, `git status`, `git log -3` ansehen):
-
-- `7e0217a` (Paket A der Review-Befunde) liegt auf `github` und `digicreate`; Probelauf der Release-Action darauf grün.
-- F4a ist als eigener Commit darauf committet und nach `github` und `digicreate` gepusht („feat: Angebot – Abläufe,
-  PDF/A ohne XML und Rechnung aus Angebot (Phase F4a)“, zusammen mit dieser Übergabe). Der Arbeitsbaum war danach
-  sauber.
-- Geprüft mit diesem Stand: `dotnet build` ohne Warnungen, `dotnet test Ferdinand.slnx` grün (1.167 Tests: Core 207,
-  Output 94, App 297, Data 432, Integration 137; mit Mustang und LocalDB). Nicht geprüft: F4a auf dem GitHub-Runner
-  (dafür `gh workflow run release.yml --ref master -R derolli1976/ferdinand`, nur auf Wunsch des Nutzers);
-  nichts davon im laufenden Programm (es gibt noch keine Oberfläche für Angebote).
-
-**Was F4a enthält** (Einzelheiten: Konzept 7.4, 8.2, Kapitel 12 mit den Entscheidungen vom 2026-11-30, Kapitel 13
-„Stand F4a“): Prüfregeln und Bezeichnungen für Angebote (`InvoiceValidator`, `CorrectionTexts`), Angebots-PDF als
-PDF/A-3b ohne XML (`PdfADocument`, `InvoiceDocumentGenerator.CreateFinal`), Ablage unter `<Firma>\Angebote\<Jahr>\`,
-`InvoiceRepository.CreateInvoiceFromOffer` / `SetOfferDecision` / `IsOfferBilled` / `InvoicesFromOffer` /
-`SuggestNumber`, Bezug „Unser Angebot“ auf dem PDF (`LayoutLabels.OfferReference`) und im XML (BG-24, Typ 916).
-
-**Nächster Schritt F4b (Oberfläche)** – vom Nutzer entschieden: Angebote in der **gemeinsamen Rechnungsliste mit
-Spalte „Belegart“**; Angebotsmaske mit Gültig bis, Einleitung, Positionen, Zahlungsbedingungen, Schlusstext
-(= `FreeText`), Bestellnummer, Referenz, eigener Auftragsnummer – ohne Leistungsdatum und Fälligkeit; „Rechnung aus
-Angebot“ nur aus erstellten/versendeten Angeboten. Vor dem Start als nummerierte Rückfragen mit Empfehlung stellen
-(noch nicht gefragt; Empfehlungen des Vorgängers in Klammern):
-
-1. Filter „Belegart“ (Alle / Rechnungen / Angebote) neben dem Statusfilter? (ja, Vorgabe „Alle“)
-2. Status von Angeboten in Spalte und Filter: Entwurf / Erstellt / Versendet, dazu Angenommen / Abgelehnt /
-   Abgerechnet? („Abgerechnet“ vor der Entscheidung anzeigen; der Filter „Finalisiert (nicht versendet)“ umfasst
-   „Erstellt“)
-3. Offene Summe und Summen im Export nur aus Rechnungen; Zähler „x Belege“ statt „x Rechnungen“? (ja)
-4. Export Excel/PDF/Druck: Angebote mit Spalte „Belegart“ aufnehmen oder nur Rechnungen? (aufnehmen, Summen nur
-   Rechnungen)
-5. Befehle: „Neues Angebot“ (Menü Datei, Werkzeugleiste), „Rechnung aus Angebot“, „Angenommen“/„Abgelehnt“/
-   „Entscheidung zurücknehmen“ (Menü Rechnung, Kontextmenü)? (ja; Storno, Korrektur und Prüfung bleiben Rechnungen
-   vorbehalten)
-6. Demodaten: zwei bis drei Angebote in `DemoSeeder` (Entwurf, erstellt, abgerechnet)? (ja – auch für die
-   Bildschirmfotos in F5)
-
-Technische Hinweise für F4b:
-
-- `InvoiceRepository.List` kennt nur eine Belegart (Vorgabe `Invoice`) – für die gemischte Liste erweitern (z. B.
-  `DocumentType?`), `InvoiceSummary` um Belegart, Entscheidung, „abgerechnet“ (Unterabfrage auf `offer_id`) und
-  „Gültig bis“; `InvoiceSearch` um `intro_text`/`valid_until` prüfen. Alle anderen Aufrufer von `List` (Summen,
-  `LatestInvoice`, Export) müssen weiter nur Rechnungen sehen, wo das fachlich gemeint ist.
-- `MainViewModel`: `OpenSum`, `CountText`, Freigabe der Befehle je Zeile (`InvoiceRow`: Storno/Korrektur/Prüfstatus nur
-  Rechnungen), neue Spalte im Katalog `InvoiceListColumns` (gespeicherte Spalten je Benutzer: `Normalize` setzt neue
-  Spalten hinter ihren Vorgänger), Spalte „Art“ gibt es schon (Rechnung/Storno/Korrektur).
-- `InvoiceEditorViewModel`: Belegart beim Anlegen festlegen und in `BuildInvoice` mitführen, ebenso `ValidUntil`,
-  `IntroText`, **`OfferId` und `Offer`** (sonst fehlt „Unser Angebot“ in der Vorschau – beim Finalisieren liest der
-  Workflow neu); Felder je Belegart ein-/ausblenden, Titel über `CorrectionTexts.Title(invoice)` (`KindTitle` nutzt
-  bisher die Überladung ohne Belegart), Nummernvorschlag `SuggestNumber(senderId, DocumentType.Offer)` nur für neue
-  Angebote, Schaltfläche „Angebot erstellen“ statt „Finalisieren“, kein Prüfbereich (`RequiresReview` ist für
-  Angebote `false`).
-- Listenexport: `src/Ferdinand.Output/Lists/InvoiceListExcel.cs`, `InvoiceListPdf.cs`; Demodaten:
-  `src/Ferdinand.Application/Demo/DemoSeeder.cs`; Protokolltexte: `AuditTexts` (Art „Rechnung“ gilt auch für Angebote).
-- Nach dem Umbau die Fenster ansehen (falsche Bindungspfade fallen beim Build nicht auf). Anleitungen und
-  Bildschirmfotos bleiben bis F5 zurückgestellt.
-
-**Danach Paket B vor F5** (`docs/REVIEW-BEFUNDE.md`): Befunde 11 (erst nachstellen), 9, 10, 4 (Prüfung im Programm,
-entschieden), Freigabe fällt bei geänderter Bankverbindung/Steuerdaten zurück (entschieden), übrige niedrige. Aus
-Paket A noch offen: im laufenden Programm mit getrennter Datenbank ansehen, ob Liste und Auswahlfelder nach der
-Fehlermeldung zurückspringen.
-
 ## Zusammenarbeit
 
 - Immer **Deutsch** – in Antworten, Doku (`docs/KONZEPT.md`, `docs/anleitung`) und Commit-Nachrichten.
@@ -98,14 +32,14 @@ Fehlermeldung zurückspringen.
 - **Kundenfeedback nach der Präsentation** (Konzept Kapitel 13, Phasen F1–F5): Layout (Textarten, Nummer im Titel,
   Beschriftungen, aus Beispielrechnung), dann Schema 8 mit Prüfstatus („zur Prüfung“/„freigegeben“) und Angebot als
   Dokumenttyp. F1 (Layout), F2 (Schemaversion 8), F3 (Prüfablauf) und **F4a** (Angebot: Abläufe, PDF/A ohne XML,
-  Ablage, Rechnung aus Angebot – noch ohne Oberfläche) umgesetzt, Version 0.9.0 (nicht ausgeliefert); **nächster
-  Schritt F4b** (gemeinsame Liste mit Spalte „Belegart“, Angebotsmaske, Befehle, Export, Demodaten – Hinweise dazu im
-  Konzept, Kapitel 13 „Stand F4a“). Zurückgestellt auf Wunsch des Nutzers: Anleitungen und
+  Ablage, Rechnung aus Angebot) und **F4b** (Oberfläche: gemeinsame Liste mit Spalte und Filter „Belegart“,
+  Angebotsmaske, Befehle, Export, Demodaten; Konzept 7.4) umgesetzt, Version 0.9.0 (nicht ausgeliefert); **nächster
+  Schritt Paket B** der Review-Befunde, dann F5. Zurückgestellt auf Wunsch des Nutzers: Anleitungen und
   Bildschirmfotos (Layout-Editor, Maske mit Auftragsnummer und Prüfbereich, Einrichtung mit `ferdinand-update-v8.sql`)
   – vor dem Release in F5 nachziehen. Kundendokumente nie ins Repo einchecken.
 - **Code-Review vom 2026-11-29** (Stand F3): Behoben sind die beiden hohen Befunde (`1b9526c`) und am 2026-11-30 fünf
   mittlere (Paket A: Befunde 3, 5, 6, 7, 8; `7e0217a`). **Alle weiteren Befunde stehen in `docs/REVIEW-BEFUNDE.md`** –
-  am Sessionstart lesen, Erledigtes dort streichen. Reihenfolge (vom Nutzer bestätigt): F4b, dann Paket B vor F5
+  am Sessionstart lesen, Erledigtes dort streichen. Reihenfolge (vom Nutzer bestätigt): F4b (erledigt), dann Paket B vor F5
   (Befunde 11, 9, 10, 4 und die niedrigen). Für Paket B entschieden: Vorgabedatei unter `%ProgramData%` im Programm
   prüfen (Besitzer Administratoren/SYSTEM); geänderte Bankverbindung oder Steuerdaten der Absendefirma setzen ihre
   freigegebenen Rechnungen auf „zur Prüfung“ zurück. Der Probelauf der Release-Action auf `7e0217a` war grün.

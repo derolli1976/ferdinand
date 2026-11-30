@@ -83,14 +83,14 @@ internal static partial class InvoiceSearch
         if (terms.Count == 0) return "";
         var text = new[]
         {
-            "i.number", "i.order_number", "i.buyer_reference", "i.seller_order_reference", "i.contact_person", "i.free_text", "i.payment_terms",
+            "i.number", "i.order_number", "i.buyer_reference", "i.seller_order_reference", "i.contact_person", "i.free_text", "i.intro_text", "i.payment_terms",
             "i.corrected_invoice_number",
             sql.JsonValue("i.recipient", "$.CustomerNumber"), sql.JsonValue("i.recipient", "$.Address.Name"),
             sql.JsonValue("i.recipient", "$.Address.Line2"), sql.JsonValue("i.recipient", "$.Address.Street"),
             sql.JsonValue("i.recipient", "$.Address.Postcode"), sql.JsonValue("i.recipient", "$.Address.City"),
             sql.JsonValue("i.delivery_address", "$.Name"), sql.JsonValue("i.delivery_address", "$.Line2"),
         };
-        string[] dates = ["i.invoice_date", "i.service_date", "i.service_period_start", "i.service_period_end", "i.due_date"];
+        string[] dates = ["i.invoice_date", "i.service_date", "i.service_period_start", "i.service_period_end", "i.due_date", "i.valid_until"];
 
         var where = new StringBuilder();
         for (var n = 0; n < terms.Count; n++)

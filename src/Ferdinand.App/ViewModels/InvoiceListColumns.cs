@@ -18,10 +18,11 @@ public static class InvoiceListColumns
     /// <summary>Schlüssel in <c>user_settings</c>.</summary>
     public const string SettingKey = "invoice_list.columns";
 
-    /// <summary>Alle Spalten in Standardreihenfolge; sichtbar wie bis 0.7.x, die übrigen ausgeblendet.</summary>
+    /// <summary>Alle Spalten in Standardreihenfolge; sichtbar wie bis 0.7.x und „Belegart“ (ab 0.9), die übrigen ausgeblendet.</summary>
     public static IReadOnlyList<Column> All { get; } =
     [
         new("number", "Nummer", true, Required: true),
+        new("document_type", "Belegart", true),
         new("kind", "Art", true),
         new("date", "Datum", true),
         new("sender", "Firma", true),
@@ -33,6 +34,7 @@ public static class InvoiceListColumns
         new("customer_number", "Kundennummer", false),
         new("service_date", "Leistungsdatum", false),
         new("due_date", "Fällig am", false),
+        new("valid_until", "Gültig bis", false),
         new("order_number", "Bestellnummer", false),
         new("buyer_reference", "Ihre Referenz", false),
         new("seller_order_reference", "Unsere Auftragsnr.", false),

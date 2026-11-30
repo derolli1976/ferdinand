@@ -21,13 +21,13 @@
         <!-- ======================================================== Eingabe -->
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
             <StackPanel>
-                <GroupBox Header="Rechnung">
+                <GroupBox Header="{Binding DocumentHeader}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="120" /><ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
-                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition Height="Auto" />
+                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <TextBlock Text="Absendefirma" Style="{StaticResource FieldLabel}" />
                         <ComboBox Grid.Column="1" ItemsSource="{Binding Senders}" SelectedItem="{Binding SelectedSender}" DisplayMemberPath="ShortName"
@@ -35,14 +35,20 @@
                         <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="{Binding KindTitle}" FontWeight="SemiBold" FontSize="14"
                                    Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,0,0" />
 
-                        <TextBlock Grid.Row="1" Text="Rechnungsnummer" Style="{StaticResource FieldLabel}" />
+                        <TextBlock Grid.Row="1" Text="{Binding NumberLabel}" Style="{StaticResource FieldLabel}" />
                         <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Number, UpdateSourceTrigger=PropertyChanged}" FontWeight="SemiBold"
-                                 AutomationProperties.Name="Rechnungsnummer" />
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Rechnungsdatum" Style="{StaticResource FieldLabel}" />
-                        <DatePicker Grid.Row="1" Grid.Column="3" SelectedDate="{Binding InvoiceDate}" />
+                                 AutomationProperties.Name="{Binding NumberLabel}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding DateLabel}" Style="{StaticResource FieldLabel}" />
+                        <DatePicker Grid.Row="1" Grid.Column="3" SelectedDate="{Binding InvoiceDate}" AutomationProperties.Name="{Binding DateLabel}" />
 
-                        <TextBlock Grid.Row="2" Text="Fällig am" Style="{StaticResource FieldLabel}" />
-                        <DatePicker Grid.Row="2" Grid.Column="1" SelectedDate="{Binding DueDate}" />
+                        <!-- Rechnung: Fälligkeit; Angebot: Gültigkeit -->
+                        <TextBlock Grid.Row="2" Text="Fällig am" Style="{StaticResource FieldLabel}" Visibility="{Binding IsInvoice, Converter={StaticResource BoolToVis}}" />
+                        <DatePicker Grid.Row="2" Grid.Column="1" SelectedDate="{Binding DueDate}" AutomationProperties.Name="Fällig am"
+                                    Visibility="{Binding IsInvoice, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Grid.Row="2" Text="Gültig bis" Style="{StaticResource FieldLabel}" Visibility="{Binding IsOffer, Converter={StaticResource BoolToVis}}" />
+                        <DatePicker Grid.Row="2" Grid.Column="1" SelectedDate="{Binding ValidUntil}" AutomationProperties.Name="Gültig bis"
+                                    Visibility="{Binding IsOffer, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="Bis wann das Angebot gilt (optional, steht auf dem PDF)" />
 
                         <TextBlock Grid.Row="3" Text="Zu Rechnung Nr." Style="{StaticResource FieldLabel}" Visibility="{Binding IsCorrection, Converter={StaticResource BoolToVis}}" />
                         <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding CorrectedInvoiceNumber, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsCorrection, Converter={StaticResource BoolToVis}}"
@@ -52,6 +58,9 @@
                                     IsEnabled="{Binding IsExternalCorrection}" />
                         <TextBlock Grid.Row="4" Grid.ColumnSpan="4" Text="{Binding CorrectionHint}" TextWrapping="Wrap" Margin="0,4,0,0"
                                    Foreground="{StaticResource Muted}" Visibility="{Binding IsLinkedCorrection, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Grid.Row="5" Grid.ColumnSpan="4" Text="{Binding OfferReferenceText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Foreground="{StaticResource Muted}" Visibility="{Binding HasOfferReference, Converter={StaticResource BoolToVis}}"
+                                   AutomationProperties.Name="Bezug auf Angebot" />
                     </Grid>
                 </GroupBox>
 
@@ -145,7 +154,7 @@
                     </Grid>
                 </GroupBox>
 
-                <GroupBox Header="Leistung und Referenzen">
+                <GroupBox Header="{Binding ReferencesHeader}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="40" /><ColumnDefinition Width="*" />
@@ -153,14 +162,23 @@
                         <Grid.RowDefinitions>
                             <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                         </Grid.RowDefinitions>
-                        <StackPanel Grid.ColumnSpan="4" Orientation="Horizontal">
-                            <RadioButton Content="{Binding ServiceDateLabel}" AutomationProperties.Name="Leistungsdatum" IsChecked="{Binding UseServicePeriod, Converter={StaticResource InverseBool}}" />
-                            <RadioButton Content="Leistungszeitraum" IsChecked="{Binding UseServicePeriod}" />
-                        </StackPanel>
-                        <DatePicker Grid.Row="1" Grid.Column="1" SelectedDate="{Binding ServiceDate}" Visibility="{Binding UseServicePeriod, Converter={StaticResource InverseBoolToVis}}" />
-                        <DatePicker Grid.Row="1" Grid.Column="1" SelectedDate="{Binding ServicePeriodStart}" Visibility="{Binding UseServicePeriod, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="bis" Style="{StaticResource FieldLabel}" Visibility="{Binding UseServicePeriod, Converter={StaticResource BoolToVis}}" />
-                        <DatePicker Grid.Row="1" Grid.Column="3" SelectedDate="{Binding ServicePeriodEnd}" Visibility="{Binding UseServicePeriod, Converter={StaticResource BoolToVis}}" />
+                        <!-- Leistungsdatum bzw. -zeitraum nur bei Rechnungen (Angebote nennen keine Leistung) -->
+                        <Grid Grid.RowSpan="2" Grid.ColumnSpan="4" Visibility="{Binding IsInvoice, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="40" /><ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition /><RowDefinition />
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.ColumnSpan="4" Orientation="Horizontal">
+                                <RadioButton Content="{Binding ServiceDateLabel}" AutomationProperties.Name="Leistungsdatum" IsChecked="{Binding UseServicePeriod, Converter={StaticResource InverseBool}}" />
+                                <RadioButton Content="Leistungszeitraum" IsChecked="{Binding UseServicePeriod}" />
+                            </StackPanel>
+                            <DatePicker Grid.Row="1" Grid.Column="1" SelectedDate="{Binding ServiceDate}" Visibility="{Binding UseServicePeriod, Converter={StaticResource InverseBoolToVis}}" />
+                            <DatePicker Grid.Row="1" Grid.Column="1" SelectedDate="{Binding ServicePeriodStart}" Visibility="{Binding UseServicePeriod, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="bis" Style="{StaticResource FieldLabel}" Visibility="{Binding UseServicePeriod, Converter={StaticResource BoolToVis}}" />
+                            <DatePicker Grid.Row="1" Grid.Column="3" SelectedDate="{Binding ServicePeriodEnd}" Visibility="{Binding UseServicePeriod, Converter={StaticResource BoolToVis}}" />
+                        </Grid>
                         <!-- Beschriftungen wie auf dem PDF der Absendefirma (im Layout änderbar); im XML Bestellnummer BT-13 und Käuferreferenz BT-10 -->
                         <TextBlock Grid.Row="2" Text="{Binding OrderNumberLabel}" Style="{StaticResource FieldLabel}" />
                         <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding OrderNumber, UpdateSourceTrigger=PropertyChanged}"
@@ -172,6 +190,13 @@
                         <TextBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding SellerOrderReference, UpdateSourceTrigger=PropertyChanged}"
                                  ToolTip="Eigene Auftrags-, Job- oder Vorgangsnummer (im XML: Auftragsbestätigung des Verkäufers, BT-14)" AutomationProperties.Name="Unsere Auftragsnummer" />
                     </Grid>
+                </GroupBox>
+
+                <!-- Angebot: Einleitung über den Positionen -->
+                <GroupBox Header="Einleitung" Visibility="{Binding IsOffer, Converter={StaticResource BoolToVis}}">
+                    <TextBox Text="{Binding IntroText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
+                             Height="60" VerticalContentAlignment="Top" AutomationProperties.Name="Einleitung"
+                             ToolTip="Text über den Positionen, z. B. „vielen Dank für Ihre Anfrage. Gern bieten wir Ihnen an:“" />
                 </GroupBox>
 
                 <!-- Positionen (Brutto- oder Nettopreise nach Einstellung der Absendefirma) -->
@@ -239,7 +264,7 @@
                         Visibility="{Binding CanAddLine, Converter={StaticResource BoolToVis}}"
                         ToolTip="Eine weitere Position erfassen (höchstens drei)" />
 
-                <GroupBox Header="Zahlungsbedingungen und Freitext">
+                <GroupBox Header="{Binding TextsHeader}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="160" />
@@ -252,9 +277,9 @@
                                  Height="44" VerticalContentAlignment="Top" />
                         <ComboBox Grid.Column="2" ItemsSource="{Binding RecentPaymentTerms}" SelectedItem="{Binding PickPaymentTerms}" VerticalAlignment="Top"
                                   ToolTip="Früheren Text übernehmen" />
-                        <TextBlock Grid.Row="1" Text="Freitext" Style="{StaticResource FieldLabel}" VerticalAlignment="Top" Margin="0,4,8,0" />
+                        <TextBlock Grid.Row="1" Text="{Binding FreeTextLabel}" Style="{StaticResource FieldLabel}" VerticalAlignment="Top" Margin="0,4,8,0" />
                         <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding FreeText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
-                                 Height="60" VerticalContentAlignment="Top" />
+                                 Height="60" VerticalContentAlignment="Top" AutomationProperties.Name="{Binding FreeTextLabel}" />
                         <ComboBox Grid.Row="1" Grid.Column="2" ItemsSource="{Binding RecentFreeTexts}" SelectedItem="{Binding PickFreeText}" VerticalAlignment="Top"
                                   ToolTip="Früheren Text übernehmen" />
                     </Grid>
@@ -383,8 +408,8 @@
         <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
             <Button Content="Speichern" Command="{Binding SaveCommand}" />
             <Button Content="Speichern und schließen" Command="{Binding SaveAndCloseCommand}" />
-            <Button Content="Finalisieren…" Style="{StaticResource Primary}" Command="{Binding FinalizeInvoiceCommand}"
-                    ToolTip="E-Rechnung erzeugen, ablegen und sperren" />
+            <Button Content="{Binding FinalizeButtonText}" Style="{StaticResource Primary}" Command="{Binding FinalizeInvoiceCommand}"
+                    AutomationProperties.Name="{Binding FinalizeButtonText}" ToolTip="{Binding FinalizeButtonToolTip}" />
             <Button Content="Schließen" IsCancel="True" Click="CloseClick" />
         </StackPanel>
     </Grid>

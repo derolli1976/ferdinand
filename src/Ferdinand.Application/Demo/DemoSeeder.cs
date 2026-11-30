@@ -103,6 +103,7 @@ public static class DemoSeeder
         var sent = seeder.FinalInvoices();
         seeder.Corrections(sent);
         seeder.Drafts();
+        seeder.Offers();
         return new Result(etiketten, service, kundeAg, today.Year);
     }
 
@@ -137,7 +138,7 @@ public static class DemoSeeder
         return (kundeAg, handel);
     }
 
-    /// <summary>Legt die Demo-Rechnungen an: finalisierte, Korrekturen und Entwürfe.</summary>
+    /// <summary>Legt die Demo-Rechnungen an: finalisierte, Korrekturen, Entwürfe und Angebote.</summary>
     private sealed class InvoiceSeeder(
         InvoiceRepository invoices, InvoiceWorkflow workflow, DateOnly today, long etiketten, long service,
         Recipient kundeAg, Recipient handel)
@@ -195,6 +196,40 @@ public static class DemoSeeder
                 Line("Fachbuch", 3, "STK", 23.36m, 7, description: "Druckausgabe"),
                 Line("Montage", 2.5m, "STD", 75m, description: "Vor-Ort-Service"))); // Nettopreise
         }
+
+        /// <summary>
+        /// Drei Angebote der Etiketten-Firma, älter als die Rechnungen (die Liste beginnt weiter mit diesen): abgerechnet
+        /// (angenommen, daraus RE-…-0106 finalisiert), erstellt und offen, Entwurf.
+        /// </summary>
+        public void Offers()
+        {
+            var billed = invoices.CreateDraft(Offer(No("AN", 11), today.AddDays(-20), Mixed()));
+            Finalize(billed);
+            invoices.SetOfferDecision(billed, OfferDecision.Accepted);
+            var fromOffer = invoices.CreateInvoiceFromOffer(billed, today.AddDays(-6));
+            var invoice = invoices.Get(fromOffer)!;
+            invoices.UpdateDraft(invoice with { Number = No("RE", 106), DueDate = invoice.InvoiceDate.AddDays(14) });
+            Finalize(fromOffer);
+
+            Finalize(invoices.CreateDraft(Offer(No("AN", 12), today.AddDays(-5),
+                Line("Etiketten", 50, "TSD", 11.90m, description: "Format 70x40 mm\ngelb, ablösbar"))));
+
+            invoices.CreateDraft(Offer(No("AN", 13), today.AddDays(-3),
+                Line("Etiketten", 100, "TSD", 10.90m, description: "Format 50x30 mm\nweiß, permanent haftend"),
+                Line("Montage", 4, "STD", 89.25m, description: "Einrichtung des Etikettendruckers")));
+        }
+
+        /// <summary>Angebot an die Kunde AG: 30 Tage gültig, mit Einleitung und Schlusstext, ohne Leistungsdatum und Fälligkeit.</summary>
+        private Invoice Offer(string number, DateOnly date, params InvoiceLine[] lines) => Head(etiketten, number, lines) with
+        {
+            DocumentType = DocumentType.Offer,
+            InvoiceDate = date,
+            ServiceDate = null,
+            DueDate = null,
+            ValidUntil = date.AddDays(30),
+            IntroText = "vielen Dank für Ihre Anfrage. Gern bieten wir Ihnen an:",
+            FreeText = "Wir freuen uns auf Ihren Auftrag.",
+        };
 
         private string No(string prefix, int n) => $"{prefix}-{today.Year}-{n:0000}";
 

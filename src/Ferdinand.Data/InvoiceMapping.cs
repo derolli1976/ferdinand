@@ -175,8 +175,11 @@ internal static class InvoiceMapping
             new InvoiceListDetails(DbText.Date(r.ServiceDate), DbText.Date(r.ServicePeriodStart), DbText.Date(r.ServicePeriodEnd),
                 DbText.Date(r.DueDate), r.OrderNumber, r.BuyerReference, r.ContactPerson, r.PaymentTerms,
                 DbText.FromJson<Address>(r.DeliveryAddress), DbText.Date(r.CorrectedInvoiceDate), Enum.Parse<PriceMode>(r.PriceMode),
-                DbText.Time(r.CreatedAt)!.Value, DbText.Time(r.FinalizedAt), r.SellerOrderReference),
-            r.ReviewStatus is null ? Core.Model.ReviewStatus.None : Enum.Parse<ReviewStatus>(r.ReviewStatus));
+                DbText.Time(r.CreatedAt)!.Value, DbText.Time(r.FinalizedAt), r.SellerOrderReference, DbText.Date(r.ValidUntil)),
+            r.ReviewStatus is null ? Core.Model.ReviewStatus.None : Enum.Parse<ReviewStatus>(r.ReviewStatus),
+            Enum.Parse<DocumentType>(r.DocumentType),
+            r.OfferDecision is null ? Core.Model.OfferDecision.None : Enum.Parse<OfferDecision>(r.OfferDecision),
+            r.OfferBilled != 0);
     }
 
     public static LineSuggestion ToSuggestion(SuggestionRow r)
@@ -244,6 +247,8 @@ internal sealed class SummaryRow : InvoiceRow
     public long Cancelled { get; set; }
     /// <summary>Gespeicherte Bruttobeträge der Korrekturen, durch <c>;</c> getrennt.</summary>
     public string? CorrectedTotals { get; set; }
+    /// <summary>1, wenn aus dem Angebot eine Rechnung finalisiert wurde („abgerechnet“).</summary>
+    public long OfferBilled { get; set; }
 }
 
 /// <summary>Zeile der Tabelle <c>invoice_lines</c> (Spalten siehe <see cref="InvoiceMapping.LineColumns"/>).</summary>

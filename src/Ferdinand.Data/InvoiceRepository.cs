@@ -424,36 +424,49 @@ public sealed partial class InvoiceRepository(Database db)
     /// <summary>
     /// Rechnungsliste, neueste zuerst; <paramref name="limit"/> &lt; 0 = alle (Export). <paramref name="search"/>: alle
     /// Wörter müssen vorkommen (Kopfdaten, Empfänger, Positionen, Datum, Betrag – siehe <see cref="InvoiceSearch"/>).
-    /// Nur Belege der <paramref name="documentType"/> (Vorgabe: Rechnungen); <paramref name="reviewStatus"/> filtert
-    /// Entwürfe nach Prüfstatus.
+    /// Nur Belege der <paramref name="documentType"/> (Vorgabe: Rechnungen; <c>null</c> = Rechnungen und Angebote);
+    /// <paramref name="reviewStatus"/> filtert Entwürfe nach Prüfstatus, <paramref name="offerState"/> erstellte Angebote
+    /// nach ihrem Stand (wie in der Liste angezeigt: „abgerechnet“ vor der Entscheidung des Kunden).
     /// </summary>
     public IReadOnlyList<InvoiceSummary> List(InvoiceStatus? status = null, long? senderId = null, string? search = null, int limit = 500,
-        long? recipientId = null, DocumentType documentType = DocumentType.Invoice, ReviewStatus? reviewStatus = null)
+        long? recipientId = null, DocumentType? documentType = DocumentType.Invoice, ReviewStatus? reviewStatus = null,
+        OfferListState? offerState = null)
     {
         using var c = db.Open();
         var args = new DynamicParameters(new
         {
-            status = status?.ToString(), senderId, recipientId, limit = SqlDialect.LimitValue(limit), documentType = documentType.ToString(),
+            status = status?.ToString(), senderId, recipientId, limit = SqlDialect.LimitValue(limit), documentType = documentType?.ToString(),
             review = reviewStatus?.ToString(),
         });
+        // „abgerechnet“: aus dem Angebot ist eine Rechnung finalisiert (abgeleitet, siehe IsOfferBilled)
+        var billed = $"EXISTS (SELECT 1 FROM {Sql.Invoices} b WHERE b.offer_id = i.id AND b.status <> 'Draft')";
+        const string createdOffer = "\n  AND i.document_type = 'Offer' AND i.status <> 'Draft'";
+        var offerCondition = offerState switch
+        {
+            OfferListState.Billed => $"{createdOffer} AND {billed}",
+            OfferListState.Accepted => $"{createdOffer} AND i.offer_decision = 'Accepted' AND NOT {billed}",
+            OfferListState.Rejected => $"{createdOffer} AND i.offer_decision = 'Rejected' AND NOT {billed}",
+            _ => "",
+        };
         var searchCondition = InvoiceSearch.Condition(Sql, InvoiceSearch.Parse(search), args);
         // Korrekturstand aller Rechnungen in einem Durchgang (statt drei Unterabfragen je Zeile)
         return c.Query<SummaryRow>($"""
                 SELECT i.*,
                        COALESCE(x.correction_count, 0) AS correction_count,
                        COALESCE(x.cancelled, 0) AS cancelled,
-                       x.corrected_totals
+                       x.corrected_totals,
+                       CASE WHEN i.document_type = 'Offer' AND {billed} THEN 1 ELSE 0 END AS offer_billed
                 FROM {Sql.Invoices} i
                 LEFT JOIN (SELECT corrected_invoice_id, COUNT(*) AS correction_count, MAX(is_cancellation) AS cancelled,
                                   {Sql.GroupConcat("gross_total", ";")} AS corrected_totals
                            FROM {Sql.Invoices}
                            WHERE corrected_invoice_id IS NOT NULL AND status <> 'Draft'
                            GROUP BY corrected_invoice_id) x ON x.corrected_invoice_id = i.id
-                WHERE i.document_type = @documentType
+                WHERE (@documentType IS NULL OR i.document_type = @documentType)
                   AND (@status IS NULL OR i.status = @status)
                   AND (@review IS NULL OR i.review_status = @review)
                   AND (@senderId IS NULL OR i.sender_id = @senderId)
-                  AND (@recipientId IS NULL OR i.recipient_id = @recipientId){searchCondition}
+                  AND (@recipientId IS NULL OR i.recipient_id = @recipientId){offerCondition}{searchCondition}
                 ORDER BY i.invoice_date DESC, i.id DESC
                 {Sql.Limit("@limit")};
                 """, args)

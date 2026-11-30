@@ -22,8 +22,11 @@ public static class InvoiceListPdf
     private static readonly XColor RowSeparator = XColor.FromArgb(0xE3, 0xE7, 0xEC);
 
     // Spaltenbreiten in mm (Summe = 273 = Seitenbreite − Ränder); rechtsbündig: Beträge
-    private static readonly double[] Widths = [24, 38, 16, 17, 17, 42, 19, 16, 19, 17, 26, 22];
-    private static readonly bool[] Right = [false, false, false, false, false, false, true, true, true, false, false, false];
+    private static readonly double[] Widths = [23, 15, 37, 16, 15, 17, 32, 18, 15, 19, 16, 28, 22];
+
+    /// <summary>Spalte „Netto“: die Summenzeile beschriftet die leeren Spalten davor (rechtsbündig).</summary>
+    private const int FirstAmountColumn = 7;
+    private static readonly bool[] Right = [false, false, false, false, false, false, false, true, true, true, false, false, false];
 
     public static byte[] Create(IReadOnlyList<InvoiceListEntry> entries, InvoiceListInfo info)
     {
@@ -65,9 +68,9 @@ public static class InvoiceListPdf
                 var e = entries[index];
                 DrawRow(g,
                 [
-                    e.Number, e.Kind, InvoiceListFormat.Date(e.InvoiceDate), e.Sender, e.CustomerNumber ?? "", e.Recipient,
+                    e.Number, e.DocumentType, e.Kind, InvoiceListFormat.Date(e.InvoiceDate), e.Sender, e.CustomerNumber ?? "", e.Recipient,
                     InvoiceListFormat.Euro(e.Net), InvoiceListFormat.Euro(e.Tax), InvoiceListFormat.Euro(e.Gross),
-                    e.Status, e.Correction, InvoiceListFormat.Date(e.SentAt),
+                    e.Status, e.Note, InvoiceListFormat.Date(e.SentAt),
                 ], regular, y);
                 g.DrawLine(new XPen(RowSeparator, 0.3), Mm(Margin), Mm(y + RowHeight - 1), Mm(Margin + 273), Mm(y + RowHeight - 1));
                 y += RowHeight;
@@ -77,15 +80,17 @@ public static class InvoiceListPdf
             {
                 y += 1;
                 g.DrawLine(new XPen(XColors.Black, 0.6), Mm(Margin), Mm(y - 1), Mm(Margin + 273), Mm(y - 1));
+                var invoices = entries.Where(e => !e.IsOffer).ToList();
+                Draw(g, InvoiceListFormat.SumLabel(entries), bold, Margin, y, Widths.Take(FirstAmountColumn).Sum() - 3, XStringAlignment.Far);
                 DrawRow(g,
                 [
-                    "", "", "", "", "", $"Summe ({entries.Count} Rechnungen)",
-                    InvoiceListFormat.Euro(entries.Sum(e => e.Net)), InvoiceListFormat.Euro(entries.Sum(e => e.Tax)),
-                    InvoiceListFormat.Euro(entries.Sum(e => e.Gross)), "", "", "",
+                    "", "", "", "", "", "", "",
+                    InvoiceListFormat.Euro(invoices.Sum(e => e.Net)), InvoiceListFormat.Euro(invoices.Sum(e => e.Tax)),
+                    InvoiceListFormat.Euro(invoices.Sum(e => e.Gross)), "", "", "",
                 ], bold, y);
             }
 
-            Draw(g, "Korrekturen und Stornos mit negativem Betrag.", small, Margin, footerY, 150);
+            Draw(g, "Korrekturen und Stornos mit negativem Betrag; Angebote zählen nicht zur Summe.", small, Margin, footerY, 150);
             Draw(g, $"Seite {p} von {pages}", small, Margin + 273 - 40, footerY, 40, XStringAlignment.Far);
         }
 

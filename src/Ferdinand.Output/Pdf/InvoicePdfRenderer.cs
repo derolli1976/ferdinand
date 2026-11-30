@@ -78,7 +78,7 @@ public static class InvoicePdfRenderer
             // unter dem Inhalt und deckend (ohne Transparenz) – bleibt PDF/A-tauglich und verdeckt keinen Text
             if (request.Demo)
                 Watermarks.DrawDemo(g, page, angle: -40, centerHeight: 0.62, fontSize: 150, boxHeight: 180,
-                    caption: "Demo-Modus – keine gültige Rechnung");
+                    caption: inv.DocumentType == DocumentType.Offer ? "Demo-Modus – kein gültiges Angebot" : "Demo-Modus – keine gültige Rechnung");
             var w = new PageWriter(g, request.Layout);
             var (senderBottom, addressBottom, infoBottom) = DrawHeader(w, request);
             double bottom;

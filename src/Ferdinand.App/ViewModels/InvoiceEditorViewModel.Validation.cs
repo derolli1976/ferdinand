@@ -33,7 +33,7 @@ public sealed partial class InvoiceEditorViewModel
             ? null
             : _services.Workflow.NumberIssue(SelectedSender, new Invoice
             {
-                Id = InvoiceId ?? 0, SenderId = SelectedSender.Id, Number = Number,
+                Id = InvoiceId ?? 0, SenderId = SelectedSender.Id, Number = Number, DocumentType = DocumentType,
                 InvoiceDate = DateOnly.FromDateTime(InvoiceDate.Value),
             });
         if (issue?.Message == _numberIssue?.Message) return;
@@ -116,7 +116,10 @@ public sealed partial class InvoiceEditorViewModel
                 IssueSeverity.Warning);
     }
 
-    /// <summary>Rechnung aus den Feldern; Eingabefehler (z. B. ungültige Zahlen) landen in <paramref name="errors"/>.</summary>
+    /// <summary>
+    /// Rechnung bzw. Angebot aus den Feldern; Eingabefehler (z. B. ungültige Zahlen) landen in <paramref name="errors"/>.
+    /// Felder, die zur Belegart nicht gehören, bleiben leer – auch wenn die (ausgeblendeten) Eingaben Werte haben.
+    /// </summary>
     public Invoice BuildInvoice(List<string> errors)
     {
         // Alle Texte still von Steuerzeichen bereinigen (z. B. U+000B aus Word) – im XML nicht zulässig
@@ -128,6 +131,7 @@ public sealed partial class InvoiceEditorViewModel
         return new Invoice
         {
             Id = InvoiceId ?? 0,
+            DocumentType = DocumentType,
             Kind = IsCorrection ? InvoiceKind.Correction : InvoiceKind.Invoice,
             PriceMode = PriceMode,
             SenderId = SelectedSender?.Id ?? 0,
@@ -149,10 +153,15 @@ public sealed partial class InvoiceEditorViewModel
             Number = OrNull(Number),
             // leer → Fehler (siehe oben); der Platzhalter dient nur Vorschau und Summen
             InvoiceDate = De.ToDateOnly(InvoiceDate) ?? DateOnly.FromDateTime(DateTime.Today),
-            ServiceDate = UseServicePeriod ? null : De.ToDateOnly(ServiceDate),
-            ServicePeriodStart = UseServicePeriod ? De.ToDateOnly(ServicePeriodStart) : null,
-            ServicePeriodEnd = UseServicePeriod ? De.ToDateOnly(ServicePeriodEnd) : null,
-            DueDate = De.ToDateOnly(DueDate),
+            // Angebot: kein Leistungsdatum und keine Fälligkeit
+            ServiceDate = UseServicePeriod || IsOffer ? null : De.ToDateOnly(ServiceDate),
+            ServicePeriodStart = UseServicePeriod && !IsOffer ? De.ToDateOnly(ServicePeriodStart) : null,
+            ServicePeriodEnd = UseServicePeriod && !IsOffer ? De.ToDateOnly(ServicePeriodEnd) : null,
+            DueDate = IsOffer ? null : De.ToDateOnly(DueDate),
+            ValidUntil = IsOffer ? De.ToDateOnly(ValidUntil) : null,
+            IntroText = IsOffer ? OrNull(IntroText) : null,
+            OfferId = IsOffer ? null : _offerId,
+            Offer = IsOffer ? null : _offer,
             OrderNumber = OrNull(OrderNumber),
             BuyerReference = OrNull(BuyerReference),
             SellerOrderReference = OrNull(SellerOrderReference),
