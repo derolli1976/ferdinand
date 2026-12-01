@@ -62,6 +62,27 @@ public sealed class PrintAndSentUiTests : AppTestContext
         Assert.Equal(today, DateOnly.FromDateTime(Services.Invoices.Get(id)!.SentAt!.Value.LocalDateTime));
     }
 
+    /// <summary>Zwei Benutzer markieren dieselbe Rechnung: der zweite bekommt einen Hinweis statt „Unerwarteter Fehler“.</summary>
+    [Fact]
+    public void MarkSent_InAnotherSessionMeanwhile_GivesHint_AndRefreshes()
+    {
+        var (main, id) = FinalizedSelected();
+        Ui.DateAnswer = (initial, _, _) =>
+        {
+            Services.Invoices.MarkSent(id, DateTimeOffset.Now); // andere Sitzung, während die Abfrage offen ist
+            return initial;
+        };
+        main.MarkSentCommand.Execute(null);
+        Assert.Contains(Ui.Messages, m => m.StartsWith("INFO: Rechnung RE-P wurde inzwischen in einer anderen Sitzung als versendet markiert."));
+        Assert.Equal("Versendet", main.Invoices.Single(r => r.Summary.Id == id).StatusText);
+
+        // schon vor dem Befehl versendet (Liste veraltet): ohne Datumsabfrage
+        Ui.Messages.Clear();
+        main.Selected = main.Invoices.Single(r => r.Summary.Id == id);
+        main.MarkSentCommand.Execute(null);
+        Assert.DoesNotContain(Ui.Messages, m => m.StartsWith("DATE:"));
+    }
+
     [Fact]
     public void MarkSent_Cancel_OrDateOutOfRange_LeavesInvoiceUnsent()
     {

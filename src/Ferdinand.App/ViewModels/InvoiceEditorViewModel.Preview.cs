@@ -4,6 +4,12 @@ using Ferdinand.Core.Model;
 
 namespace Ferdinand.App.ViewModels;
 
+/// <summary>
+/// Momentaufnahme für die Vorschau: Rechnung, Absendefirma, Briefbogen und Layout – auf dem UI-Thread genommen, damit
+/// ein Firmenwechsel während des Renderns im Hintergrund keine gemischten Angaben ergibt.
+/// </summary>
+public sealed record PreviewInput(Invoice Invoice, SenderCompany Sender, byte[]? Template, Ferdinand.Output.Layout.LayoutConfig Layout);
+
 /// <summary>Ergebnis einer Vorschau: Datei (falls geschrieben) und Probleme, die das Finalisieren verhindern.</summary>
 public sealed record PreviewResult(string? Path, IReadOnlyList<string> LayoutProblems);
 
@@ -52,23 +58,23 @@ public sealed partial class InvoiceEditorViewModel
         return message;
     }
 
-    /// <summary>Momentaufnahme für die Vorschau (kann im Hintergrund gerendert werden).</summary>
-    public Invoice? PreviewSnapshot() => SelectedSender is null ? null : BuildInvoice([]);
+    /// <summary>Momentaufnahme für die Vorschau (UI-Thread; kann danach im Hintergrund gerendert werden).</summary>
+    public PreviewInput? PreviewSnapshot() =>
+        SelectedSender is { } sender ? new PreviewInput(BuildInvoice([]), sender, _template, _layout) : null;
 
     /// <summary>Erzeugt die Vorschau-PDF in einer temporären Datei.</summary>
-    public string? WritePreviewFile(Invoice? snapshot = null) => RenderPreview(snapshot)?.Path;
+    public string? WritePreviewFile(PreviewInput? snapshot = null) => RenderPreview(snapshot)?.Path;
 
     /// <summary>
     /// Rendert die Vorschau (kann im Hintergrund laufen) und liefert die Layoutprobleme (Überlauf, Überlappung);
     /// <paramref name="writeFile"/> = <c>false</c> nur zur Prüfung. Übernehmen mit <see cref="ApplyLayoutProblems"/> (UI-Thread).
     /// </summary>
-    public PreviewResult? RenderPreview(Invoice? snapshot = null, bool writeFile = true)
+    public PreviewResult? RenderPreview(PreviewInput? snapshot = null, bool writeFile = true)
     {
         snapshot ??= PreviewSnapshot();
         if (snapshot is null) return null;
-        var result = SelectedSender is { } sender
-            ? _services.Workflow.Preview(snapshot, sender, _template, _layout)
-            : _services.Workflow.Preview(snapshot);
+        // nur aus der Momentaufnahme lesen – nicht SelectedSender, _template, _layout (können sich inzwischen ändern)
+        var result = _services.Workflow.Preview(snapshot.Invoice, snapshot.Sender, snapshot.Template, snapshot.Layout);
         if (!writeFile) return new PreviewResult(null, result.Blocking);
 
         try

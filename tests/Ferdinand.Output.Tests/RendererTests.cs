@@ -170,6 +170,11 @@ public class RendererTests
         var foreign = other with { Postcode = "1010", City = "Wien", CountryCode = "AT" };
         Assert.Equal("Lieferanschrift: Kunde AG Lager, Hafenstraße 1, 1010 Wien, Österreich",
             InvoicePdfRenderer.DeliveryLine(inv with { DeliveryAddress = foreign }, Sender()));
+
+        // nur die Zusatzzeile weicht ab → andere Anschrift, Zusatz wird gedruckt
+        var line2 = inv.Recipient.Address with { Line2 = "Tor 3" };
+        Assert.Equal("Lieferanschrift: Kunde AG, Tor 3, Kundenweg 5, 54321 Kundenstadt",
+            InvoicePdfRenderer.DeliveryLine(inv with { DeliveryAddress = line2 }, Sender()));
     }
 
     [Fact]
@@ -316,6 +321,15 @@ public class RendererTests
         var ex = Assert.Throws<FileNotFoundException>(() => empty.ResolveTypeface("Arial", false, false));
         Assert.Contains("Keine passende Schrift", ex.Message);
         Assert.Throws<FileNotFoundException>(() => empty.GetFont("arial"));
+    }
+
+    [Fact]
+    public void FontResolver_NamesTheSubstitute_WhenTheChosenFontIsMissing()
+    {
+        var resolver = new WindowsFontResolver(FontDir("verdana", "verdanab", "arial"));
+        Assert.Null(resolver.SubstituteFor("Verdana"));
+        Assert.Equal("Arial", resolver.SubstituteFor("Calibri"));
+        Assert.Equal("Arial", resolver.SubstituteFor("Unbekannt"));
     }
 
 }

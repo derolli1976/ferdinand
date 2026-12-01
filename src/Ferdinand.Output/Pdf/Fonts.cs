@@ -46,6 +46,16 @@ public sealed class WindowsFontResolver : IFontResolver
             $"Keine passende Schrift gefunden: Im Schriftenordner {_fontDir} fehlen alle unterstützten Schriften ({string.Join(", ", Families.Keys)}).");
     }
 
+    /// <summary>
+    /// Familie, die statt <paramref name="familyName"/> verwendet wird (Schrift fehlt auf diesem Rechner oder wird nicht
+    /// unterstützt), oder <c>null</c>, wenn die gewünschte vorhanden ist.
+    /// </summary>
+    public string? SubstituteFor(string familyName)
+    {
+        if (Families.TryGetValue(familyName, out var faces) && Present(faces[0]) is not null) return null;
+        return new[] { Fallback }.Concat(Families.Keys).FirstOrDefault(f => Present(Families[f][0]) is not null);
+    }
+
     private string? Present(string? face) => face is not null && File.Exists(PathOf(face)) ? face : null;
 
     private string PathOf(string face) => Path.Combine(_fontDir, face + ".ttf");

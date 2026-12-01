@@ -94,6 +94,9 @@ public static partial class InvoiceValidator
             Error(nameof(invoice.ServiceDate), "Leistungsdatum oder Leistungszeitraum angeben (§ 14 Abs. 4 Nr. 6 UStG).");
         if (hasPeriod && !isOffer)
         {
+            // PDF zeigte dann nur das Datum, das XML beides – eindeutig nur eines von beiden
+            if (invoice.ServiceDate is not null)
+                Error(nameof(invoice.ServiceDate), "Entweder Leistungsdatum oder Leistungszeitraum angeben, nicht beides.");
             if (invoice.ServicePeriodStart is null || invoice.ServicePeriodEnd is null)
                 Error(nameof(invoice.ServicePeriodStart), "Leistungszeitraum: Beginn und Ende angeben.");
             else if (invoice.ServicePeriodStart > invoice.ServicePeriodEnd)

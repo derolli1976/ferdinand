@@ -84,7 +84,11 @@ public sealed class ZugferdCsharpWriter : IEInvoiceWriter
         // das Pflichtelement ApplicableHeaderTradeDelivery sonst weg, wenn nur ein Leistungszeitraum angegeben ist
         // (Schemafehler, gefunden durch den Integrationstest "zeitraum").
         var ship = inv.DeliveryAddress ?? a;
-        d.ShipTo = new Party { Name = ship.Name, Street = ship.Street, Postcode = ship.Postcode, City = ship.City, Country = Country(ship.CountryCode) };
+        d.ShipTo = new Party
+        {
+            Name = ship.Name, Street = ship.Street, Postcode = ship.Postcode, City = ship.City, Country = Country(ship.CountryCode),
+            AddressLine3 = string.IsNullOrWhiteSpace(ship.Line2) ? null : ship.Line2.Trim(), // wie bei Käufer und Verkäufer
+        };
         if (inv.ServiceDate is { } sd) d.ActualDeliveryDate = Dt(sd);
         if (inv.ServicePeriodStart is { } ps && inv.ServicePeriodEnd is { } pe) d.SetBillingPeriod(Dt(ps), Dt(pe));
 

@@ -49,6 +49,10 @@ public static class InvoicePdfRenderer
         FontSetup.Ensure();
         var warnings = new List<string>();
         var inv = request.Invoice;
+        // Fehlt die eingestellte Schrift auf diesem Rechner, nicht still ausweichen (Hinweis nach dem Finalisieren)
+        if (PdfSharp.Fonts.GlobalFontSettings.FontResolver is WindowsFontResolver fonts
+            && fonts.SubstituteFor(request.Layout.FontFamily) is { } substitute)
+            warnings.Add($"Die Schrift „{request.Layout.FontFamily}“ ist auf diesem Rechner nicht vorhanden – verwendet wurde „{substitute}“.");
 
         var doc = new PdfDocument();
         doc.Info.Title = $"{Title(inv)} {inv.Number}".Trim();
@@ -160,10 +164,11 @@ public static class InvoicePdfRenderer
             rows.Add(new(labels.SellerOrderReference ?? LayoutLabels.DefaultSellerOrderReference, inv.SellerOrderReference, Slot.Left));
         if (!isOffer && inv.Offer is { } offer)
             rows.Add(new(labels.OfferReference ?? LayoutLabels.DefaultOfferReference, offer.Number, Slot.Left));
-        if (!string.IsNullOrWhiteSpace(inv.Recipient.VatId)) rows.Add(new("Ihre USt-IdNr.", inv.Recipient.VatId, Slot.Right));
+        // Nicht steuerbar (Kategorie O): keine USt-IdNr. des Empfängers – wie im XML (BR-O-02)
+        bool notTaxable = inv.Lines.Any(x => x.TaxCategory == TaxCategory.O);
+        if (!notTaxable && !string.IsNullOrWhiteSpace(inv.Recipient.VatId)) rows.Add(new("Ihre USt-IdNr.", inv.Recipient.VatId, Slot.Right));
         if (l.PrintSellerTaxId)
         {
-            bool notTaxable = inv.Lines.Any(x => x.TaxCategory == TaxCategory.O);
             if (!notTaxable && !string.IsNullOrWhiteSpace(r.Sender.VatId))
                 rows.Add(new(labels.SellerVatId ?? LayoutLabels.DefaultSellerVatId, r.Sender.VatId, Slot.Right));
             else if (!string.IsNullOrWhiteSpace(r.Sender.TaxNumber)) rows.Add(new("Unsere Steuernr.", r.Sender.TaxNumber, Slot.Right));
@@ -469,11 +474,12 @@ public static class InvoicePdfRenderer
         if (inv.DeliveryAddress is not { } d) return null;
         var a = inv.Recipient.Address;
         static bool Same(string? x, string? y) => string.Equals((x ?? "").Trim(), (y ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
-        if (Same(d.Name, a.Name) && Same(d.Street, a.Street) && Same(d.Postcode, a.Postcode) && Same(d.City, a.City)
-            && Same(d.CountryCode, a.CountryCode)) return null;
+        if (Same(d.Name, a.Name) && Same(d.Line2, a.Line2) && Same(d.Street, a.Street) && Same(d.Postcode, a.Postcode)
+            && Same(d.City, a.City) && Same(d.CountryCode, a.CountryCode)) return null;
 
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(d.Name)) parts.Add(d.Name.Trim());
+        if (!string.IsNullOrWhiteSpace(d.Line2)) parts.Add(d.Line2.Trim());
         if (!string.IsNullOrWhiteSpace(d.Street)) parts.Add(d.Street.Trim());
         var place = $"{d.Postcode} {d.City}".Trim();
         if (place.Length > 0) parts.Add(place);

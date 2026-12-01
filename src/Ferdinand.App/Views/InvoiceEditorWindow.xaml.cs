@@ -95,9 +95,12 @@ public partial class InvoiceEditorWindow : Window
                 _vm.ApplyLayoutProblems(result.LayoutProblems);
                 if (result.Path is { } path)
                 {
+                    // Scheitert die Anzeige, bleibt die bisherige Vorschau (angezeigt und gemerkt) und die neue Datei
+                    // wird gelöscht – sonst bliebe eine der beiden bis zum nächsten Start liegen
+                    try { await PdfWebView.ShowAsync(Preview, path); }
+                    catch { PreviewFiles.TryDelete(path); throw; }
                     var previous = _currentPreview;
                     _currentPreview = path;
-                    await PdfWebView.ShowAsync(Preview, path);
                     PreviewFiles.TryDelete(previous);
                 }
             }
@@ -114,8 +117,6 @@ public partial class InvoiceEditorWindow : Window
 
         if (_pending) { _pending = false; await RefreshPreviewAsync(); }
     }
-
-    private void CloseClick(object sender, RoutedEventArgs e) => Close();
 
     /// <summary>Druckt die angezeigte Vorschau (Entwurf mit Aufdruck) über den Windows-Druckdialog.</summary>
     private async void PrintClick(object sender, RoutedEventArgs e)

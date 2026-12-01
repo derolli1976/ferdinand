@@ -63,6 +63,14 @@ public class InvoiceValidatorTests
         }));
 
     [Fact]
+    public void ServiceDateAndPeriodTogether_IsAnError() =>
+        AssertIssue(Validate(Invoice() with
+        {
+            ServicePeriodStart = new DateOnly(2026, 11, 1),
+            ServicePeriodEnd = new DateOnly(2026, 11, 30),
+        }), "ServiceDate");
+
+    [Fact]
     public void MoreThanThreeLines() =>
         AssertIssue(Validate(Invoice(Line(1, 1), Line(1, 1), Line(1, 1), Line(1, 1))), "Lines");
 

@@ -45,6 +45,19 @@ public static class TemplateInspector
             return new TemplateCheckResult([text], []);
         }
 
+        try
+        {
+            return Analyze(doc, errors, notes);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // unerwarteter Aufbau (z. B. defekte Verweise): nicht prüfbar – ablehnen statt am Meldungsweg vorbei zu werfen
+            return new TemplateCheckResult([$"Der Briefbogen kann nicht geprüft werden ({ex.Message}).", Hint], []);
+        }
+    }
+
+    private static TemplateCheckResult Analyze(PdfDocument doc, SortedSet<string> errors, List<string> notes)
+    {
         if (doc.PageCount == 0) return new TemplateCheckResult(["Die Datei enthält keine Seite."], []);
         if (doc.PageCount > 1) notes.Add($"Die Datei hat {doc.PageCount} Seiten – verwendet wird nur die erste.");
 

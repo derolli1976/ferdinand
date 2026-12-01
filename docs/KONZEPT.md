@@ -958,6 +958,12 @@ Schätzung 11–17 PT). Das Tutorial-Video pausiert so lange.
 | F4 | **Angebot**: Anlegen, Maske (Gültig bis, Einleitung/Schluss, kein Leistungsdatum), PDF/A ohne XML im selben Layout, Ablage, Status, „Rechnung aus Angebot“, „abgerechnet“ beim Finalisieren der Rechnung, Liste/Filter/Suche/Export, Tests – in zwei Schritten: F4a Abläufe und PDF, F4b Oberfläche (beide erledigt) | 4–6 PT |
 | F5 | Anleitungen, Bildschirmfotos, Version, Prüfliste Terminal Server | 1–2 PT |
 
+**Stand 2026-12-01 (Paket B, Schritt B3):** niedrige Review-Befunde erledigt (Liste in `docs/REVIEW-BEFUNDE.md`),
+ohne Schemaänderung; neu sind u. a. die Prüfung „Leistungsdatum oder Leistungszeitraum, nicht beides“, die
+Zusatzzeile der Lieferanschrift in PDF und XML und der Hinweis bei ersetzter Schrift. Zurückgestellt bleiben u. a. die
+Datenbankzugriffe auf dem UI-Thread. Damit ist Paket B abgeschlossen; nächster Schritt **F5** (Anleitungen,
+Bildschirmfotos, Version, Prüfliste Terminal Server).
+
 **Stand 2026-12-01 (Paket B, Schritt B1):** Review-Befunde 4, 9, 11 und die Freigabe mit Stammdaten erledigt, dazu
 die Punkte 7/8 aus F4b und das Nachspiel aus Paket A (Einzelheiten in `docs/REVIEW-BEFUNDE.md`); Befund 10 entfällt.
 Nächster Schritt **B3** (niedrige Befunde, Umfang wie am 2026-11-30 vorgeschlagen), danach F5.

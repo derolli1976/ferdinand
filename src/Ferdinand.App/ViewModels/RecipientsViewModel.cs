@@ -91,6 +91,9 @@ public sealed partial class RecipientsViewModel : MasterDetailViewModel<Recipien
     {
         if (!Guard.ConfirmLeave(TrySave)) return;
         Selected = null;
+        // ausdrücklich leeren: war schon nichts markiert, ändert „Selected = null“ nichts, und verworfene Eingaben
+        // (Rückfrage mit „Nein“) stünden sonst im neuen Empfänger
+        OnSelectedChanged(null);
         IsNew = true;
     }
 

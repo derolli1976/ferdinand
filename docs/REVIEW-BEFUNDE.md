@@ -2,7 +2,8 @@
 
 Arbeitsliste für die nächste Session. Geprüft wurde der Stand `3aa6fa7` (F3, Version 0.9.0, nicht ausgeliefert). Die
 Befunde 1 und 2 sind mit `1b9526c` behoben, die Befunde 3, 5, 6, 7 und 8 am 2026-11-30 (Paket A), 4, 9, 11 und die
-Freigabe mit Stammdaten am 2026-12-01 (B1); Befund 10 wird nicht umgesetzt. **Offen sind die niedrigen Befunde (B3).** Erledigte Befunde hier streichen; ist die Liste leer, die Datei löschen und die Verweise in `CLAUDE.md` und
+Freigabe mit Stammdaten am 2026-12-01 (B1), die niedrigen am 2026-12-01 (B3); Befund 10 wird nicht umgesetzt.
+**Offen sind nur noch die zurückgestellten Punkte** (siehe unten). Erledigte Befunde hier streichen; ist die Liste leer, die Datei löschen und die Verweise in `CLAUDE.md` und
 `docs/KONZEPT.md` (Kapitel 13) entfernen.
 
 ## Wie geprüft wurde
@@ -110,76 +111,42 @@ Alle Tests grün (1.190, mit Mustang und LocalDB).
 - **10. Release-Pipeline** (Rechte des Jobs, Inno Setup ungeprüft aus Chocolatey, keine Prüfung der ausgelieferten
   EXE): vom Nutzer als überflüssig bewertet.
 
-## Niedrig
+## Erledigt am 2026-12-01 (Paket B, Schritt B3: niedrige Befunde)
 
-### Core, Application, Data (selbst gelesen)
+Alle Tests grün (1.195, mit Mustang und LocalDB).
 
-- **Fingerabdruck über das ganze Modell.** `Fingerprint` ist der Hash der JSON-Form von `Invoice`. Kommt in einer
-  späteren Version eine Eigenschaft hinzu, gelten alle zuvor erteilten Freigaben als verfallen; die
-  Liste zeigt weiter „Freigegeben“, Finalisieren meldet „nach der Freigabe geändert“. Fehlrichtung ist sicher, aber
-  verwirrend – beim Erweitern des Modells bedenken (Hinweis in der Update-Prüfliste oder versionierter
-  Fingerabdruck). F4a hat keine gespeicherte Eigenschaft ergänzt (`Invoice.Offer` ist `JsonIgnore`).
-- **Sicherung vor der SQLite-Migration.** `SqliteDatabase.EnsureCreated` kopiert nur, wenn
-  `ferdinand.db.v<alt>.bak` noch nicht existiert. Bricht das Kopieren ab (Netzlaufwerk), bleibt eine unvollständige
-  Datei, und der nächste Start migriert ohne gültige Sicherung. Abhilfe: in eine Zwischendatei kopieren und
-  umbenennen. Nur gelesen.
+- **Sicherung vor der SQLite-Migration** über eine Zwischendatei (`SqliteDatabase.CopyBackup`) – ein Abbruch hinterlässt
+  keine unvollständige `.bak`.
+- **Fingerabdruck über das ganze Modell:** als Fallstrick in `CLAUDE.md` (neue gespeicherte Eigenschaft an `Invoice`).
+- **„Als versendet markieren“ gleichzeitig:** Hinweis „inzwischen in einer anderen Sitzung …“ und neu laden statt
+  „Unerwarteter Fehler“.
+- **„Neuer Empfänger“** leert die Felder auch, wenn nichts markiert war.
+- **`DemoTitles`** meldet die Titelbeobachtung beim Schließen ab (kein Fensterleck im Demo-Modus).
+- **Vorschau:** scheitert die Anzeige, wird die neue Datei gelöscht und die bisherige bleibt gemerkt; die Momentaufnahme
+  (`PreviewInput`) enthält Firma, Briefbogen und Layout.
+- **„Schließen“ der Maske:** fragte nach „Abbrechen“ ein zweites Mal (nachgestellt: zwei Rückfragen) – der zusätzliche
+  `Close()`-Handler ist entfernt, `IsCancel` schließt das modale Fenster selbst.
+- **Leistungsdatum und Leistungszeitraum zugleich** ist ein Fehler (`InvoiceValidator`).
+- **Kategorie O:** das PDF druckt die USt-IdNr. des Empfängers nicht mehr (wie das XML, BR-O-02).
+- **Zusatzzeile der Lieferanschrift** im Vergleich, im PDF und im XML (`ShipTo`, `LineThree`). Die Maske bietet das
+  Feld nicht an.
+- **Defekter Briefbogen:** `TemplateInspector.Inspect` wirft nie mehr; unerwarteter Aufbau → „kann nicht geprüft
+  werden“ (abgelehnt).
+- **Fehlende Schrift:** Hinweis nach dem Finalisieren, welche Schrift statt der eingestellten verwendet wurde.
+- **ZUGFeRD-Bibliothek, am erzeugten XML geklärt:** reine Fälligkeit ergibt keine leere Beschreibung; die Zusatzzeile
+  der Anschrift steht in `LineThree` (zulässig, von Mustang als gültig geprüft) – bleibt so.
+- **Installer:** `[InstallDelete]` nur, wenn `{app}\Ferdinand.exe` schon existiert (Skript übersetzt, nicht installiert).
+- **`DemoData --sqlserver…`:** nur `(localdb)\…` und Namen aus Buchstaben, Ziffern und `_`.
 
-### App (gemeldet)
+## Zurückgestellt (Entscheidung 2026-11-30)
 
-- Datenbankzugriffe auf dem UI-Thread an häufigen Stellen (`MainViewModel.cs:111–125`, `:166`;
-  `InvoiceEditorWindow.xaml.cs:35–40`): Ist SQL Server nicht erreichbar, friert jedes Aktivieren des Hauptfensters
-  bis zum Verbindungs-Zeitlimit ein; `Audit.Latest` wird bei jeder Suchänderung neu gelesen.
-- „Als versendet markieren“ (`MainViewModel.cs:320`): Markieren zwei Benutzer dieselbe Rechnung, sieht der zweite
-  „Unerwarteter Fehler“, die Liste wird nicht neu geladen. Abhilfe: Ausnahme fangen, Hinweis, `Refresh()`.
-- „Neuer Empfänger“ (`RecipientsViewModel.cs:81–86`): Ist nichts markiert, leert ein zweites „Neu“ nach „Nein“ die
-  Felder nicht; verworfene Werte können im nächsten Empfänger landen. Abhilfe: Felder ausdrücklich leeren wie in
-  `SendersViewModel.New`.
-- `Services/DemoTitles.cs:34`: `AddValueChanged` hält jedes Fenster am Leben (nur Demo-Modus).
-- `InvoiceEditorWindow.xaml.cs:98–101`: Wirft `PdfWebView.ShowAsync`, wird die vorige Vorschaudatei erst beim
-  nächsten Start gelöscht.
-- `InvoiceEditorViewModel.Preview.cs` (`RenderPreview`): Der Hintergrund-Thread liest `SelectedSender`, `_template`
-  und `_layout` live statt aus der Momentaufnahme; bei gleichzeitigem Firmenwechsel kurz falsche Layoutmeldungen.
-- Am laufenden Programm prüfen: Schaltfläche „Schließen“ der Rechnungsmaske hat `IsCancel="True"` und
-  `Click="CloseClick"` zugleich – nach „Abbrechen“ in der Rückfrage vermutlich eine zweite Rückfrage.
-
-### Output (gemeldet)
-
-- Leistungsdatum und Leistungszeitraum zugleich: Der Validator schließt es nicht aus; das PDF zeigt dann nur das
-  Datum, das XML beides (`InvoicePdfRenderer.cs:137`, `ZugferdWriter.cs:88`).
-- „Menge in Stück“ bei gemischten Einheiten (`InvoicePdfRenderer.cs:484`): Die Preisbasis je Zeile ist im PDF nicht
-  erkennbar; das XML ist richtig.
-- Zusatzzeile (`Line2`) der Lieferanschrift erscheint weder im XML noch im PDF; unterscheidet sich die
-  Lieferanschrift nur darin, gilt sie als gleich (`ZugferdWriter.cs:87`, `InvoicePdfRenderer.cs:452`). Ob die Maske
-  das Feld anbietet, ist nicht geprüft.
-- Kategorie O: Das XML lässt die USt-IdNr. des Empfängers weg (BR-O-02), das PDF druckt sie weiter
-  (`InvoicePdfRenderer.cs:147`).
-- Ausnahmen bei defektem Briefbogen laufen am Meldungsweg vorbei: `TemplateInspector.Inspect` sichert nur das
-  Öffnen ab; in `InvoiceWorkflow.CreateDocument` stehen `LoadTemplate` und `Inspect` vor dem `try`.
-- Stiller Schriftersatz (`Pdf/Fonts.cs:36`): Fehlt die eingestellte Schrift auf einem Rechner, wird ohne Hinweis mit
-  Arial gerendert und finalisiert.
-- `PdfDocument` ohne `using` (`InvoicePdfRenderer.cs:51`, `:60`; `PdfASanitizer.cs:29`; `TemplateInspector.cs:38`) –
-  kein Leck, nur Idiomatik.
-- Rechnungsliste: Netto und USt kommen aus dem Rechenkern, Brutto aus der Zusammenfassung; bei Bruttorechnungen mit
-  Rundungsbetrag ist Netto + USt ≠ Brutto (±0,01 €), die Liste hat dafür keine Spalte
-  (`MainViewModel.InvoiceList.cs:33`).
-- Nicht prüfbar ohne Bibliotheksquellen: ob `AddTradePaymentTerms("", due)` bei reiner Fälligkeit ein leeres
-  `ram:Description` erzeugt (`ZugferdWriter.cs:106`); ob `addressLine3: s.Line2` in `LineThree` statt `LineTwo`
-  landet (`:58`).
-
-### Tools und Installer (gemeldet)
-
-- `installer/Ferdinand.iss:107`: `[InstallDelete]` mit `{app}\*.dll` löscht bei Neuinstallation in einen vorhandenen
-  Ordner alle DLLs. Abhilfe: nur, wenn `{app}\Ferdinand.exe` schon existiert.
-- `tools/TutorialBuild/Aufnahme.cs`: Bei Strg+C läuft `finally` nicht – Demo-App, `subst`-Zuordnung und der
-  ffmpeg-Rekorder bleiben. Abhilfe: `Console.CancelKeyPress`/`ProcessExit`, Kindprozesse in ein Job-Objekt.
-- `tools/TutorialBuild/Bediener.cs:239`, `:89`: Tastatureingaben ohne Prüfung des Vordergrundfensters.
-- `tools/TutorialBuild/Stimmen.cs:65`: Der Fehlertext des Dienstes wird ungefiltert ausgegeben; bei 401/403 besser
-  eine feste Meldung. Der eigene Code gibt den Schlüssel nirgends aus.
-- `tools/TutorialBuild`: Pfade aus Drehbuch, Kommandozeile und `sitzung.json` ungeprüft (`Program.cs:91`,
-  `Schnitt.cs:100`, `Drehbuch.cs:98`, `Aufnahme.cs:36`); ffmpeg ohne `-nostdin` und Zeitlimit (`Umgebung.cs:45–58`).
-- `tools/DemoData/Program.cs:37`, `:86`: `--sqlserver` legt eine Datenbank an und löscht sie ohne Schutz vor einem
-  Tippfehler. Abhilfe: nur `(localdb)\…` zulassen, Namen prüfen.
-- `tools/DocBuild/screenshots.ps1:116`: beendet jede laufende `Ferdinand`-Instanz ohne Rückfrage.
+- Datenbankzugriffe auf dem UI-Thread (`MainViewModel`, Entprellung der Maske): großer Umbau.
+- „Menge in Stück“ bei gemischten Einheiten (Preisbasis je Zeile im PDF nicht erkennbar; XML richtig).
+- Rechnungsliste: Netto + USt ≠ Brutto bei Bruttorechnungen mit Rundung (±0,01 €).
+- `PdfDocument` ohne `using` (nur Idiomatik).
+- `tools/DocBuild/screenshots.ps1` beendet laufende Instanzen ohne Rückfrage.
+- `tools/TutorialBuild` (Strg+C, Vordergrundfenster, Fehlertexte des Dienstes, ungeprüfte Pfade, ffmpeg ohne
+  Zeitlimit): bis V3.
 
 ## Ohne Befund
 

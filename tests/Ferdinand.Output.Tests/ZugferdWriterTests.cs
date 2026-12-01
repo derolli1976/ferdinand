@@ -124,6 +124,17 @@ public class ZugferdWriterTests
     }
 
     [Fact]
+    public void DeliveryAddress_Line2_IsWritten_LikeBuyerAndSeller()
+    {
+        var inv = All().First().Invoice with
+        {
+            DeliveryAddress = new Address { Name = "Lager", Line2 = "Tor 3", Street = "Hof 1", Postcode = "11111", City = "Woanders" },
+        };
+        var shipTo = Xml(inv).Descendants(Ram + "ShipToTradeParty").Single();
+        Assert.Equal("Tor 3", shipTo.Descendants(Ram + "LineThree").Single().Value);
+    }
+
+    [Fact]
     public void ExemptionReason_And_Code_AreWritten()
     {
         var x = Xml(All().Single(c => c.Name == "reverse_charge").Invoice);

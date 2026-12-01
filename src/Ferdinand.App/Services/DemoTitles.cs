@@ -29,8 +29,12 @@ internal static class DemoTitles
             return;
         }
         Apply(window);
-        // Titel, die erst nach dem Laden gesetzt werden
-        DependencyPropertyDescriptor.FromProperty(Window.TitleProperty, typeof(Window)).AddValueChanged(window, (_, _) => Apply(window));
+        // Titel, die erst nach dem Laden gesetzt werden. AddValueChanged hält das Fenster fest (statischer
+        // Descriptor) – darum beim Schließen wieder abmelden, sonst bliebe jedes Fenster im Speicher.
+        var descriptor = DependencyPropertyDescriptor.FromProperty(Window.TitleProperty, typeof(Window));
+        EventHandler changed = (_, _) => Apply(window);
+        descriptor.AddValueChanged(window, changed);
+        window.Closed += (_, _) => descriptor.RemoveValueChanged(window, changed);
     }
 
     private static void Apply(Window window)

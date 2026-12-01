@@ -410,7 +410,8 @@
             <Button Content="Speichern und schließen" Command="{Binding SaveAndCloseCommand}" />
             <Button Content="{Binding FinalizeButtonText}" Style="{StaticResource Primary}" Command="{Binding FinalizeInvoiceCommand}"
                     AutomationProperties.Name="{Binding FinalizeButtonText}" ToolTip="{Binding FinalizeButtonToolTip}" />
-            <Button Content="Schließen" IsCancel="True" Click="CloseClick" />
+            <!-- IsCancel schließt das modale Fenster selbst; ein zusätzliches Close() im Click fragte doppelt nach -->
+            <Button Content="Schließen" IsCancel="True" />
         </StackPanel>
     </Grid>
 </Window>

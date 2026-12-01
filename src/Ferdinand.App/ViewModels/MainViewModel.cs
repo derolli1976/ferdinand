@@ -432,9 +432,11 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(SelectedCanMarkSent))]
     private void MarkSent()
     {
-        if (Selected is null) return;
-        var invoice = _services.Invoices.Get(Selected.Summary.Id);
-        if (invoice?.FinalizedAt is not { } finalizedAt) return;
+        if (Selected is not { } row) return;
+        var invoice = _services.Invoices.Get(row.Summary.Id);
+        if (invoice is null) { ReportDeleted(row); return; }
+        if (invoice.Status == InvoiceStatus.Sent) { ReportAlreadySent(row); return; }
+        if (invoice.FinalizedAt is not { } finalizedAt) return;
         var today = DateOnly.FromDateTime(DateTime.Today);
         var first = DateOnly.FromDateTime(finalizedAt.LocalDateTime);
         var date = _ui.AskDate("Als versendet markieren",
@@ -445,7 +447,16 @@ public sealed partial class MainViewModel : ObservableObject
             _ui.Error($"Das Versanddatum muss zwischen {De.Date(first)} ({(Selected.IsOffer ? "Erstellung" : "Finalisierung")}) und {De.Date(today)} liegen.");
             return;
         }
-        _services.Invoices.MarkSent(Selected.Summary.Id, SentAt(date.Value, today, finalizedAt));
+        // Während der Rückfrage kann eine andere Sitzung schon markiert haben (MarkSent prüft den Status)
+        try { _services.Invoices.MarkSent(row.Summary.Id, SentAt(date.Value, today, finalizedAt)); }
+        catch (InvalidOperationException) { ReportAlreadySent(row); return; }
+        Refresh();
+    }
+
+    /// <summary>Inzwischen in einer anderen Sitzung als versendet markiert: Hinweis, Liste neu laden.</summary>
+    private void ReportAlreadySent(InvoiceRow row)
+    {
+        _ui.Info($"{row.Label} wurde inzwischen in einer anderen Sitzung als versendet markiert. Die Liste wird aktualisiert.");
         Refresh();
     }
 

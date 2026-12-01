@@ -103,11 +103,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [InstallDelete]
 ; Bibliotheken einer älteren Version entfernen (self-contained: neue Laufzeit, ggf. andere Dateinamen).
-; ferdinand.settings.json bleibt erhalten.
-Type: files; Name: "{app}\*.dll"
+; ferdinand.settings.json bleibt erhalten. Nur bei einem Update (Ferdinand.exe liegt schon im Ordner) – sonst
+; würde eine Installation in einen vorhandenen fremden Ordner dessen DLLs löschen.
+Type: files; Name: "{app}\*.dll"; Check: IsFerdinandFolder
 ; Anleitungen und SQL-Skripte werden jedes Mal neu installiert
-Type: files; Name: "{app}\Hilfe\*.pdf"
-Type: files; Name: "{app}\SQL\*.sql"
+Type: files; Name: "{app}\Hilfe\*.pdf"; Check: IsFerdinandFolder
+Type: files; Name: "{app}\SQL\*.sql"; Check: IsFerdinandFolder
 ; Verknüpfungen älterer Versionen („Ferdinand“) entfernen: Windows unterscheidet bei Dateinamen nicht zwischen Groß-
 ; und Kleinschreibung, ohne Löschen bliebe die alte Schreibweise stehen. Danach legt [Icons] „FERDInAND“ neu an.
 Type: files; Name: "{autoprograms}\Ferdinand.lnk"
@@ -139,6 +140,12 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 // AppId – „Nur für mich“ unter HKCU, „Für alle Benutzer“ unter HKLM (64 Bit).
 const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{#AppGuid}}_is1';
+
+// [InstallDelete]: nur aufräumen, wenn im Zielordner schon Ferdinand installiert ist (Update)
+function IsFerdinandFolder: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\Ferdinand.exe'));
+end;
 
 function FindInstall(RootKey: Integer; var Location, Version: String): Boolean;
 begin

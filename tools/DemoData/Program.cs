@@ -72,11 +72,20 @@ switch (args)
         return 1;
 }
 
-static string Cs(string server, string database) =>
-    new SqlServerConnection(server, database, SqlServerEncryption.None).ToConnectionString();
+// Schutz vor Tippfehlern: Die SQL-Server-Varianten legen Datenbanken an und löschen sie – nur LocalDB und einfache
+// Namen (der Name steht auch wörtlich in CREATE/DROP DATABASE)
+static string Cs(string server, string database)
+{
+    if (!server.StartsWith(@"(localdb)\", StringComparison.OrdinalIgnoreCase))
+        throw new ArgumentException($"Nur LocalDB-Server sind erlaubt (z. B. (localdb)\\MSSQLLocalDB), nicht „{server}“.");
+    if (database != "master" && (database.Length == 0 || !database.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')))
+        throw new ArgumentException($"Ungültiger Datenbankname „{database}“ (nur Buchstaben, Ziffern und _).");
+    return new SqlServerConnection(server, database, SqlServerEncryption.None).ToConnectionString();
+}
 
 static void Drop(string server, string database)
 {
+    _ = Cs(server, database); // prüft Server und Namen, der unten wörtlich im SQL steht
     SqlConnection.ClearAllPools();
     using var master = new SqlConnection(Cs(server, "master"));
     master.Open();

@@ -34,13 +34,13 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Dokumenttyp. F1 (Layout), F2 (Schemaversion 8), F3 (Prüfablauf) und **F4a** (Angebot: Abläufe, PDF/A ohne XML,
   Ablage, Rechnung aus Angebot) und **F4b** (Oberfläche: gemeinsame Liste mit Spalte und Filter „Belegart“,
   Angebotsmaske, Befehle, Export, Demodaten; Konzept 7.4) umgesetzt, Version 0.9.0 (nicht ausgeliefert); von Paket B
-  der Review-Befunde ist **B1** erledigt (Befunde 4, 9, 11, Freigabe mit Stammdaten), **nächster Schritt B3** (niedrige
-  Befunde), dann F5. Befund 10 (Release-Pipeline) entfällt. Zurückgestellt auf Wunsch des Nutzers: Anleitungen und
+  der Review-Befunde sind **B1** und **B3** erledigt (Paket B abgeschlossen), **nächster Schritt F5**. Befund 10
+  (Release-Pipeline) entfällt; zurückgestellte Punkte stehen in `docs/REVIEW-BEFUNDE.md`. Zurückgestellt auf Wunsch des Nutzers: Anleitungen und
   Bildschirmfotos (Layout-Editor, Maske mit Auftragsnummer und Prüfbereich, Einrichtung mit `ferdinand-update-v8.sql`)
   – vor dem Release in F5 nachziehen. Kundendokumente nie ins Repo einchecken.
 - **Code-Review vom 2026-11-29** (Stand F3): Behoben sind die beiden hohen Befunde (`1b9526c`) und am 2026-11-30 fünf
   mittlere (Paket A: Befunde 3, 5, 6, 7, 8; `7e0217a`). **Alle weiteren Befunde stehen in `docs/REVIEW-BEFUNDE.md`** –
-  am Sessionstart lesen, Erledigtes dort streichen. Reihenfolge (vom Nutzer bestätigt): F4b (erledigt), dann Paket B vor F5
+  am Sessionstart lesen, Erledigtes dort streichen. Reihenfolge (vom Nutzer bestätigt): F4b und Paket B (erledigt), dann F5
   (Befunde 11, 9, 10, 4 und die niedrigen). Für Paket B entschieden: Vorgabedatei unter `%ProgramData%` im Programm
   prüfen (Besitzer Administratoren/SYSTEM); geänderte Bankverbindung oder Steuerdaten der Absendefirma setzen ihre
   freigegebenen Rechnungen auf „zur Prüfung“ zurück. Der Probelauf der Release-Action auf `7e0217a` war grün.
@@ -100,6 +100,10 @@ dotnet run --project tools/TutorialBuild            # Tutorial-Video (docs/tutor
   einer Rechnung) wird nur beim Lesen ergänzt (`InvoiceMapping.SelectWithOffer`) und nicht gespeichert – wer eine
   Rechnung aus Feldern neu aufbaut (Maske), muss `OfferId` und `Offer` übernehmen, sonst fehlt der Bezug auf PDF und
   im XML. Angebots-PDFs prüft Mustang nur als PDF/A (`PdfACompliant`); als E-Rechnung sind sie absichtlich ungültig.
+- **Neue gespeicherte Eigenschaft an `Invoice`** ändert den Fingerabdruck (`InvoiceRepository.Fingerprint`, JSON des
+  ganzen Modells): Nach dem Update gelten alle erteilten Freigaben als „nach der Freigabe geändert“, die Liste zeigt
+  aber weiter „Freigegeben“. Vor einer solchen Änderung mit dem Nutzer klären (Hinweis im Release oder Eigenschaft
+  aus dem Fingerabdruck nehmen wie `Invoice.Offer`).
 - **Datenbankschema (SQLite):** Die Struktur einer neuen Datenbank ist per `SchemaCompatibilityTests` gegen
   `tests/Ferdinand.Data.Tests/schema-v8.txt` fixiert. Jede Schemaänderung braucht eine neue Version, eine Migration in
   `SqliteDatabase.EnsureCreated` (vorher Sicherung `ferdinand.db.v<alt>.bak`) und eine neue Momentaufnahme.

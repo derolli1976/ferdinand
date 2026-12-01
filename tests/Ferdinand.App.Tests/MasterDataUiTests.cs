@@ -33,6 +33,20 @@ public sealed class MasterDataUiTests : AppTestContext
     // ------------------------------------------------------------------ Speichern: prüfen und bereinigen
 
     [Fact]
+    public void Recipients_NewAgain_AfterDiscarding_StartsEmpty()
+    {
+        var vm = new RecipientsViewModel(Services, Ui);
+        vm.NewCommand.Execute(null);
+        vm.Name = "Verworfen GmbH";
+        vm.City = "Nirgendwo";
+        Ui.AskAnswer = false; // „Nein“: nicht speichern
+        vm.NewCommand.Execute(null);
+        Assert.Equal("", vm.Name);
+        Assert.Equal("", vm.City);
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
     public void Recipients_Save_CleansControlCharacters()
     {
         var vm = new RecipientsViewModel(Services, Ui);

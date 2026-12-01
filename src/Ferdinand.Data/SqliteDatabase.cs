@@ -61,6 +61,25 @@ public sealed class SqliteDatabase : Database
     private string BackupPath(long version) => $"{FilePath}.v{version}.bak";
 
     /// <summary>
+    /// Sicherung über eine Zwischendatei: Bricht das Kopieren ab (z. B. Netzlaufwerk weg), bleibt keine unvollständige
+    /// <c>.bak</c> zurück, die beim nächsten Start als gültige Sicherung gälte (die Migration liefe dann ohne Sicherung).
+    /// </summary>
+    private void CopyBackup(string target)
+    {
+        var temp = $"{target}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.Copy(FilePath, temp);
+            File.Move(temp, target, overwrite: false);
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // ursprünglichen Fehler melden
+        }
+    }
+
+    /// <summary>
     /// Legt das Schema in einer neuen, leeren Datei an. Eine Datenbank mit Schemaversion 4 (Ferdinand 0.3.0), 5, 6 oder 7
     /// (0.5.1–0.8.x) wird nach einer Sicherungskopie (<c>ferdinand.db.v&lt;alt&gt;.bak</c>, z. B. <see cref="BackupPathV7"/>) auf
     /// <see cref="SqliteSchema.Version"/> umgestellt. Jede andere Version sowie der WAL-Modus werden abgelehnt.
@@ -90,7 +109,7 @@ public sealed class SqliteDatabase : Database
         if (version == SqliteSchema.Version) return;
 
         // Umstellung einer vorhandenen Datenbank: vorher kopieren; eine vorhandene Sicherung bleibt unverändert
-        if (version != 0 && !File.Exists(BackupPath(version))) File.Copy(FilePath, BackupPath(version));
+        if (version != 0 && !File.Exists(BackupPath(version))) CopyBackup(BackupPath(version));
 
         using var tx = connection.BeginTransaction(deferred: false);
         connection.Execute(version switch
