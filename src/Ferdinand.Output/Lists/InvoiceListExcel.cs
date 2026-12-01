@@ -7,7 +7,7 @@ namespace Ferdinand.Output.Lists;
 
 /// <summary>
 /// Rechnungsliste als Excel-Datei (.xlsx, Open XML SDK). Datum und Beträge sind echte Werte (rechnen, filtern);
-/// Kopfzeile fixiert und mit Autofilter, darunter eine Summenzeile mit Formeln (nur Rechnungen, ohne Angebote).
+/// Kopfzeile fixiert und mit Autofilter, darunter eine Summenzeile mit Formeln (ohne Angebote: Belegart ≠ „Angebot“).
 /// </summary>
 public static class InvoiceListExcel
 {
@@ -16,10 +16,10 @@ public static class InvoiceListExcel
     // Zellformate (Index in CellFormats)
     private const uint StyleText = 0, StyleHeader = 1, StyleDate = 2, StyleMoney = 3, StyleMoneyBold = 4, StyleBold = 5, StyleTitle = 6;
 
-    private static readonly double[] Widths = [16, 11, 26, 12, 14, 12, 36, 13, 12, 13, 13, 20, 13];
+    private static readonly double[] Widths = [16, 26, 12, 14, 12, 36, 13, 12, 13, 13, 20, 13];
 
     /// <summary>Spalte „Belegart“ (Bedingung der Summen) und letzte Spalte.</summary>
-    private const string TypeColumn = "B", LastColumn = "M";
+    private const string TypeColumn = "B", LastColumn = "L";
 
     public static byte[] Create(IReadOnlyList<InvoiceListEntry> entries, InvoiceListInfo info)
     {
@@ -41,11 +41,12 @@ public static class InvoiceListExcel
             {
                 r++;
                 data.Append(Row(r,
-                    Text("A", r, e.Number), Text("B", r, e.DocumentType), Text("C", r, e.Kind), Date("D", r, e.InvoiceDate),
-                    Text("E", r, e.Sender), Text("F", r, e.CustomerNumber ?? ""), Text("G", r, e.Recipient),
-                    Money("H", r, e.Net), Money("I", r, e.Tax), Money("J", r, e.Gross),
-                    Text("K", r, e.Status), Text("L", r, e.Note),
-                    e.SentAt is { } sent ? Date("M", r, sent) : Text("M", r, "")));
+                    // Angebote immer mit genau diesem Text – die Summenformel schließt ihn aus
+                    Text("A", r, e.Number), Text("B", r, e.IsOffer ? InvoiceListFormat.OfferType : e.Kind), Date("C", r, e.InvoiceDate), Text("D", r, e.Sender),
+                    Text("E", r, e.CustomerNumber ?? ""), Text("F", r, e.Recipient),
+                    Money("G", r, e.Net), Money("H", r, e.Tax), Money("I", r, e.Gross),
+                    Text("J", r, e.Status), Text("K", r, e.Note),
+                    e.SentAt is { } sent ? Date("L", r, sent) : Text("L", r, "")));
             }
 
             var last = r;
@@ -54,9 +55,9 @@ public static class InvoiceListExcel
             data.Append(Row(sumRow,
                 // in Spalte A: der Text läuft über die leeren Zellen bis vor die Beträge
                 Text("A", sumRow, InvoiceListFormat.SumLabel(entries), StyleBold),
-                Sum("H", sumRow, last, invoices.Sum(e => e.Net)),
-                Sum("I", sumRow, last, invoices.Sum(e => e.Tax)),
-                Sum("J", sumRow, last, invoices.Sum(e => e.Gross))));
+                Sum("G", sumRow, last, invoices.Sum(e => e.Net)),
+                Sum("H", sumRow, last, invoices.Sum(e => e.Tax)),
+                Sum("I", sumRow, last, invoices.Sum(e => e.Gross))));
 
             var worksheet = new Worksheet(
                 new SheetViews(new SheetView(
@@ -109,12 +110,12 @@ public static class InvoiceListExcel
         StyleIndex = StyleMoney,
     };
 
-    /// <summary>Summe einer Betragsspalte über die Rechnungen (Angebote zählen nicht, auch nach Änderungen in Excel).</summary>
+    /// <summary>Summe einer Betragsspalte ohne Angebote (Belegart ≠ „Angebot“, gilt auch nach Änderungen in Excel).</summary>
     private static Cell Sum(string col, uint row, uint lastDataRow, decimal value) => new()
     {
         CellReference = col + row,
         CellFormula = lastDataRow > HeaderRow
-            ? new CellFormula($"SUMIF({TypeColumn}{HeaderRow + 1}:{TypeColumn}{lastDataRow},\"{InvoiceListFormat.InvoiceType}\",{col}{HeaderRow + 1}:{col}{lastDataRow})")
+            ? new CellFormula($"SUMIF({TypeColumn}{HeaderRow + 1}:{TypeColumn}{lastDataRow},\"<>{InvoiceListFormat.OfferType}\",{col}{HeaderRow + 1}:{col}{lastDataRow})")
             : null,
         CellValue = new CellValue(value),
         StyleIndex = StyleMoneyBold,

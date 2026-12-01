@@ -7,14 +7,11 @@ namespace Ferdinand.Output.Lists;
 /// Summen stimmen (wie die offene Summe in der Statusleiste). Angebote stehen in der Liste, zählen aber nicht zu den
 /// Summen.
 /// </summary>
+/// <param name="Kind">Spalte „Belegart“: Rechnung, „Korrektur zu …“, „Storno zu …“ bzw. <see cref="InvoiceListFormat.OfferType"/>.</param>
 /// <param name="Note">Vermerk: Korrekturstand einer Rechnung (z. B. „storniert“) bzw. Stand eines Angebots (z. B. „angenommen“).</param>
 public sealed record InvoiceListEntry(
     string Number, string Kind, DateOnly InvoiceDate, string Sender, string? CustomerNumber, string Recipient,
-    decimal Net, decimal Tax, decimal Gross, string Status, string Note, DateOnly? SentAt, bool IsOffer = false)
-{
-    /// <summary>Spalte „Belegart“.</summary>
-    public string DocumentType => IsOffer ? InvoiceListFormat.OfferType : InvoiceListFormat.InvoiceType;
-}
+    decimal Net, decimal Tax, decimal Gross, string Status, string Note, DateOnly? SentAt, bool IsOffer = false);
 
 /// <summary>Kopfangaben der Liste: Titel, Filterbeschreibung, Erstellungszeitpunkt.</summary>
 /// <param name="Demo">Demo-Modus: Titel mit „DEMO“, in der PDF zusätzlich das Wasserzeichen.</param>
@@ -33,12 +30,12 @@ internal static class InvoiceListFormat
     public static string Euro(decimal value) => value.ToString("N2", Culture) + " €";
     public static string Date(DateOnly? value) => value?.ToString("dd.MM.yyyy", Culture) ?? "";
 
-    /// <summary>Belegarten in der Spalte „Belegart“ (die Summen in Excel zählen nur <see cref="InvoiceType"/>).</summary>
-    public const string InvoiceType = "Rechnung", OfferType = "Angebot";
+    /// <summary>Belegart eines Angebots in der Spalte „Belegart“ (die Summen in Excel zählen alle übrigen Zeilen).</summary>
+    public const string OfferType = "Angebot";
 
     /// <summary>Spaltenköpfe (Excel und PDF).</summary>
     public static readonly string[] Headers =
-        ["Nummer", "Belegart", "Art", "Datum", "Firma", "Kundennr.", "Empfänger", "Netto", "USt", "Brutto", "Status", "Vermerk", "Versendet am"];
+        ["Nummer", "Belegart", "Datum", "Firma", "Kundennr.", "Empfänger", "Netto", "USt", "Brutto", "Status", "Vermerk", "Versendet am"];
 
     /// <summary>Text der Summenzeile, z. B. „Summe (3 Rechnungen, ohne 2 Angebote)“.</summary>
     public static string SumLabel(IReadOnlyList<InvoiceListEntry> entries)

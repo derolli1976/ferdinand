@@ -290,8 +290,8 @@
                             <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold" /></Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="Belegart" local:ListColumn.Key="document_type" Binding="{Binding DocumentType}" Width="Auto" MinWidth="32" />
-                    <DataGridTextColumn Header="Art" local:ListColumn.Key="kind" Binding="{Binding Kind}" Width="220" MinWidth="32">
+                    <!-- Belegart: Rechnung, Korrektur/Storno mit Bezug, Angebot -->
+                    <DataGridTextColumn Header="Belegart" local:ListColumn.Key="kind" Binding="{Binding Kind}" Width="220" MinWidth="32">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />

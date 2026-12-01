@@ -22,11 +22,12 @@ public sealed class ColumnsUiTests : AppTestContext
     // ------------------------------------------------------------------ Katalog und Bereinigung
 
     [Fact]
-    public void Default_ShowsTheColumnsOfVersion07_AndDocumentType_InTheirOrder()
+    public void Default_ShowsTheColumnsOfVersion07_InTheirOrder()
     {
-        Assert.Equal(["number", "document_type", "kind", "date", "sender", "recipient", "amount", "status", "sent_at", "last_edited"],
+        Assert.Equal(["number", "kind", "date", "sender", "recipient", "amount", "status", "sent_at", "last_edited"],
                      Visible(InvoiceListColumns.Default));
-        Assert.Equal(24, InvoiceListColumns.All.Count); // ab 0.9 mit „Unsere Auftragsnr.“, „Belegart“ und „Gültig bis“
+        Assert.Equal(23, InvoiceListColumns.All.Count); // ab 0.9 mit „Unsere Auftragsnr.“ und „Gültig bis“
+        Assert.Equal("Belegart", InvoiceListColumns.Get("kind").Header); // bis 0.8 „Art“; gespeicherte Einstellungen bleiben gültig
         Assert.Equal(InvoiceListColumns.All.Count, InvoiceListColumns.All.Select(c => c.Key).Distinct().Count());
     }
 
@@ -45,7 +46,7 @@ public sealed class ColumnsUiTests : AppTestContext
 
         Assert.Equal(InvoiceListColumns.All.Count, result.Count);
         Assert.Equal(new ColumnSetting("amount", true, 150), result[0]);
-        Assert.Equal(["number", "document_type", "kind", "date", "sender"], Keys(result).SkipWhile(k => k != "number").Take(5));
+        Assert.Equal(["number", "kind", "date", "sender", "recipient"], Keys(result).SkipWhile(k => k != "number").Take(5));
         Assert.Equal("status", result[1].Key);              // fehlte: direkt hinter seinem Vorgänger „Betrag“
         Assert.True(result.Single(c => c.Key == "number").Visible);
         Assert.Equal(new ColumnSetting("due_date", true), result.Single(c => c.Key == "due_date"));
@@ -102,7 +103,7 @@ public sealed class ColumnsUiTests : AppTestContext
         dialog.Selected = dialog.Items.Single(i => i.Key == "amount");
         dialog.MoveUpCommand.Execute(null);
         dialog.MoveUpCommand.Execute(null);
-        Assert.Equal(["number", "document_type", "kind", "date", "amount", "sender"], Keys(dialog.Result).Take(6));
+        Assert.Equal(["number", "kind", "date", "amount", "sender"], Keys(dialog.Result).Take(5));
 
         dialog.Selected = dialog.Items[^1];
         Assert.False(dialog.MoveDownCommand.CanExecute(null));

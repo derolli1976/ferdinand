@@ -10,13 +10,14 @@ public sealed record InvoiceRow(InvoiceSummary Summary, string SenderName)
     public string Number => Summary.Number ?? "–";
     /// <summary>Angebot (Belegart <see cref="Core.Model.DocumentType.Offer"/>) statt Rechnung.</summary>
     public bool IsOffer => Summary.IsOffer;
-    /// <summary>Spalte „Belegart“: „Rechnung“ oder „Angebot“.</summary>
+    /// <summary>„Rechnung“ oder „Angebot“ (für Meldungen; Korrekturen zählen als Rechnung).</summary>
     public string DocumentType => IsOffer ? CorrectionTexts.Offer : "Rechnung";
     /// <summary>Belegart in Meldungen, z. B. „Angebot AN-1“ bzw. „Rechnung RE-1“ (Korrekturen eingeschlossen).</summary>
     public string Label => $"{DocumentType} {Number}";
     public string Date => De.Date(Summary.InvoiceDate);
     public string Recipient => Summary.RecipientName;
     public string Amount => De.Euro(Summary.GrossTotal);
+    /// <summary>Spalte „Belegart“: Rechnung, „Korrektur zu …“, „Storno zu …“ oder Angebot.</summary>
     public string Kind => IsOffer ? CorrectionTexts.Offer
         : CorrectionTexts.Short(Summary.Kind, Summary.IsCancellation) + (Summary.CorrectedInvoiceNumber is { Length: > 0 } n ? $" zu {n}" : "");
     /// <summary>Status für das farbige Etikett (Entwurf grau, Finalisiert/Erstellt blau, Versendet grün).</summary>

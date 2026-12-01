@@ -190,7 +190,7 @@ public sealed class OfferUiTests : AppTestContext
         var entries = Main().ListEntries();
         Assert.Equal(2, entries.Count);
         var offerEntry = Assert.Single(entries, e => e.IsOffer);
-        Assert.Equal("Angebot", offerEntry.DocumentType);
+        Assert.Equal("Angebot", offerEntry.Kind);
         Assert.Equal("Erstellt", offerEntry.Status);
         Assert.Single(entries, e => !e.IsOffer);
     }

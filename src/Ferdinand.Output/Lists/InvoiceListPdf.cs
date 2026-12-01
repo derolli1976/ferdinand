@@ -22,11 +22,11 @@ public static class InvoiceListPdf
     private static readonly XColor RowSeparator = XColor.FromArgb(0xE3, 0xE7, 0xEC);
 
     // Spaltenbreiten in mm (Summe = 273 = Seitenbreite − Ränder); rechtsbündig: Beträge
-    private static readonly double[] Widths = [23, 15, 37, 16, 15, 17, 32, 18, 15, 19, 16, 28, 22];
+    private static readonly double[] Widths = [23, 40, 16, 16, 17, 39, 18, 15, 19, 16, 28, 26];
 
     /// <summary>Spalte „Netto“: die Summenzeile beschriftet die leeren Spalten davor (rechtsbündig).</summary>
-    private const int FirstAmountColumn = 7;
-    private static readonly bool[] Right = [false, false, false, false, false, false, false, true, true, true, false, false, false];
+    private const int FirstAmountColumn = 6;
+    private static readonly bool[] Right = [false, false, false, false, false, false, true, true, true, false, false, false];
 
     public static byte[] Create(IReadOnlyList<InvoiceListEntry> entries, InvoiceListInfo info)
     {
@@ -68,7 +68,7 @@ public static class InvoiceListPdf
                 var e = entries[index];
                 DrawRow(g,
                 [
-                    e.Number, e.DocumentType, e.Kind, InvoiceListFormat.Date(e.InvoiceDate), e.Sender, e.CustomerNumber ?? "", e.Recipient,
+                    e.Number, e.Kind, InvoiceListFormat.Date(e.InvoiceDate), e.Sender, e.CustomerNumber ?? "", e.Recipient,
                     InvoiceListFormat.Euro(e.Net), InvoiceListFormat.Euro(e.Tax), InvoiceListFormat.Euro(e.Gross),
                     e.Status, e.Note, InvoiceListFormat.Date(e.SentAt),
                 ], regular, y);
@@ -84,7 +84,7 @@ public static class InvoiceListPdf
                 Draw(g, InvoiceListFormat.SumLabel(entries), bold, Margin, y, Widths.Take(FirstAmountColumn).Sum() - 3, XStringAlignment.Far);
                 DrawRow(g,
                 [
-                    "", "", "", "", "", "", "",
+                    "", "", "", "", "", "",
                     InvoiceListFormat.Euro(invoices.Sum(e => e.Net)), InvoiceListFormat.Euro(invoices.Sum(e => e.Tax)),
                     InvoiceListFormat.Euro(invoices.Sum(e => e.Gross)), "", "", "",
                 ], bold, y);

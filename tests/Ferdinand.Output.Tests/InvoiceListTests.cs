@@ -30,16 +30,17 @@ public class InvoiceListTests
         Assert.Contains("Status: Finalisiert", Text("A2"));
         Assert.Equal("Nummer", Text("A4"));
         Assert.Equal("Belegart", Text("B4"));
-        Assert.Equal("Kundennr.", Text("F4"));
+        Assert.Equal("Kundennr.", Text("E4"));
         Assert.Equal("RE-1", Text("A5"));
         Assert.Equal("Rechnung", Text("B5"));
-        Assert.Equal(new DateTime(2026, 11, 21).ToOADate().ToString(System.Globalization.CultureInfo.InvariantCulture), Text("D5"));
-        Assert.Equal("119", Text("J5"));
-        Assert.Equal("-23.80", Text("J6"));
-        Assert.Equal("SUMIF(B5:B6,\"Rechnung\",J5:J6)", cells["J8"].CellFormula!.Text);
-        Assert.Equal("95.20", Text("J8"));
+        Assert.Equal("Korrektur zu RE-1", Text("B6"));
+        Assert.Equal(new DateTime(2026, 11, 21).ToOADate().ToString(System.Globalization.CultureInfo.InvariantCulture), Text("C5"));
+        Assert.Equal("119", Text("I5"));
+        Assert.Equal("-23.80", Text("I6"));
+        Assert.Equal("SUMIF(B5:B6,\"<>Angebot\",I5:I6)", cells["I8"].CellFormula!.Text);
+        Assert.Equal("95.20", Text("I8"));
         Assert.Equal("Summe (2 Rechnungen)", Text("A8"));
-        Assert.Equal("A4:M6", sheet.Descendants<AutoFilter>().Single().Reference!.Value);
+        Assert.Equal("A4:L6", sheet.Descendants<AutoFilter>().Single().Reference!.Value);
         Assert.Equal("Rechnungen", doc.WorkbookPart.Workbook!.Descendants<Sheet>().Single().Name!.Value);
     }
 
@@ -53,9 +54,9 @@ public class InvoiceListTests
         string Text(string r) => cells[r].InlineString?.InnerText ?? cells[r].CellValue?.Text ?? "";
 
         Assert.Equal("Angebot", Text("B7"));
-        Assert.Equal("angenommen", Text("L7"));
-        Assert.Equal("SUMIF(B5:B7,\"Rechnung\",J5:J7)", cells["J9"].CellFormula!.Text);
-        Assert.Equal("95.20", Text("J9"));
+        Assert.Equal("angenommen", Text("K7"));
+        Assert.Equal("SUMIF(B5:B7,\"<>Angebot\",I5:I7)", cells["I9"].CellFormula!.Text);
+        Assert.Equal("95.20", Text("I9"));
         Assert.Equal("Summe (2 Rechnungen, ohne 1 Angebot)", Text("A9"));
         Assert.Equal("Summe (0 Rechnungen, ohne 2 Angebote)", InvoiceListFormat.SumLabel([offer, offer]));
         Assert.NotEmpty(InvoiceListPdf.Create([.. Sample, offer], Info));

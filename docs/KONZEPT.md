@@ -589,10 +589,12 @@ ohne XML.
 - **Abgerechnet** (`IsOfferBilled`): sobald eine Rechnung aus dem Angebot finalisiert ist; abgeleitet, bleibt auch
   nach einem Storno.
 - **Duplizieren:** bleibt ein Angebot, die Gültigkeit verschiebt sich mit dem Datum.
-- **Oberfläche:** Angebote stehen in der gemeinsamen Rechnungsliste (Spalte und Filter „Belegart“, Vorgabe „Alle“).
+- **Oberfläche:** Angebote stehen in der gemeinsamen Rechnungsliste. Eine Spalte „Belegart“ (bis 0.8 „Art“) zeigt
+  Rechnung, „Korrektur zu …“, „Storno zu …“ bzw. Angebot; Filter „Belegart“ Alle/Rechnungen (mit Korrekturen und
+  Stornos)/Angebote, Vorgabe „Alle“.
   Status: Entwurf / Erstellt / Versendet, dazu ein zweites Etikett „angenommen“, „abgelehnt“ oder „abgerechnet“
   („abgerechnet“ geht der Entscheidung vor; der Statusfilter kennt dieselben drei Stände, „Finalisiert (nicht
-  versendet)“ umfasst erstellte Angebote). Offene Summe und Summen im Export (Excel per `SUMIF` auf die Belegart)
+  versendet)“ umfasst erstellte Angebote). Offene Summe und Summen im Export (Excel per `SUMIF` Belegart ≠ „Angebot“)
   zählen nur Rechnungen; die Statusleiste zählt „Belege“. Befehle: „Neues Angebot“ (Datei, Werkzeugleiste,
   Strg+Umschalt+N), „Rechnung aus Angebot“ (Rückfrage, wenn schon Rechnungen daraus angelegt sind oder das Angebot
   abgelehnt ist), „Angebot angenommen/abgelehnt“, „Entscheidung zurücknehmen“ (Menü Rechnung, Kontextmenü). Storno,
@@ -937,6 +939,7 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-12-01 | Vorgabedatei unter `%ProgramData%` gilt nur, wenn sie Administratoren/SYSTEM gehört und von anderen nicht änderbar ist; sonst Meldung beim Start | Benutzer dürfen dort Dateien anlegen (Befund 4) |
 | 2026-12-01 | Geänderte Bankverbindung oder Steuerdaten der Absendefirma: Rückfrage vor dem Speichern, danach fallen ihre freigegebenen Rechnungen auf „zur Prüfung“ | beide stehen auf der Rechnung und gehören zur Freigabe |
 | 2026-12-01 | Nach einem Datenbankfehler beim Filtern springen Auswahlfelder auf den bisherigen Wert zurück, die Suche behält den Text | Filter und Liste passen zusammen; Getipptes geht nicht verloren |
+| 2026-12-01 | Nur eine Spalte „Belegart“ (Rechnung, Korrektur zu …, Storno zu …, Angebot) statt „Belegart“ und „Art“; Kurzform „Korrektur“ bleibt | beide zeigten meist dasselbe und verwirrten (Test des Nutzers); Korrektur und Storno sind eigene Belegarten |
 
 ## 13. Offene Punkte und nächste Schritte
 
@@ -971,8 +974,9 @@ Nächster Schritt **B3** (niedrige Befunde, Umfang wie am 2026-11-30 vorgeschlag
 **Stand 2026-11-30 (F4b):** Oberfläche für Angebote erledigt (Kapitel 7.4 „Oberfläche“ und „Maske“), ohne
 Schemaänderung: `InvoiceRepository.List` mit `documentType: null` für alle Belege und Filter nach Angebotsstand
 (`OfferListState`, „abgerechnet“ per Unterabfrage), `InvoiceSummary` mit Belegart, Entscheidung, „abgerechnet“ und
-„Gültig bis“, Suche auch in Einleitung und „Gültig bis“; neue Listenspalten „Belegart“ (sichtbar) und „Gültig bis“
-(ausgeblendet); Export mit Spalte „Belegart“ und „Vermerk“ (statt „Korrektur“, auch Stand des Angebots); drei
+„Gültig bis“, Suche auch in Einleitung und „Gültig bis“; Spalte „Art“ heißt „Belegart“ und zeigt auch „Angebot“
+(zunächst als eigene Spalte, nach dem Test am 2026-12-01 zusammengelegt), neue Spalte „Gültig bis“ (ausgeblendet);
+Export mit Spalte „Belegart“ und „Vermerk“ (statt „Korrektur“, auch Stand des Angebots); drei
 Demo-Angebote (abgerechnet mit RE-…-0106, erstellt, Entwurf). Anleitungen und Bildschirmfotos folgen in F5. Danach
 Paket B der Review-Befunde. Vom Nutzer entschieden, mit Paket B umzusetzen: (1) der Nummernvorschlag für Angebote
 überspringt auch Nummern von Entwürfen (nur der Vorschlag; eindeutig bleibt die Nummer erst beim Erstellen); (2) das
