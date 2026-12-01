@@ -1,3 +1,5 @@
+using System.Text;
+using PdfSharp.Pdf;
 using Ferdinand.Output.Pdf;
 using Ferdinand.TestSupport;
 
@@ -54,6 +56,44 @@ public class TemplateInspectorTests
     [Fact]
     public void NotAPdf_IsRejected() =>
         Assert.False(TemplateInspector.Inspect("Hallo"u8.ToArray()).Accepted);
+
+    /// <summary>PDF mit einer Seite, deren Inhalt aus den angegebenen Bytes besteht.</summary>
+    private static byte[] WithContent(string content)
+    {
+        var doc = new PdfDocument();
+        var page = doc.AddPage();
+        var stream = new PdfDictionary(doc);
+        stream.CreateStream(Encoding.Latin1.GetBytes(content));
+        doc.Internals.AddObject(stream);
+        page.Elements["/Contents"] = stream.Reference;
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        return ms.ToArray();
+    }
+
+    /// <summary>
+    /// Befund 9: Ein Inhalt, der sich nicht lesen lässt, wurde früher ungeprüft angenommen. Eine nicht geschlossene
+    /// Zeichenkette ließ PDFsharp sogar endlos lesen (OutOfMemoryException, das Programm wäre beendet worden).
+    /// </summary>
+    [Theory]
+    [InlineData("<< /A", "kann nicht gelesen")]
+    [InlineData("BI /W 1 /H 1 ID x", "kann nicht gelesen")]
+    [InlineData("q ( nicht geschlossen", "nicht geschlossene Zeichenkette")]
+    [InlineData("q (a(b)c Tj", "nicht geschlossene Zeichenkette")]
+    public void UnreadableContent_IsRejected(string content, string message)
+    {
+        var r = TemplateInspector.Inspect(WithContent(content));
+        Assert.False(r.Accepted);
+        Assert.Contains(r.Errors, e => e.Contains("Inhalt der Seite") && e.Contains(message));
+    }
+
+    [Theory]
+    [InlineData("q 0 0 1 rg (Klammer \\) maskiert, (paarweise) ok) Tj % Kommentar mit ( Klammer\nQ")]
+    [InlineData("q BI /W 2 /H 1 /CS /RGB /BPC 8 ID ((((() EI Q")] // Bilddaten dürfen Klammern enthalten
+    public void ReadableContent_WithBracketsInStringsCommentsAndInlineImages_IsAccepted(string content)
+    {
+        Assert.False(TemplateInspector.HasUnterminatedString(Encoding.Latin1.GetBytes(content)));
+    }
 
 
 }

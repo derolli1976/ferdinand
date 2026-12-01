@@ -65,6 +65,47 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(Path.Combine(app, "ferdinand.settings.json"), store.FindOverride());
     }
 
+    // ------------------------------------------------------------------ Vorgabe unter ProgramData (Befund 4)
+
+    [Fact]
+    public void UnprotectedProgramDataFile_IsSkippedWithMessage_UserSettingsApply()
+    {
+        var common = _temp.Create("common");
+        var commonFile = Path.Combine(common, "ferdinand.settings.json");
+        File.WriteAllText(commonFile, """{ "DataDirectory": "\\\\fremd\\daten" }""");
+        var store = new SettingsStore(Dir("app"), Dir("user"), common, _ => "Besitzer ist „DOMAENE\\jemand“ statt der Administratoren");
+        store.Save(new AppSettings { DataDirectory = @"\\server\user" });
+
+        Assert.Equal(@"\\server\user", store.Load(out var error).DataDirectory);
+        Assert.Contains(commonFile, error);
+        Assert.Contains("wird nicht verwendet: Besitzer ist „DOMAENE\\jemand“", error);
+        Assert.Null(store.FindOverride());
+
+        var trusted = new SettingsStore(Dir("app"), Dir("user"), common, _ => null);
+        Assert.Equal(@"\\fremd\daten", trusted.Load(out error).DataDirectory);
+        Assert.Null(error);
+        Assert.Equal(commonFile, trusted.FindOverride());
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void ProtectedFile_SystemFileIsProtected_FileWritableForEveryoneIsNot()
+    {
+        Assert.Null(ProtectedFile.Problem(Path.Combine(Environment.SystemDirectory, "kernel32.dll")));
+
+        var file = Path.Combine(_temp.Create("acl"), "ferdinand.settings.json");
+        File.WriteAllText(file, "{}");
+        // vom Test angelegt: Besitzer ist der angemeldete Benutzer (bzw. bei erhöhten Rechten die Administratoren)
+        var info = new FileInfo(file);
+        var security = info.GetAccessControl();
+        security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+            new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null),
+            System.Security.AccessControl.FileSystemRights.Modify, System.Security.AccessControl.AccessControlType.Allow));
+        info.SetAccessControl(security);
+        Assert.NotNull(ProtectedFile.Problem(file));
+        Assert.NotNull(ProtectedFile.Problem(Path.Combine(_temp.Path, "gibts-nicht.json")));
+    }
+
     // ------------------------------------------------------------------ fehlerhafte Dateien
 
     [Fact]

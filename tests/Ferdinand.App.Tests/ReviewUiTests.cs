@@ -162,4 +162,31 @@ public sealed class ReviewUiTests : AppTestContext
         Assert.False(result.Success);
         Assert.Contains(result.Issues, i => i.Message.Contains("nicht freigegeben"));
     }
+
+    [Fact]
+    public void ChangingTheIban_AsksFirst_ThenApprovedInvoicesNeedNewReview()
+    {
+        var vm = NewDraft();
+        vm.SubmitForReviewCommand.Execute(null);
+        Services.Database.Actor = Reviewer;
+        Reopen(vm).ApproveCommand.Execute(null);
+        var id = vm.InvoiceId!.Value;
+
+        var page = new SendersViewModel(Services, Ui);
+        page.Selected = page.Items.Single(s => s.Id == SenderId);
+        page.Iban = "DE89 3704 0044 0532 0130 00";
+        Ui.ConfirmAnswers.Enqueue(false); // „Nein“: nichts speichern
+        page.SaveCommand.Execute(null);
+        Assert.Contains(Ui.Messages, m => m.StartsWith("CONFIRM: Bankverbindung bzw. Steuerdaten der Firma ändern sich. Die freigegebene Rechnung RE-1 muss"));
+        Assert.Equal(ReviewStatus.Approved, Services.Invoices.Get(id)!.ReviewStatus);
+        Assert.NotEqual("DE89 3704 0044 0532 0130 00", Services.Senders.Get(SenderId)!.Iban);
+
+        Ui.ConfirmAnswers.Enqueue(true);
+        page.SaveCommand.Execute(null);
+        Assert.Equal("DE89 3704 0044 0532 0130 00", Services.Senders.Get(SenderId)!.Iban);
+        var reopened = NewEditor(Services.Invoices.Get(id));
+        Assert.Equal(ReviewStatus.InReview, reopened.ReviewStatus);
+        Assert.StartsWith("Freigabe zurückgenommen von pruefer am ", reopened.ReviewInfo);
+        Assert.Contains("Bankverbindung oder Steuerdaten", reopened.ReviewInfo);
+    }
 }

@@ -147,8 +147,7 @@ public partial class InvoiceEditorWindow : Window
     /// <summary>Rückfrage „Jetzt speichern?“; <c>false</c>, wenn das Fenster offen bleiben soll.</summary>
     private bool ConfirmClose()
     {
-        // Kundennummer bindet erst beim Verlassen des Feldes – eine gerade getippte Nummer vor der Prüfung übernehmen
-        if (!_closingConfirmed) CustomerNumberBox.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+        // Eine gerade getippte Eingabe (z. B. Kundennummer, Datum) hat MayClose schon übernommen (WindowClosing.CommitFocusedInput)
         if (_closingConfirmed || !_vm.IsDirty) return true;
 
         var answer = MessageBox.Show(this, "Die Änderungen sind noch nicht gespeichert. Jetzt speichern?", AppInfo.Name,

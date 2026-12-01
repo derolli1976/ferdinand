@@ -1,4 +1,8 @@
+using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using Ferdinand.App.Services;
 
 namespace Ferdinand.App.Views;
@@ -27,6 +31,7 @@ internal static class WindowClosing
     {
         try
         {
+            CommitFocusedInput(window);
             return confirmClose();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -35,6 +40,38 @@ internal static class WindowClosing
             else MessageBox.Show(window, FailureMessage(ex), AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
+    }
+
+    /// <summary>
+    /// Übernimmt die Eingabe im fokussierten Feld, bevor die Rückfrage <c>IsDirty</c> prüft bzw. speichert: Textfelder
+    /// binden meist erst beim Verlassen, und Esc, X oder Alt+F4 verlassen das Feld nicht (Befund 11). Ein DatePicker
+    /// übernimmt getippten Text sonst erst beim Verlassen – hier wird er wie dort gelesen (Sprache des Feldes); nicht
+    /// lesbarer Text bleibt unberücksichtigt, wie beim Verlassen auch.
+    /// </summary>
+    internal static void CommitFocusedInput(Window window)
+    {
+        if (FocusManager.GetFocusedElement(window) is not DependencyObject focused) return;
+        if (Ancestor<DatePicker>(focused) is { } picker && focused is TextBox dateBox)
+        {
+            var text = dateBox.Text.Trim();
+            if (text.Length == 0)
+            {
+                if (picker.SelectedDate is not null) picker.SetCurrentValue(DatePicker.SelectedDateProperty, null);
+            }
+            else if (DateTime.TryParse(text, picker.Language.GetSpecificCulture(), DateTimeStyles.None, out var date)
+                     && picker.SelectedDate != date.Date)
+                picker.SetCurrentValue(DatePicker.SelectedDateProperty, date.Date);
+            return;
+        }
+        if (focused is TextBox box) box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        if (focused is ComboBox { IsEditable: true } combo) combo.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
+    }
+
+    private static T? Ancestor<T>(DependencyObject? element) where T : DependencyObject
+    {
+        while (element is not null and not T)
+            element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
+        return element as T;
     }
 
     internal static string FailureMessage(Exception ex) =>

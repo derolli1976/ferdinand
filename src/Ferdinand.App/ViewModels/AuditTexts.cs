@@ -12,16 +12,19 @@ namespace Ferdinand.App.ViewModels;
 /// </summary>
 public static partial class AuditTexts
 {
-    public static string Entity(AuditEntity entity) => entity switch
+    /// <param name="offer">Der Eintrag gehört zu einem Angebot (Angebote stehen im Protokoll als Art „Rechnung“, Konzept 12).</param>
+    public static string Entity(AuditEntity entity, bool offer = false) => entity switch
     {
-        AuditEntity.Invoice => "Rechnung",
+        AuditEntity.Invoice => offer ? "Angebot" : "Rechnung",
         AuditEntity.Sender => "Absendefirma",
         AuditEntity.Recipient => "Empfänger",
         _ => "Einstellung",
     };
 
-    public static string Action(string action) => action switch
+    /// <param name="offer">Angebot: „erstellt“ statt „finalisiert“.</param>
+    public static string Action(string action, bool offer = false) => action switch
     {
+        AuditActions.Finalized when offer => "erstellt",
         AuditActions.Created => "angelegt",
         AuditActions.Duplicated => "als Kopie angelegt",
         AuditActions.CancellationCreated => "Storno angelegt",
@@ -41,6 +44,7 @@ public static partial class AuditTexts
         AuditActions.ReviewRejected => "zurückgewiesen",
         AuditActions.InvoiceFromOfferCreated => "aus Angebot angelegt",
         AuditActions.OfferDecisionChanged => "Entscheidung des Kunden festgehalten",
+        AuditActions.ReviewWithdrawn => "Freigabe zurückgenommen (Bankverbindung oder Steuerdaten der Absendefirma geändert)",
         _ => action,
     };
 
@@ -97,9 +101,17 @@ public static partial class AuditTexts
     [GeneratedRegex(@"^Lines\[(?<i>\d+)\]\.(?<f>.+)$")]
     private static partial Regex LinePattern();
 
-    /// <summary>Deutscher Feldname zu einem Schlüssel; unbekannte Schlüssel unverändert.</summary>
-    public static string Field(string key)
+    /// <summary>Feldnamen, die bei Angeboten anders heißen.</summary>
+    private static readonly Dictionary<string, string> OfferFields = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["Number"] = "Angebotsnummer", ["InvoiceDate"] = "Angebotsdatum", ["FreeText"] = "Schlusstext", ["GrossTotal"] = "Gesamtbetrag",
+    };
+
+    /// <summary>Deutscher Feldname zu einem Schlüssel; unbekannte Schlüssel unverändert.</summary>
+    /// <param name="offer">Feldnamen eines Angebots (z. B. „Angebotsnummer“).</param>
+    public static string Field(string key, bool offer = false)
+    {
+        if (offer && OfferFields.TryGetValue(key, out var offerLabel)) return offerLabel;
         if (Fields.TryGetValue(key, out var label)) return label;
         if (LinePattern().Match(key) is { Success: true } line)
             return $"Position {int.Parse(line.Groups["i"].Value, CultureInfo.InvariantCulture) + 1} – {Field(line.Groups["f"].Value)}";
@@ -157,9 +169,9 @@ public static partial class AuditTexts
     public static string Time(DateTimeOffset value) => value.ToLocalTime().ToString("dd.MM.yyyy, HH:mm", De.Culture);
 
     /// <summary>Eine Änderung als Zeile, z. B. „Position 1 – Menge: 25 → 30“ (bei Anlage ohne alten Wert nur „Feld: neu“).</summary>
-    public static string Change(AuditChange change, Func<long, string?>? senderName = null)
+    public static string Change(AuditChange change, Func<long, string?>? senderName = null, bool offer = false)
     {
-        var field = Field(change.Field);
+        var field = Field(change.Field, offer);
         var @new = Value(change.Field, change.New, senderName);
         return change.Old is null
             ? $"{field}: {@new}"

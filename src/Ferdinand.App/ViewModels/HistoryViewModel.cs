@@ -28,18 +28,20 @@ public sealed class HistoryViewModel
 
     /// <summary>Lädt die Historie; <paramref name="id"/> <c>null</c> = noch nicht gespeichert.</summary>
     /// <param name="senderName">Löst die Id einer Absendefirma in Änderungen auf (Kurzname).</param>
-    public static HistoryViewModel Load(AuditRepository audit, AuditEntity entity, long? id, Func<long, string?>? senderName = null)
+    /// <param name="offer">Historie eines Angebots (Texte „erstellt“, „Angebotsnummer“ …).</param>
+    public static HistoryViewModel Load(AuditRepository audit, AuditEntity entity, long? id, Func<long, string?>? senderName = null,
+        bool offer = false)
     {
         if (id is not { } existing) return Unsaved;
-        return From(audit.ForEntity(entity, existing), senderName);
+        return From(audit.ForEntity(entity, existing), senderName, offer);
     }
 
     /// <summary>Aus schon gelesenen Einträgen (älteste zuerst).</summary>
-    public static HistoryViewModel From(IReadOnlyList<AuditEntry> entries, Func<long, string?>? senderName = null)
+    public static HistoryViewModel From(IReadOnlyList<AuditEntry> entries, Func<long, string?>? senderName = null, bool offer = false)
     {
         var items = entries.Reverse()
-            .Select(e => new HistoryItem(AuditTexts.Time(e.At), e.UserName, e.Machine, AuditTexts.Action(e.Action),
-                e.Changes.Select(c => AuditTexts.Change(c, senderName)).ToList()))
+            .Select(e => new HistoryItem(AuditTexts.Time(e.At), e.UserName, e.Machine, AuditTexts.Action(e.Action, offer),
+                e.Changes.Select(c => AuditTexts.Change(c, senderName, offer)).ToList()))
             .ToList();
         return items.Count == 0
             ? new HistoryViewModel(items, "Keine Angaben – vor Einführung des Protokolls angelegt.",

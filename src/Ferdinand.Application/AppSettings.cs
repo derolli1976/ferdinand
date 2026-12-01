@@ -123,8 +123,17 @@ public sealed record AppSettings
 /// 3. <c>%APPDATA%\Ferdinand\settings.json</c> (pro Benutzer).
 /// Gespeichert wird immer pro Benutzer.
 /// </summary>
-public sealed class SettingsStore(string? appDirectory = null, string? userDirectory = null, string? commonDirectory = null)
+/// <param name="commonFileProblem">
+/// Prüfung der Vorgabedatei unter ProgramData (<see cref="ProtectedFile.Problem"/>): Grund, warum sie nicht verwendet
+/// wird, oder <c>null</c>. Ohne Angabe gilt sie für den echten Ordner <c>%ProgramData%\Ferdinand</c>, für einen
+/// angegebenen <paramref name="commonDirectory"/> (Tests) nicht.
+/// </param>
+public sealed class SettingsStore(string? appDirectory = null, string? userDirectory = null, string? commonDirectory = null,
+    Func<string, string?>? commonFileProblem = null)
 {
+    private readonly Func<string, string?> _commonFileProblem =
+        commonFileProblem ?? (commonDirectory is null ? ProtectedFile.Problem : _ => null);
+
     /// <summary>Name der Vorgabedatei im Programmordner bzw. unter %ProgramData%\Ferdinand.</summary>
     public const string OverrideFileName = "ferdinand.settings.json";
 
@@ -140,10 +149,14 @@ public sealed class SettingsStore(string? appDirectory = null, string? userDirec
     public string UserFile => _userFile;
 
     /// <summary>
-    /// Erste vorhandene Vorgabedatei (Programmordner vor ProgramData) oder <c>null</c>. Ist eine vorhanden, wirken
-    /// gespeicherte Benutzereinstellungen erst, wenn die Vorgabe keine gültigen Speicherorte enthält.
+    /// Erste vorhandene Vorgabedatei (Programmordner vor ProgramData; diese nur, wenn sie geschützt ist) oder
+    /// <c>null</c>. Ist eine vorhanden, wirken gespeicherte Benutzereinstellungen erst, wenn die Vorgabe keine gültigen
+    /// Speicherorte enthält.
     /// </summary>
-    public string? FindOverride() => new[] { _machineFile, _commonFile }.FirstOrDefault(File.Exists);
+    public string? FindOverride() =>
+        File.Exists(_machineFile) ? _machineFile
+        : File.Exists(_commonFile) && _commonFileProblem(_commonFile) is null ? _commonFile
+        : null;
 
     public AppSettings Load() => Load(out _);
 
@@ -161,6 +174,13 @@ public sealed class SettingsStore(string? appDirectory = null, string? userDirec
         foreach (var file in new[] { _machineFile, _commonFile, _userFile })
         {
             if (!File.Exists(file)) continue;
+            if (file == _commonFile && _commonFileProblem(file) is { } problem)
+            {
+                errors.Add($"Die Vorgabedatei {file} wird nicht verwendet: {problem}. Eine Vorgabe für alle Benutzer muss von " +
+                           "einem Administrator angelegt sein und darf von Benutzern nicht geändert werden können – bitte die " +
+                           "IT informieren. Bis dahin gelten die eigenen Einstellungen.");
+                continue;
+            }
             try
             {
                 var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file), Json);

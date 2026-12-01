@@ -213,6 +213,7 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
         if (model.VatId is null && model.TaxNumber is null) problems.Add("USt-IdNr. oder Steuernummer angeben.");
         if (model.VatId is not null && !VatIdFormat.IsValid(model.VatId)) problems.Add(VatIdHint);
         if (problems.Count > 0) { Ui.Error("Nicht gespeichert:\n• " + string.Join("\n• ", problems)); return false; }
+        if (!ConfirmApprovalsWithdrawn(model)) return false;
 
         long id;
         try
@@ -226,6 +227,22 @@ public sealed partial class SendersViewModel : MasterDetailViewModel<SenderCompa
         Load(id);
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
+    }
+
+    /// <summary>
+    /// Bankverbindung oder Steuerdaten geändert: Freigegebene Rechnungen der Firma fallen beim Speichern auf „zur
+    /// Prüfung“ zurück – vorher nachfragen. <c>false</c> = nicht speichern.
+    /// </summary>
+    private bool ConfirmApprovalsWithdrawn(SenderCompany model)
+    {
+        if (model.Id == 0 || Selected is not { } stored || !SenderRepository.ChangesApprovalData(stored, model)) return true;
+        var approved = _services.Senders.ApprovedInvoices(model.Id);
+        if (approved.Count == 0) return true;
+        var which = approved.Count == 1
+            ? $"Die freigegebene Rechnung {approved[0]} muss"
+            : $"Die {approved.Count} freigegebenen Rechnungen ({string.Join(", ", approved)}) müssen";
+        return Ui.Confirm($"Bankverbindung bzw. Steuerdaten der Firma ändern sich. {which} danach erneut geprüft und freigegeben " +
+                          "werden (sie stehen wieder auf „zur Prüfung“).\n\nJetzt speichern?");
     }
 
     /// <summary>Größte zulässige Briefbogen-Datei (vor dem Einlesen geprüft).</summary>

@@ -194,4 +194,29 @@ public sealed class OfferUiTests : AppTestContext
         Assert.Equal("Erstellt", offerEntry.Status);
         Assert.Single(entries, e => !e.IsOffer);
     }
+
+    [Fact]
+    public void AuditLogAndHistory_NameOffersAsOffers()
+    {
+        var offer = CreateOffer("AN-1");
+        var draft = Services.Invoices.CreateDraft(OfferSample() with { SenderId = SenderId, Number = "AN-2" });
+        Services.Invoices.DeleteDraft(draft);
+        CreateFinalized(SenderId, "RE-1");
+
+        Main().ShowAuditLogCommand.Execute(null);
+        var log = Assert.IsType<AuditLogViewModel>(Ui.OpenedWindows[^1]);
+        Assert.Equal("Rechnung oder Angebot", log.EntityOptions.Single(o => o.Value == AuditEntity.Invoice).Label);
+        var created = log.Entries.Single(r => r.Label == "AN-1" && r.Entry.Action == AuditActions.Finalized);
+        Assert.Equal(("Angebot", "erstellt"), (created.Entity, created.Action));
+        var first = log.Entries.Single(r => r.Label == "AN-1" && r.Entry.Action == AuditActions.Created);
+        Assert.Contains(first.Changes, c => c.StartsWith("Angebotsnummer: ", StringComparison.Ordinal));
+        Assert.Equal("Angebot", log.Entries.Single(r => r.Label == "AN-2" && r.Entry.Action == AuditActions.Deleted).Entity); // gelöschter Entwurf
+        var invoice = log.Entries.Single(r => r.Label == "RE-1" && r.Entry.Action == AuditActions.Finalized);
+        Assert.Equal(("Rechnung", "finalisiert"), (invoice.Entity, invoice.Action));
+
+        var duplicate = Services.Invoices.Duplicate(offer, new DateOnly(2026, 11, 30));
+        var history = NewEditor(Services.Invoices.Get(duplicate)).History;
+        Assert.Equal("als Kopie angelegt", history.Items[0].Action);
+        Assert.DoesNotContain(history.Items.SelectMany(i => i.Changes), c => c.StartsWith("Rechnungsnummer", StringComparison.Ordinal));
+    }
 }

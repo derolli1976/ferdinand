@@ -33,8 +33,9 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Beschriftungen, aus Beispielrechnung), dann Schema 8 mit Prüfstatus („zur Prüfung“/„freigegeben“) und Angebot als
   Dokumenttyp. F1 (Layout), F2 (Schemaversion 8), F3 (Prüfablauf) und **F4a** (Angebot: Abläufe, PDF/A ohne XML,
   Ablage, Rechnung aus Angebot) und **F4b** (Oberfläche: gemeinsame Liste mit Spalte und Filter „Belegart“,
-  Angebotsmaske, Befehle, Export, Demodaten; Konzept 7.4) umgesetzt, Version 0.9.0 (nicht ausgeliefert); **nächster
-  Schritt Paket B** der Review-Befunde, dann F5. Zurückgestellt auf Wunsch des Nutzers: Anleitungen und
+  Angebotsmaske, Befehle, Export, Demodaten; Konzept 7.4) umgesetzt, Version 0.9.0 (nicht ausgeliefert); von Paket B
+  der Review-Befunde ist **B1** erledigt (Befunde 4, 9, 11, Freigabe mit Stammdaten), **nächster Schritt B3** (niedrige
+  Befunde), dann F5. Befund 10 (Release-Pipeline) entfällt. Zurückgestellt auf Wunsch des Nutzers: Anleitungen und
   Bildschirmfotos (Layout-Editor, Maske mit Auftragsnummer und Prüfbereich, Einrichtung mit `ferdinand-update-v8.sql`)
   – vor dem Release in F5 nachziehen. Kundendokumente nie ins Repo einchecken.
 - **Code-Review vom 2026-11-29** (Stand F3): Behoben sind die beiden hohen Befunde (`1b9526c`) und am 2026-11-30 fünf
@@ -149,11 +150,20 @@ dotnet run --project tools/TutorialBuild            # Tutorial-Video (docs/tutor
 - MessageBox-Schaltflächen haben kein Invoke-Pattern; sie erscheinen aber als `Pane` mit Namen „OK“/„Ja“ und lassen
   sich per Mausklick auf ihr Rechteck bestätigen – oder Fenster per `SetForegroundWindow` + `SendKeys "{ENTER}"`.
   Vorher nie ALT als „Eingabe“ senden: Im Dialog aktiviert ALT das Systemmenü, das Enter landet dort.
+- Datenbankausfall im laufenden Programm nachstellen: `sqllocaldb stop` reicht nicht (LocalDB startet beim nächsten
+  Zugriff von selbst) – die Datenbank per `ALTER DATABASE … SET OFFLINE WITH ROLLBACK IMMEDIATE` wegnehmen und danach
+  unbedingt `SET ONLINE`. Löst eine UIA-Aktion (z. B. `SelectionItemPattern.Select`) eine modale Meldung aus, kehrt der
+  Aufruf erst nach deren Schließen zurück, und weitere UIA-Aufrufe ans Fenster hängen – die Meldung dann per Win32
+  (`FindWindow('#32770', …)`, `WM_CLOSE`) behandeln.
+- Auswahl nach einem Fehler im Setter zurücksetzen: die Benachrichtigung über `UiLater.Run` (Leerlauf-Priorität) und
+  erst nach der Meldung – mit normaler Priorität bzw. vor der modalen Meldung übergeht WPF sie.
 - PowerShell-5-Skripte mit Umlauten oder „…“ als **UTF-8 mit BOM** speichern.
 - Worktree-Isolation des Agent-Tools scheitert hier (Laufwerksbuchstabe groß/klein) → Worktrees selbst neben dem
   Repo anlegen (`<repo>-wt-*`), Mustang-Jar hineinkopieren und die Agents dort arbeiten lassen. Änderungen per Patch
   übernehmen: `git add -A -N` + `git diff --binary` enthält **keine Löschungen/Umbenennungen** – diese mit
   `git diff HEAD --name-status` prüfen und von Hand nachziehen.
+- Auch `\n`/`\\` in C#-Zeichenketten nicht per Python-Heredoc über das Bash-Werkzeug einfügen (wurden mal zu echten
+  Zeilenumbrüchen, mal halbiert) – Edit-Werkzeug verwenden.
 - Dateien mit Backslashes (Pfade in C#-Kommentaren, XAML, Inno Setup) nicht per Python-Heredoc ersetzen
   (`\f`, `\e` werden zu Steuerzeichen) – Edit-Werkzeug verwenden.
 - Tutorial-Video: Vertonte Schritte liegen in `artifacts/tutorial/ton` (Schlüssel aus Stimme und Text). Nicht ohne

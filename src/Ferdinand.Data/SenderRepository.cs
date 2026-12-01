@@ -31,7 +31,48 @@ public sealed class SenderRepository(Database db)
     /// <exception cref="RecordDeletedException">Die Firma existiert nicht (mehr).</exception>
     public string Update(SenderCompany sender) =>
         Write(sender.Id, sender.RowVersion, "short_name = @shortName, data = @data", new { shortName = sender.ShortName, data = Json(sender) },
-            before => Changes(before.Sender, sender) is { Count: > 0 } changes ? (AuditActions.Updated, changes) : null);
+            before => Changes(before.Sender, sender) is { Count: > 0 } changes ? (AuditActions.Updated, changes) : null,
+            (c, tx, before) =>
+            {
+                if (ChangesApprovalData(before.Sender, sender)) WithdrawApprovals(c, tx, sender.Id);
+            });
+
+    /// <summary>
+    /// Bankverbindung oder Steuerdaten unterscheiden sich (IBAN, BIC, Bank, USt-IdNr., Steuernummer) – sie stehen auf
+    /// der Rechnung und gehören zur Freigabe (Konzept 7.0); Layout und Briefbogen nicht.
+    /// </summary>
+    public static bool ChangesApprovalData(SenderCompany before, SenderCompany after)
+    {
+        static string N(string? s) => (s ?? "").Trim();
+        // IBAN und BIC: Leerzeichen und Groß-/Kleinschreibung sind keine Änderung
+        static string Compact(string? s) => string.Concat((s ?? "").Where(ch => !char.IsWhiteSpace(ch))).ToUpperInvariant();
+        return Compact(before.Iban) != Compact(after.Iban) || Compact(before.Bic) != Compact(after.Bic) || N(before.BankName) != N(after.BankName)
+               || N(before.VatId) != N(after.VatId) || N(before.TaxNumber) != N(after.TaxNumber);
+    }
+
+    /// <summary>Nummern (bzw. „ohne Nummer“) der freigegebenen Rechnungsentwürfe der Firma – für die Rückfrage vor dem Speichern.</summary>
+    public IReadOnlyList<string> ApprovedInvoices(long senderId)
+    {
+        using var c = db.Open();
+        return c.Query<string?>($"SELECT number FROM {Sql.Invoices} WHERE {ApprovedOf} ORDER BY id;", new { senderId })
+            .Select(n => n ?? "ohne Nummer").ToList();
+    }
+
+    private const string ApprovedOf = "sender_id = @senderId AND status = 'Draft' AND document_type = 'Invoice' AND review_status = 'Approved'";
+
+    /// <summary>
+    /// Freigegebene Rechnungsentwürfe der Firma fallen auf „zur Prüfung“ zurück (in der Transaktion des Speicherns, je
+    /// Rechnung ein Protokolleintrag).
+    /// </summary>
+    private void WithdrawApprovals(System.Data.Common.DbConnection c, System.Data.IDbTransaction tx, long senderId)
+    {
+        var approved = c.Query<(long Id, string? Number)>($"SELECT id, number FROM {Sql.Invoices} WHERE {ApprovedOf};", new { senderId }, tx).ToList();
+        if (approved.Count == 0) return;
+        c.Execute($"UPDATE {Sql.Invoices} SET review_status = 'InReview', approved_fingerprint = NULL WHERE {ApprovedOf};", new { senderId }, tx);
+        foreach (var (id, number) in approved)
+            AuditLog.Write(db, c, tx, AuditEntity.Invoice, id, number ?? "Entwurf ohne Nummer", AuditActions.ReviewWithdrawn,
+                [new("ReviewStatus", nameof(ReviewStatus.Approved), nameof(ReviewStatus.InReview))]);
+    }
 
     private static IReadOnlyList<AuditChange> Changes(SenderCompany? before, SenderCompany? after) =>
         AuditDiff.Changes(before, after, "Id", "RowVersion");
@@ -131,7 +172,8 @@ public sealed class SenderRepository(Database db)
     /// liefert aus dem vorherigen Stand Aktion und Änderungen für das Protokoll (<c>null</c> = kein Eintrag).
     /// </summary>
     private string Write(long id, string? expectedRowVersion, string set, object? values,
-        Func<Before, (string Action, IReadOnlyList<AuditChange> Changes)?> audit)
+        Func<Before, (string Action, IReadOnlyList<AuditChange> Changes)?> audit,
+        Action<System.Data.Common.DbConnection, System.Data.IDbTransaction, Before>? alsoInTransaction = null)
     {
         var now = DbText.Time(DateTimeOffset.Now)!;
         var parameters = new DynamicParameters(values);
@@ -152,6 +194,7 @@ public sealed class SenderRepository(Database db)
             var label = c.ExecuteScalar<string>($"SELECT short_name FROM {Sql.Senders} WHERE id = @id;", new { id }, tx);
             AuditLog.Write(db, c, tx, AuditEntity.Sender, id, label, entry.Action, entry.Changes);
         }
+        alsoInTransaction?.Invoke(c, tx, before);
         tx.Commit();
         return now;
     }

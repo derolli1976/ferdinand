@@ -54,13 +54,17 @@ public sealed partial class InvoiceEditorViewModel
         var stored = InvoiceId is long id ? _services.Invoices.Get(id) : null;
         ReviewStatus = stored?.ReviewStatus ?? ReviewStatus.None;
         var entries = InvoiceId is long invoiceId ? _services.Audit.ForEntity(AuditEntity.Invoice, invoiceId) : [];
-        var last = entries.LastOrDefault(e => e.Action is AuditActions.ReviewSubmitted or AuditActions.ReviewApproved or AuditActions.ReviewRejected);
+        var last = entries.LastOrDefault(e => e.Action is AuditActions.ReviewSubmitted or AuditActions.ReviewApproved or AuditActions.ReviewRejected
+            or AuditActions.ReviewWithdrawn);
         var submitted = entries.LastOrDefault(e => e.Action == AuditActions.ReviewSubmitted);
         string By(AuditEntry e) => $"von {AuditTexts.ShortUser(e.UserName)} am {AuditTexts.Time(e.At)}";
         ReviewInfo = (ReviewStatus, last?.Action) switch
         {
             (ReviewStatus.InReview, AuditActions.ReviewApproved) =>
                 "Nach der Freigabe geändert – die Rechnung muss erneut geprüft und freigegeben werden.",
+            (ReviewStatus.InReview, AuditActions.ReviewWithdrawn) =>
+                $"Freigabe zurückgenommen {By(last!)}: Bankverbindung oder Steuerdaten der Absendefirma wurden geändert – " +
+                "die Rechnung muss erneut geprüft und freigegeben werden.",
             (ReviewStatus.InReview, _) when submitted is not null => $"Zur Prüfung eingereicht {By(submitted)}.",
             (ReviewStatus.InReview, _) => "Zur Prüfung eingereicht.",
             (ReviewStatus.Approved, AuditActions.ReviewApproved) => $"Freigegeben {By(last!)}.",

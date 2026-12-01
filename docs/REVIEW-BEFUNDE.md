@@ -1,8 +1,8 @@
 # Review vom 2026-11-29 – offene Befunde
 
 Arbeitsliste für die nächste Session. Geprüft wurde der Stand `3aa6fa7` (F3, Version 0.9.0, nicht ausgeliefert). Die
-Befunde 1 und 2 sind mit `1b9526c` behoben, die Befunde 3, 5, 6, 7 und 8 am 2026-11-30 (Paket A); alles Weitere ist
-**offen**. Erledigte Befunde hier streichen; ist die Liste leer, die Datei löschen und die Verweise in `CLAUDE.md` und
+Befunde 1 und 2 sind mit `1b9526c` behoben, die Befunde 3, 5, 6, 7 und 8 am 2026-11-30 (Paket A), 4, 9, 11 und die
+Freigabe mit Stammdaten am 2026-12-01 (B1); Befund 10 wird nicht umgesetzt. **Offen sind die niedrigen Befunde (B3).** Erledigte Befunde hier streichen; ist die Liste leer, die Datei löschen und die Verweise in `CLAUDE.md` und
 `docs/KONZEPT.md` (Kapitel 13) entfernen.
 
 ## Wie geprüft wurde
@@ -22,6 +22,10 @@ Befunde 1 und 2 sind mit `1b9526c` behoben, die Befunde 3, 5, 6, 7 und 8 am 2026
 - Die Befunde ab 3 werden nicht am 2026-11-29 behoben. Reihenfolge und Umfang vor Beginn mit dem Nutzer klären
   (nummerierte Rückfragen mit Empfehlung, wie in `CLAUDE.md`).
 - Befund 4: Prüfung im Programm (entschieden 2026-11-30, siehe dort).
+- Befund 10 (Release-Pipeline): wird nicht umgesetzt (entschieden 2026-11-30, Nutzer hält ihn für überflüssig).
+- Paket B (2026-11-30): B1 = Befunde 11, 9, 4, Freigabe mit Stammdaten (mit Rückfrage vor dem Speichern), Punkte 7/8
+  aus F4b (Nummernvorschlag ohne Entwurfsnummern, Protokoll zeigt Angebote), Nachspiel Paket A mit angehaltener
+  LocalDB; danach B3 = niedrige Befunde (Umfang siehe Konzept, Kapitel 12). Ein Commit je Schritt.
 
 ## Reihenfolge (2026-11-30, vom Nutzer bestätigt)
 
@@ -76,76 +80,40 @@ Alle Tests grün (1.137, mit Mustang und LocalDB). Nicht im laufenden Programm d
 Mit F4a (2026-11-30) erledigt, aus „Niedrig“: `InvoiceValidator.ValidateTexts` prüft jetzt auch die eigene
 Auftragsnummer (BT-14), die Kundennummer (BT-46) und die Einleitung auf XML-Steuerzeichen.
 
-## Mittel
+## Erledigt am 2026-12-01 (Paket B, Schritt B1)
 
-### 4. Vorgabedatei unter `%ProgramData%` kann jeder Benutzer anlegen – am Code geprüft, Windows-Rechte nicht getestet
+Alle Tests grün (1.190, mit Mustang und LocalDB).
 
-- Stelle: `src/Ferdinand.Application/AppSettings.cs` (`SettingsStore.Load`): Reihenfolge Programmordner →
-  `%ProgramData%\Ferdinand\ferdinand.settings.json` → Benutzereinstellungen; die erste vollständige Datei gilt.
-  `installer/Ferdinand.iss` legt den Ordner nicht an.
-- Szenario: Unter `C:\ProgramData` dürfen Benutzer nach Windows-Standard Unterordner anlegen. Wer auf dem Terminal
-  Server `Ferdinand\ferdinand.settings.json` anlegt, lenkt alle Benutzer ohne Vorgabedatei im Programmordner auf eine
-  fremde Datenbank und Ablage um.
-- **Entschieden (2026-11-30): Prüfung im Programm.** Die Datei gilt nur, wenn Ordner und Datei einem Administrator
-  bzw. SYSTEM gehören und für normale Benutzer nicht beschreibbar sind; sonst überspringen mit Meldung. Wirkt in
-  beiden Installationsarten (der Installer hat bei der Installation pro Benutzer keine Adminrechte).
-- Rechte auf dem Terminal Server (`icacls C:\ProgramData`, 2026-11-30): SYSTEM und Administratoren Vollzugriff,
-  ERSTELLER-BESITZER Vollzugriff (nur vererbt), Benutzer `(OI)(CI)(RX)` und `(CI)(WD,AD,WEA,WA)`. Benutzer dürfen also
-  Unterordner anlegen und – weil der zweite Eintrag auf Ordner vererbt wird – auch in einem vom Administrator
-  angelegten `Ferdinand`-Ordner Dateien anlegen, solange die Datei dort fehlt. Eine vom Administrator abgelegte Datei
-  können sie nicht ändern. Der Besitzer der Datei ist deshalb das entscheidende Merkmal; die Einrichtungsanleitung
-  sollte zusätzlich empfehlen, die Datei immer anzulegen oder dem Ordner das Schreibrecht für Benutzer zu nehmen.
+- **4. Vorgabedatei unter `%ProgramData%`:** gilt nur, wenn sie Administratoren, SYSTEM oder TrustedInstaller gehört und
+  kein anderes Konto sie ändern darf (`ProtectedFile`); sonst übergangen mit Meldung beim Start, es gelten die eigenen
+  Einstellungen. Die Vorgabe im Programmordner wird nicht geprüft. Offen für F5: Hinweis in der Einrichtungsanleitung.
+- **9. Briefbogen mit unlesbarem Inhalt:** wird abgelehnt. Dabei gefunden: Eine nicht geschlossene Zeichenkette im
+  Inhalt ließ PDFsharp endlos lesen (`OutOfMemoryException`, Programmende) – eigene Vorprüfung
+  (`TemplateInspector.HasUnterminatedString`, überspringt Kommentare und Inline-Bilddaten).
+- **11a. Letzte Eingabe beim Schließen:** `WindowClosing.MayClose` übernimmt vor der Rückfrage die Eingabe im
+  fokussierten Feld (Text, bearbeitbare Auswahl, getipptes Datum im DatePicker) – für alle Fenster mit Rückfrage.
+- **11b. Beträge umbrechen:** nie mehr; passt ein Betrag nicht in seine Spalte, blockiert das das Finalisieren
+  (`RenderResult.TooWideAmounts`), im Layout-Editor nur Hinweis. Grenzen beim Aufbau „Informationsblock rechts“:
+  9–10 pt bis 999.999,99 €, 11 pt bis 99.999,99 €, 12 pt bis 9.999,99 €; die Bezugszeile skaliert ihre Spalten.
+- **Freigabe mit Stammdaten:** Ändern sich IBAN, BIC, Bank, USt-IdNr. oder Steuernummer (IBAN/BIC ohne Leerzeichen und
+  Groß-/Kleinschreibung verglichen), fragt das Fenster Absendefirmen vorher nach; beim Speichern fallen freigegebene
+  Rechnungen der Firma in derselben Transaktion auf „zur Prüfung“ (Protokoll `review_withdrawn`, Hinweis im
+  Prüfbereich der Maske).
+- **Aus Paket A (Befund 6):** im laufenden Programm mit offline genommener LocalDB-Datenbank nachgestellt – die Liste
+  blieb, die Filterauswahl zeigte aber den neuen Wert. Jetzt springen die Auswahlfelder nach der Meldung zurück
+  (`UiLater`, Leerlauf-Priorität; mit normaler Priorität kam die Benachrichtigung zu früh); die Suche behält den Text.
+- **Aus F4b:** Nummernvorschlag für Angebote übergeht auch Nummern von Entwürfen; Protokoll und Historie zeigen bei
+  Angeboten „Angebot“, „erstellt“, „Angebotsnummer“.
 
-### 9. Briefbogen-Prüfung überspringt unlesbare Inhaltsströme – am Code geprüft
+## Nicht umgesetzt (Entscheidung 2026-11-30)
 
-- Stelle: `src/Ferdinand.Output/Pdf/TemplateInspector.cs:184` –
-  `catch (Exception ex) when (ex is not OutOfMemoryException) { return; }`
-- Folge: Scheitert das Lesen eines Seiten- oder Formularinhalts, entfällt für ihn die CMYK-Suche; der Briefbogen wird
-  angenommen, spätere Rechnungen sind eventuell kein gültiges PDF/A-3. Welche PDFs den Parser scheitern lassen, ist
-  nicht ermittelt.
-- Abhilfe: unlesbaren Inhalt als Fehler werten, mindestens als Hinweis „Inhalt konnte nicht geprüft werden“.
-
-### 10. Release-Pipeline prüft nicht, was sie ausliefert – am Code geprüft
-
-Stelle: `.github/workflows/release.yml`.
-
-- `permissions: contents: write` gilt für den ganzen (einzigen) Job, auch bei `workflow_dispatch`; `checkout` ohne
-  `persist-credentials: false`. Abhilfe: Job `build` mit `contents: read`, Job `release` nur bei Tags.
-- `choco install innosetup` ohne Version und Prüfsumme – der Compiler des Installers kommt ungeprüft aus dem
-  Community-Feed. Abhilfe: feste Version mit Prüfsumme oder Download mit SHA-256- bzw. Authenticode-Prüfung (wie bei
-  LocalDB).
-- Getestet wird der Release-Build der Solution; `dotnet publish … -r win-x64 --self-contained` ist ein eigener Build.
-  Weder die veröffentlichte EXE noch der Installer werden gestartet. Abhilfe: EXE mit `--demo` und Zeitlimit starten,
-  Dateiversion gegen den Tag prüfen, Installer still installieren; `dotnet list package --vulnerable
-  --include-transitive` (steht schon in Konzept 10).
-- Niedrig dazu: Actions per Major-Tag statt Commit-SHA, kein `packages.lock.json`; die `.sha256` entsteht im selben
-  Lauf wie der Installer (schützt vor Übertragungsfehlern, nicht vor Austausch).
-- Unauffällig: keine Script-Injection (Version per Regex geprüft, Tag über `$env:`); LocalDB-MSI per Authenticode,
-  Mustang per SHA-256 geprüft.
-
-### 11. Gemeldet, nicht gegengeprüft
-
-- **Stammdatenfenster: letzte Eingabe geht bei Esc, X oder Alt+F4 verloren.** `SendersWindow.xaml` und
-  `RecipientsWindow.xaml` binden ohne `UpdateSourceTrigger` (also erst beim Verlassen des Feldes). Steht der Cursor
-  noch im geänderten Feld, bleibt `IsDirty` falsch und das Fenster schließt ohne Rückfrage; bei „Ja“ wird ohne das
-  letzte Feld gespeichert. Die Rechnungsmaske behebt das nur für die Kundennummer; getippte Datumswerte in den
-  `DatePicker`-Feldern sind dort ebenso betroffen. Abhilfe: `UpdateSourceTrigger=PropertyChanged` oder in
-  `WindowClosing.MayClose` vor der Rückfrage die Bindung des fokussierten Elements aktualisieren.
-- **Beträge werden mitten in der Zahl umbrochen, ohne Layoutbefund.** `InvoicePdfRenderer.cs:278`, `:330`; feste
-  Spalten in `LayoutConfig.ColumnWidths` (Einzelpreis 22 mm, Gesamt 24 mm). Bei 12 pt soll ein Positionswert ab
-  1.000.000,00 € umbrechen, bei Endbetrag 18 pt schon „12.345,67 €“. Das Konzept nennt diese Grenze nur für die
-  Spalte „Auflage“. Abhilfe: Zahlenzellen nie hart umbrechen; passt ein Betrag nicht, blockierender Layoutbefund.
+- **10. Release-Pipeline** (Rechte des Jobs, Inno Setup ungeprüft aus Chocolatey, keine Prüfung der ausgelieferten
+  EXE): vom Nutzer als überflüssig bewertet.
 
 ## Niedrig
 
 ### Core, Application, Data (selbst gelesen)
 
-- **Freigabe bindet nur den Rechnungsinhalt.** `InvoiceRepository.ContentFingerprint` enthält weder Stammdaten der
-  Absendefirma noch Layout und Briefbogen. Eine nach der Freigabe geänderte IBAN wird ohne neue Prüfung finalisiert
-  (ohne Admin-PIN durch jeden Benutzer möglich). **Entschieden (2026-11-30):** Bankverbindung und Steuerdaten gehören
-  zur Freigabe. Umsetzung mit Paket B: Ändern sich IBAN, BIC, Bank, USt-IdNr. oder Steuernummer beim Speichern der
-  Absendefirma, fallen ihre freigegebenen Rechnungen in derselben Transaktion auf „zur Prüfung“ zurück (mit
-  Protokolleintrag) – so stimmen auch Liste und Auswertungssicht. Layout und Briefbogen gehören nicht dazu.
 - **Fingerabdruck über das ganze Modell.** `Fingerprint` ist der Hash der JSON-Form von `Invoice`. Kommt in einer
   späteren Version eine Eigenschaft hinzu, gelten alle zuvor erteilten Freigaben als verfallen; die
   Liste zeigt weiter „Freigegeben“, Finalisieren meldet „nach der Freigabe geändert“. Fehlrichtung ist sicher, aber

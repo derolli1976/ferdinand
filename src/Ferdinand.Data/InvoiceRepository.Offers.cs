@@ -58,6 +58,13 @@ public sealed partial class InvoiceRepository
         static string? Text(OfferDecision value) => value == OfferDecision.None ? null : value.ToString();
     }
 
+    /// <summary>Ids aller Angebote (z. B. damit das Protokoll deren Einträge als „Angebot“ zeigt).</summary>
+    public IReadOnlySet<long> OfferIds()
+    {
+        using var c = db.Open();
+        return c.Query<long>($"SELECT id FROM {Sql.Invoices} WHERE document_type = 'Offer';").ToHashSet();
+    }
+
     /// <summary>Rechnungen, die aus dem Angebot angelegt wurden, älteste zuerst.</summary>
     public IReadOnlyList<OfferInvoice> InvoicesFromOffer(long offerId)
     {
@@ -76,21 +83,29 @@ public sealed partial class InvoiceRepository
 
     /// <summary>
     /// Vorschlag für die nächste Nummer eines manuell geführten Nummernkreises: die zuletzt erstellte Nummer der
-    /// Absendefirma in dieser Belegart, letzte Zifferngruppe + 1 (<see cref="NumberSuggestion"/>); schon vergebene
-    /// Nummern werden übersprungen. <c>null</c>, wenn es noch keinen Beleg gibt oder die Nummer keine Ziffern hat.
+    /// Absendefirma in dieser Belegart, letzte Zifferngruppe + 1 (<see cref="NumberSuggestion"/>); Nummern, die
+    /// schon vergeben sind oder in einem Entwurf derselben Belegart stehen, werden übersprungen (eindeutig muss die
+    /// Nummer erst beim Erstellen sein). <c>null</c>, wenn es noch keinen Beleg gibt oder die Nummer keine Ziffern hat.
     /// </summary>
     public string? SuggestNumber(long senderId, DocumentType documentType)
     {
         string? last;
+        HashSet<string> used;
         using (var c = db.Open())
+        {
+            var args = new { senderId, documentType = documentType.ToString() };
             last = c.QueryFirstOrDefault<string?>($"""
                 SELECT number FROM {Sql.Invoices}
                 WHERE sender_id = @senderId AND document_type = @documentType AND status <> 'Draft'
                 ORDER BY {Sql.Chronological("finalized_at")} DESC, id DESC {Sql.Limit("1")};
-                """, new { senderId, documentType = documentType.ToString() });
+                """, args);
+            used = c.Query<string>($"""
+                SELECT number FROM {Sql.Invoices} WHERE sender_id = @senderId AND document_type = @documentType AND number IS NOT NULL;
+                """, args).Select(n => n.Trim()).ToHashSet(StringComparer.Ordinal);
+        }
         var next = NumberSuggestion.Next(last);
-        for (var i = 0; next is not null && i < 50 && NumberExists(senderId, next, documentType); i++)
+        for (var i = 0; next is not null && i < 50 && used.Contains(next); i++)
             next = NumberSuggestion.Next(next);
-        return next is not null && !NumberExists(senderId, next, documentType) ? next : null;
+        return next is not null && !used.Contains(next) ? next : null;
     }
 }

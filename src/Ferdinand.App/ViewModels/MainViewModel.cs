@@ -114,28 +114,50 @@ public sealed partial class MainViewModel : ObservableObject
         nameof(RejectOfferCommand), nameof(ResetOfferDecisionCommand))]
     public partial InvoiceRow? Selected { get; set; }
 
-    partial void OnStatusFilterChanged(Option<StatusChoice>? value) => ReloadAfterFilterChange();
-    partial void OnDocumentTypeFilterChanged(Option<DocumentType?>? value) => ReloadAfterFilterChange();
-    partial void OnSenderFilterChanged(Option<long?>? value) => ReloadAfterFilterChange();
-    partial void OnRecipientFilterChanged(RecipientFilterOption? value) => ReloadAfterFilterChange();
-    partial void OnSearchChanged(string value) => ReloadAfterFilterChange();
+    partial void OnStatusFilterChanged(Option<StatusChoice>? oldValue, Option<StatusChoice>? newValue) =>
+        ReloadAfterFilterChange(() => StatusFilter = oldValue, nameof(StatusFilter));
+    partial void OnDocumentTypeFilterChanged(Option<DocumentType?>? oldValue, Option<DocumentType?>? newValue) =>
+        ReloadAfterFilterChange(() => DocumentTypeFilter = oldValue, nameof(DocumentTypeFilter));
+    partial void OnSenderFilterChanged(Option<long?>? oldValue, Option<long?>? newValue) =>
+        ReloadAfterFilterChange(() => SenderFilter = oldValue, nameof(SenderFilter));
+    partial void OnRecipientFilterChanged(RecipientFilterOption? oldValue, RecipientFilterOption? newValue) =>
+        ReloadAfterFilterChange(() => RecipientFilter = oldValue, nameof(RecipientFilter));
+    partial void OnSearchChanged(string value) => ReloadAfterFilterChange(null, null);
 
     /// <summary>
     /// Filter oder Suche geändert. Läuft im Setter einer Bindung, wo WPF Ausnahmen still abfängt – darum hier fangen und
-    /// melden. Die Liste behält ihren bisherigen Inhalt (<see cref="LoadInvoices"/> tauscht erst nach dem Lesen).
+    /// melden. Die Liste behält ihren bisherigen Inhalt (<see cref="LoadInvoices"/> tauscht erst nach dem Lesen), und ein
+    /// Auswahlfeld springt auf den bisherigen Wert zurück, damit es zur Liste passt (im laufenden Programm mit offline
+    /// genommener Datenbank nachgestellt). Die Suche behält den getippten Text.
     /// </summary>
-    private void ReloadAfterFilterChange()
+    /// <param name="revert">Setzt das Auswahlfeld auf den bisherigen Wert (ohne erneutes Laden); <c>null</c> bei der Suche.</param>
+    private void ReloadAfterFilterChange(Action? revert, string? property)
     {
+        if (_revertingFilter) return;
         try
         {
             LoadInvoices();
         }
         catch (Exception ex) when (DatabaseMessages.IsAccessFailure(ex))
         {
+            // erst melden, dann zurücksetzen: Die verzögerte Benachrichtigung liefe sonst noch in der modalen Meldung,
+            // also während WPF die Auswahl aktualisiert – und würde übergangen (im laufenden Programm beobachtet)
             _ui.Error(DatabaseMessages.AccessFailed(_services.Settings, ex) +
-                      "\n\nDie Rechnungsliste zeigt noch den Stand vor der Änderung von Filter oder Suche.");
+                      (revert is null
+                          ? "\n\nDie Rechnungsliste zeigt noch den Stand vor der Änderung der Suche."
+                          : "\n\nDie Rechnungsliste und der Filter zeigen weiter den bisherigen Stand."));
+            if (revert is not null)
+            {
+                _revertingFilter = true;
+                try { revert(); }
+                finally { _revertingFilter = false; }
+                // verzögert, weil WPF eine Änderung während der eigenen Aktualisierung der Auswahl nicht übernimmt
+                UiLater.Run(() => OnPropertyChanged(property));
+            }
         }
     }
+
+    private bool _revertingFilter;
 
     /// <summary>
     /// Das Hauptfenster ist wieder aktiv (z. B. nach Outlook oder einem anderen Fenster): Liste neu laden, damit

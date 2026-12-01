@@ -62,7 +62,7 @@ public static class TemplateInspector
 
         // Hinweis: Die Kompression des Seiteninhalts selbst ist unkritisch – PDFsharp kodiert ihn beim Übernehmen
         // neu (mit Mustang geprüft). Grafiken und Bilder werden dagegen unverändert kopiert.
-        CheckContent(() => ContentReader.ReadContent(page), errors);
+        CheckContent(PageContent(page), "der Seite", errors);
         CheckResources(page.Elements.GetDictionary("/Resources"), errors, visited, ref interpolated);
 
         if (interpolated > 0)
@@ -97,7 +97,7 @@ public static class TemplateInspector
                     if (pat.Stream is not null)
                     {
                         CheckStreamFilters([pat], "Muster", errors);
-                        CheckContent(() => ContentReader.ReadContent(pat.Stream.UnfilteredValue), errors);
+                        CheckContent(pat.Stream.UnfilteredValue, "eines Musters", errors);
                         CheckResources(pat.Elements.GetDictionary("/Resources"), errors, visited, ref interpolated);
                     }
                 }
@@ -131,7 +131,7 @@ public static class TemplateInspector
     private static void CheckForm(PdfDictionary form, ISet<string> errors, HashSet<PdfObject> visited, ref int interpolated)
     {
         if (form.Elements.GetDictionary("/Group") is { } group) CheckColorSpace(group.Elements["/CS"], errors);
-        if (form.Stream is not null) CheckContent(() => ContentReader.ReadContent(form.Stream.UnfilteredValue), errors);
+        if (form.Stream is not null) CheckContent(form.Stream.UnfilteredValue, "einer Grafik", errors);
         CheckResources(form.Elements.GetDictionary("/Resources"), errors, visited, ref interpolated);
     }
 
@@ -176,12 +176,26 @@ public static class TemplateInspector
         }
     }
 
-    /// <summary>Sucht im Inhaltsstrom nach Operatoren für Gerätefarben CMYK (k/K bzw. cs/CS /DeviceCMYK).</summary>
-    private static void CheckContent(Func<CSequence> read, ISet<string> errors)
+    /// <summary>
+    /// Sucht im Inhaltsstrom nach Operatoren für Gerätefarben CMYK (k/K bzw. cs/CS /DeviceCMYK). Ein Inhalt, der sich
+    /// nicht lesen lässt, kann nicht geprüft werden – der Briefbogen wird dann abgelehnt (Befund 9), statt ungeprüft eine
+    /// eventuell ungültige PDF/A-Rechnung zu erzeugen.
+    /// </summary>
+    private static void CheckContent(byte[] content, string what, ISet<string> errors)
     {
+        // PDFsharp läuft bei einer nicht geschlossenen Zeichenkette „(…“ endlos und bricht mit OutOfMemoryException ab
+        if (HasUnterminatedString(content))
+        {
+            errors.Add($"Der Inhalt {what} ist beschädigt (nicht geschlossene Zeichenkette) und kann nicht geprüft werden.");
+            return;
+        }
         CSequence seq;
-        try { seq = read(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return; } // nicht lesbar → Filterprüfung meldet ggf. den Grund
+        try { seq = ContentReader.ReadContent(content); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            errors.Add($"Der Inhalt {what} kann nicht gelesen und deshalb nicht geprüft werden ({ex.Message}).");
+            return;
+        }
         Walk(seq);
 
         void Walk(CSequence s)
@@ -202,6 +216,68 @@ public static class TemplateInspector
             }
         }
     }
+
+    /// <summary>Inhalt der Seite (ein Strom oder mehrere, wie beim Lesen durch PDFsharp aneinandergehängt).</summary>
+    private static byte[] PageContent(PdfPage page)
+    {
+        var contents = page.Elements["/Contents"];
+        IEnumerable<PdfItem?> items = Resolve(contents) is PdfArray array ? array.Elements : [contents];
+        var result = new List<byte>();
+        foreach (var item in items)
+            if (Resolve(item) is PdfDictionary { Stream: { } stream })
+            {
+                result.AddRange(stream.UnfilteredValue);
+                result.Add(Lf);
+            }
+        return [.. result];
+    }
+
+    /// <summary>
+    /// Enthält der Inhaltsstrom eine nicht geschlossene Zeichenkette „(“? Klammern in Zeichenketten zählen paarweise,
+    /// „\“ maskiert das nächste Zeichen; Kommentare und die Binärdaten von Inline-Bildern (ID … EI) werden übersprungen.
+    /// </summary>
+    internal static bool HasUnterminatedString(byte[] data)
+    {
+        var i = 0;
+        while (i < data.Length)
+        {
+            var b = data[i];
+            if (b == '%')
+            {
+                while (i < data.Length && data[i] is not (Lf or Cr)) i++;
+            }
+            else if (b == '(')
+            {
+                var depth = 1;
+                i++;
+                while (i < data.Length && depth > 0)
+                {
+                    if (data[i] == Backslash) { i += 2; continue; }
+                    if (data[i] == '(') depth++;
+                    else if (data[i] == ')') depth--;
+                    i++;
+                }
+                if (depth > 0) return true;
+            }
+            else if (b == 'I' && i + 1 < data.Length && data[i + 1] == 'D' && (i == 0 || IsWhite(data[i - 1]))
+                     && (i + 2 >= data.Length || IsWhite(data[i + 2])))
+            {
+                // Inline-Bild: Daten bis zum Operator EI (Leerraum davor und danach)
+                i += 3;
+                while (i + 1 < data.Length && !(IsWhite(data[i - 1]) && data[i] == 'E' && data[i + 1] == 'I'
+                                                && (i + 2 >= data.Length || IsWhite(data[i + 2]))))
+                    i++;
+                i += 2;
+            }
+            else i++;
+        }
+        return false;
+
+        // Leerraum nach PDF-Norm: Leerzeichen, LF, CR, Tab, Seitenvorschub, NUL
+        static bool IsWhite(byte c) => c is (byte)' ' or Lf or Cr or 9 or 12 or 0;
+    }
+
+    private const byte Lf = 10, Cr = 13, Backslash = 92;
 
     // ------------------------------------------------------------------ Kompression
 

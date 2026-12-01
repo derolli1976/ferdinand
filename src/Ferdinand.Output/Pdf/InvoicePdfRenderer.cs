@@ -22,13 +22,15 @@ public sealed record BlockExtents(double SenderLineBottom, double AddressBottom,
 /// <param name="Overlaps">Meldungen zu überlappenden Blöcken – verhindern das Finalisieren.</param>
 /// <param name="OverflowMessage">Inhalt überschreitet <see cref="LayoutConfig.BodyBottom"/> – verhindert das Finalisieren.</param>
 /// <param name="Extents">Gemessene Unterkanten der Blöcke.</param>
+/// <param name="TooWideAmounts">Meldungen zu Beträgen, die nicht in ihre Spalte passen – verhindern das Finalisieren.</param>
 public sealed record RenderResult(byte[] Pdf, IReadOnlyList<string> Notes, IReadOnlyList<string> Overlaps,
-    string? OverflowMessage, BlockExtents Extents)
+    string? OverflowMessage, BlockExtents Extents, IReadOnlyList<string>? TooWideAmounts = null)
 {
     public bool Overflow => OverflowMessage is not null;
 
-    /// <summary>Layoutprobleme, die das Finalisieren verhindern: Überlappungen und Überlauf.</summary>
-    public IReadOnlyList<string> Blocking { get; } = [.. Overlaps, .. OverflowMessage is null ? [] : new[] { OverflowMessage }];
+    /// <summary>Layoutprobleme, die das Finalisieren verhindern: Überlappungen, zu breite Beträge und Überlauf.</summary>
+    public IReadOnlyList<string> Blocking { get; } =
+        [.. Overlaps, .. TooWideAmounts ?? [], .. OverflowMessage is null ? [] : new[] { OverflowMessage }];
 
     /// <summary>Alle Befunde: Hinweise, dann die blockierenden Probleme.</summary>
     public IReadOnlyList<string> Warnings => [.. Notes, .. Blocking];
@@ -73,6 +75,7 @@ public static class InvoicePdfRenderer
 
         BlockExtents extents;
         double limit;
+        List<string> tooWide;
         using (var g = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append))
         {
             // unter dem Inhalt und deckend (ohne Transparenz) – bleibt PDF/A-tauglich und verdeckt keinen Text
@@ -83,6 +86,8 @@ public static class InvoicePdfRenderer
             var (senderBottom, addressBottom, infoBottom) = DrawHeader(w, request);
             double bottom;
             (bottom, limit) = DrawBody(w, request);
+            tooWide = w.TooWideAmounts.Select(a =>
+                $"Der Betrag „{a}“ passt nicht in seine Spalte. Bitte im Layout die Schrift (Grund- bzw. Endbetrag) verkleinern.").ToList();
             extents = new BlockExtents(senderBottom, addressBottom, infoBottom, bottom);
             if (request.Draft) Watermarks.DrawDraft(g, page);
         }
@@ -95,7 +100,7 @@ public static class InvoicePdfRenderer
 
         using var output = new MemoryStream();
         doc.Save(output);
-        return new RenderResult(output.ToArray(), warnings, overlaps, overflow, extents);
+        return new RenderResult(output.ToArray(), warnings, overlaps, overflow, extents, tooWide);
     }
 
     /// <summary>Hinweise, wenn sich Blöcke mit ihrer tatsächlichen Höhe überlappen.</summary>
@@ -255,7 +260,7 @@ public static class InvoicePdfRenderer
         double cDesc = width - cPos - cQty - cTax - cPrice - cTotal;
         double xPos = x, xDesc = x + cPos, xQty = xDesc + cDesc, xTax = xQty + cQty, xPrice = xTax + cTax, xTotal = xPrice + cPrice;
 
-        // Zeilenhöhe = höchste Zelle (bei großer Schrift können auch die Zahlenspalten umbrechen)
+        // Zeilenhöhe = höchste Zelle (Kopfzeile und Menge können bei großer Schrift umbrechen, Beträge nie)
         var hf = refLine ? w.Small : w.Bold;
         var nameHeader = labels.NameHeader ?? LayoutLabels.DefaultNameHeader;
         var headerHeight = Max(
@@ -287,8 +292,8 @@ public static class InvoicePdfRenderer
                 w.Text($"{i + 1}", w.Regular, xPos, y, cPos),
                 w.Text(QuantityText(line, l), w.Regular, xQty, y, cQty - 2, XStringAlignment.Far),
                 taxColumn ? w.Text(line.TaxCategory == TaxCategory.S ? $"{line.TaxRate.ToString("0.##", De)} %" : "0 %", w.Regular, xTax, y, cTax, XStringAlignment.Far) : 0,
-                w.Text(Price(line.UnitPrice, l), w.Regular, xPrice, y, cPrice, XStringAlignment.Far),
-                w.Text(Euro(lc.Amount, l), w.Regular, xTotal, y, cTotal, XStringAlignment.Far));
+                w.Amount(Price(line.UnitPrice, l), w.Regular, xPrice, y, cPrice),
+                w.Amount(Euro(lc.Amount, l), w.Regular, xTotal, y, cTotal));
 
             var descY = rowTop + w.Text(line.Name, nameFont, xDesc, rowTop, cDesc - 2);
             if (!string.IsNullOrWhiteSpace(line.Description))
@@ -320,7 +325,7 @@ public static class InvoicePdfRenderer
             y += Gap.BeforeTotalRule;
             w.Line(ruleX, y, x + width, y, 0.4);
             y += Gap.TotalRuleToText;
-            y += Max(w.Text(final.Label, w.Total, xDesc, y, xTotal - xDesc - 2), w.Text(Euro(final.Amount, l), w.Total, xTotal, y, cTotal, XStringAlignment.Far));
+            y += Max(w.Text(final.Label, w.Total, xDesc, y, xTotal - xDesc - 2), w.Amount(Euro(final.Amount, l), w.Total, xTotal, y, cTotal));
             y += Gap.TextToDoubleRule;
             w.Line(ruleX, y, x + width, y, 0.4);
             w.Line(ruleX, y + Gap.DoubleRule, x + width, y + Gap.DoubleRule, 0.4);
@@ -328,7 +333,7 @@ public static class InvoicePdfRenderer
             // Nettobetrag zuerst, dann Steuer (bzw. Summe und Rundung)
             foreach (var line in totals.Where(t => t.Kind == TotalLineKind.Net).Concat(totals.Where(t => t.Kind is not (TotalLineKind.Net or TotalLineKind.Final))))
                 y += Max(w.Text(line.Label, detailFont, xDesc, y, xPrice + cPrice - xDesc, XStringAlignment.Far),
-                    w.Text(Euro(line.Amount, l), detailFont, xTotal, y, cTotal, XStringAlignment.Far));
+                    w.Amount(Euro(line.Amount, l), detailFont, xTotal, y, cTotal));
         }
         else
         {
@@ -340,7 +345,7 @@ public static class InvoicePdfRenderer
             {
                 if (line.LineAbove) { w.Line(tx, y, x + width, y, 0.4); y += 1; }
                 var f = line.Kind == TotalLineKind.Final ? w.Total : detailFont;
-                y += Max(w.Text(line.Label, f, tx, y, labelW), w.Text(Euro(line.Amount, l), f, tx + labelW, y, cTotal, XStringAlignment.Far)) + 0.5;
+                y += Max(w.Text(line.Label, f, tx, y, labelW), w.Amount(Euro(line.Amount, l), f, tx + labelW, y, cTotal)) + 0.5;
             }
         }
 
@@ -555,6 +560,22 @@ internal sealed class PageWriter
             _g.DrawString(lines[i], font, brush ?? XBrushes.Black, rect, format);
         }
         return lines.Count * lh;
+    }
+
+    /// <summary>Beträge, die breiter sind als ihre Spalte (in der Reihenfolge des Zeichnens, ohne Wiederholung).</summary>
+    public List<string> TooWideAmounts { get; } = [];
+
+    /// <summary>
+    /// Schreibt einen Betrag rechtsbündig in eine Zeile – nie umbrochen (eine Zahl über zwei Zeilen ist missverständlich).
+    /// Ist er breiter als die Spalte, ragt er nach links hinaus und wird in <see cref="TooWideAmounts"/> gemeldet.
+    /// </summary>
+    public double Amount(string text, XFont font, double xMm, double yMm, double widthMm)
+    {
+        if (Width(text, font) > widthMm && !TooWideAmounts.Contains(text)) TooWideAmounts.Add(text);
+        var lh = LineHeight(font);
+        var format = new XStringFormat { Alignment = XStringAlignment.Far, LineAlignment = XLineAlignment.Near };
+        _g.DrawString(text, font, XBrushes.Black, new XRect(xMm * PtPerMm, yMm * PtPerMm, widthMm * PtPerMm, lh * PtPerMm), format);
+        return lh;
     }
 
     public void Line(double x1, double y1, double x2, double y2, double widthPt) =>

@@ -149,4 +149,38 @@ public abstract class ReviewTests : IDisposable
         Assert.Equal(ReviewStatus.None, _invoices.List().Single(s => s.Id == plain).ReviewStatus);
         Assert.Empty(_invoices.List(reviewStatus: ReviewStatus.Approved));
     }
+
+    /// <summary>
+    /// Bankverbindung und Steuerdaten gehören zur Freigabe: Ändern sie sich, fallen freigegebene Rechnungen der Firma
+    /// beim Speichern auf „zur Prüfung“ zurück (mit Protokolleintrag); Name, Layout und Briefbogen nicht.
+    /// </summary>
+    [Fact]
+    public void ChangedBankOrTaxData_WithdrawsApprovals_OtherChangesDoNot()
+    {
+        var senders = new SenderRepository(_store.Db);
+        var approved = Draft();
+        _invoices.SubmitForReview(approved, Fp(approved));
+        _invoices.Approve(approved, Fp(approved));
+        var inReview = Draft();
+        _invoices.SubmitForReview(inReview, Fp(inReview));
+
+        Assert.Equal(["RE-1"], senders.ApprovedInvoices(_senderId));
+        senders.Update(senders.Get(_senderId)! with { Address = _sender.Address with { Name = "Muster Etiketten GmbH & Co. KG" } });
+        Assert.Equal(ReviewStatus.Approved, _invoices.Get(approved)!.ReviewStatus);
+
+        var current = senders.Get(_senderId)!;
+        Assert.True(SenderRepository.ChangesApprovalData(current, current with { Iban = "DE89370400440532013000" }));
+        Assert.False(SenderRepository.ChangesApprovalData(current, current with { VatId = " DE999999999 " }));
+        Assert.False(SenderRepository.ChangesApprovalData(current, current with { Iban = "de02 1203 0000 0000 2020 51" }));
+        senders.Update(current with { Iban = "DE89370400440532013000" });
+
+        var after = _invoices.Get(approved)!;
+        Assert.Equal(ReviewStatus.InReview, after.ReviewStatus);
+        Assert.Null(after.ApprovedFingerprint);
+        Assert.Equal(ReviewStatus.InReview, _invoices.Get(inReview)!.ReviewStatus);
+        Assert.Empty(senders.ApprovedInvoices(_senderId));
+        var entry = _audit.ForEntity(AuditEntity.Invoice, approved).Last();
+        Assert.Equal(AuditActions.ReviewWithdrawn, entry.Action);
+        Assert.DoesNotContain(_audit.ForEntity(AuditEntity.Invoice, inReview), e => e.Action == AuditActions.ReviewWithdrawn);
+    }
 }

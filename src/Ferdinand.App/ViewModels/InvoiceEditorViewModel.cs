@@ -139,7 +139,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
 
     private void RefreshHistory() =>
         History = HistoryViewModel.Load(_services.Audit, AuditEntity.Invoice, InvoiceId,
-            id => Senders.FirstOrDefault(s => s.Id == id)?.ShortName);
+            id => Senders.FirstOrDefault(s => s.Id == id)?.ShortName, IsOffer);
 
     // ------------------------------------------------------------------ Belegart
 
@@ -326,7 +326,7 @@ public sealed partial class InvoiceEditorViewModel : ObservableObject
             try { SelectedSender = oldValue; }
             finally { _restoringSender = false; }
             // verzögert, weil WPF eine Änderung während der eigenen Aktualisierung der Auswahl nicht übernimmt
-            if (SynchronizationContext.Current is { } context) context.Post(_ => OnPropertyChanged(nameof(SelectedSender)), null);
+            UiLater.Run(() => OnPropertyChanged(nameof(SelectedSender)));
             return;
         }
         OnPropertyChanged(nameof(OrderNumberLabel));

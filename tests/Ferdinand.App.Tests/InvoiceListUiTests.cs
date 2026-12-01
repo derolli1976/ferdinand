@@ -59,6 +59,13 @@ public sealed class InvoiceListUiTests : AppTestContext
         Assert.Equal(2, Ui.Messages.Count(m => m.StartsWith("ERROR: Der Zugriff auf die Daten ist fehlgeschlagen")));
         Assert.Equal(["RE-A", "RE-B"], main.Invoices.Select(r => r.Number).Order());
         Assert.Equal("2 Belege", main.CountText);
+        // Auswahlfelder springen zurück, damit sie zur Liste passen; die Suche behält den getippten Text
+        Assert.Same(main.StatusOptions[0], main.StatusFilter);
+        Assert.Equal("RE-B", main.Search);
+        main.DocumentTypeFilter = main.DocumentTypeOptions[2];
+        Assert.Same(main.DocumentTypeOptions[0], main.DocumentTypeFilter);
+        main.SenderFilter = main.SenderOptions[1];
+        Assert.Same(main.SenderOptions[0], main.SenderFilter);
 
         // „Aktualisieren“ ist ein Befehl (Meldung über die allgemeine Fehlerbehandlung) – Filter und Liste bleiben vollständig
         Assert.ThrowsAny<System.Data.Common.DbException>(main.Refresh);

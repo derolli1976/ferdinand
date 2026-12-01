@@ -50,7 +50,8 @@ public sealed partial class AuditLogViewModel : ObservableObject
         EntityOptions =
         [
             new(null, "Alle"),
-            .. Enum.GetValues<AuditEntity>().Select(e => new Option<AuditEntity?>(e, AuditTexts.Entity(e))),
+            .. Enum.GetValues<AuditEntity>().Select(e => new Option<AuditEntity?>(e,
+                e == AuditEntity.Invoice ? "Rechnung oder Angebot" : AuditTexts.Entity(e))),
         ];
         _entity = EntityOptions[0];
         Load();
@@ -84,10 +85,14 @@ public sealed partial class AuditLogViewModel : ObservableObject
     private void Load()
     {
         var entries = _services.Audit.Search(Filter, Limit);
+        var offers = _services.Invoices.OfferIds();
         Entries.Clear();
         foreach (var e in entries)
-            Entries.Add(new AuditLogRow(e, AuditTexts.Time(e.At), AuditTexts.Entity(e.Entity), AuditTexts.Action(e.Action),
-                e.Changes.Select(c => AuditTexts.Change(c, SenderName)).ToList()));
+        {
+            var offer = IsOffer(e, offers);
+            Entries.Add(new AuditLogRow(e, AuditTexts.Time(e.At), AuditTexts.Entity(e.Entity, offer), AuditTexts.Action(e.Action, offer),
+                e.Changes.Select(c => AuditTexts.Change(c, SenderName, offer)).ToList()));
+        }
         Selected = Entries.FirstOrDefault();
         CountText = entries.Count >= Limit
             ? $"Die neuesten {Limit:N0} Einträge – bitte den Zeitraum eingrenzen."
@@ -95,6 +100,14 @@ public sealed partial class AuditLogViewModel : ObservableObject
     }
 
     private string? SenderName(long id) => _senderNames.GetValueOrDefault(id);
+
+    /// <summary>
+    /// Eintrag zu einem Angebot: die Belegart in der Datenbank, bei gelöschten Angebotsentwürfen die Belegart im Eintrag
+    /// selbst (Anlegen und Löschen führen alle Felder).
+    /// </summary>
+    private static bool IsOffer(AuditEntry e, IReadOnlySet<long> offers) =>
+        e.Entity == AuditEntity.Invoice && (e.EntityId is { } id && offers.Contains(id)
+            || e.Changes.Any(c => c.Field == "DocumentType" && (c.New ?? c.Old) == nameof(Core.Model.DocumentType.Offer)));
 
     /// <summary>Gefilterte Einträge als Excel-Datei.</summary>
     [RelayCommand]

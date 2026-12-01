@@ -46,6 +46,8 @@ public static class AuditActions
     public const string ReviewRejected = "review_rejected";
     public const string InvoiceFromOfferCreated = "invoice_from_offer_created";
     public const string OfferDecisionChanged = "offer_decision_changed";
+    /// <summary>Freigabe zurückgenommen, weil sich Bankverbindung oder Steuerdaten der Absendefirma geändert haben.</summary>
+    public const string ReviewWithdrawn = "review_withdrawn";
 }
 
 /// <summary>Ein geändertes Feld: neutraler Schlüssel (z. B. <c>Lines[0].Quantity</c>), alter und neuer Wert als Text.</summary>

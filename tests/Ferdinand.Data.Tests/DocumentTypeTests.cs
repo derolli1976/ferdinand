@@ -283,7 +283,7 @@ public abstract class DocumentTypeTests : IDisposable
     }
 
     [Fact]
-    public void SuggestNumber_LastCreatedPlusOne_PerDocumentType_SkipsUsedNumbers()
+    public void SuggestNumber_LastCreatedPlusOne_PerDocumentType_SkipsUsedAndDraftNumbers()
     {
         Assert.Null(_invoices.SuggestNumber(_senderId, DocumentType.Offer)); // noch kein Angebot
         Finalized("AN-2026-0009", DocumentType.Offer);
@@ -291,8 +291,10 @@ public abstract class DocumentTypeTests : IDisposable
         Assert.Equal("AN-2026-0010", _invoices.SuggestNumber(_senderId, DocumentType.Offer));
         Assert.Equal("RE-501", _invoices.SuggestNumber(_senderId, DocumentType.Invoice));
 
-        _invoices.CreateDraft(Doc("AN-2026-0010", DocumentType.Offer), out _);           // Entwürfe reservieren nichts
-        Assert.Equal("AN-2026-0010", _invoices.SuggestNumber(_senderId, DocumentType.Offer));
+        _invoices.CreateDraft(Doc("AN-2026-0010", DocumentType.Offer), out _);           // der Vorschlag übergeht Entwurfsnummern
+        Assert.Equal("AN-2026-0011", _invoices.SuggestNumber(_senderId, DocumentType.Offer));
+        _invoices.CreateDraft(Doc("AN-2026-0011"), out _);                                // Rechnungsentwurf: anderer Nummernkreis
+        Assert.Equal("AN-2026-0011", _invoices.SuggestNumber(_senderId, DocumentType.Offer));
         Finalized("AN-2026-0011", DocumentType.Offer);
         Finalized("AN-2026-0010", DocumentType.Offer);                                    // zuletzt erstellt, die nächste ist vergeben
         Assert.Equal("AN-2026-0012", _invoices.SuggestNumber(_senderId, DocumentType.Offer));

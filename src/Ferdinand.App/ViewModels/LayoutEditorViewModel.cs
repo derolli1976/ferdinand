@@ -462,7 +462,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         foreach (var p in ToLayout().Validate()) Problems.Add(p);
         if (_lastPreview is { } preview)
         {
-            // Überlappung ist ein Fehler (Inhalt wäre verdeckt), Überlauf und Briefbogen-Befunde bleiben Hinweise
+            // Überlappung ist ein Fehler (Inhalt wäre verdeckt), Überlauf, zu breite Beträge und Briefbogen-Befunde bleiben Hinweise
             foreach (var o in preview.Overlaps) Problems.Add(o);
             foreach (var w in preview.Hints) Problems.Add("Hinweis: " + w);
         }
@@ -480,7 +480,10 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             ? _latest
             : LayoutSample.WorstCase(Sender.Id, DateOnly.FromDateTime(DateTime.Today));
         var r = _services.Workflow.Preview(invoice, Sender, _template, layout, watermark: false);
-        return new LayoutPreview(r.Pdf, r.Extents, r.Overlaps, [.. r.Notes, .. r.OverflowMessage is null ? [] : new[] { r.OverflowMessage }]);
+        // Zu breite Beträge und Überlauf sind hier Hinweise (die Beispielrechnung ist bewusst extrem); in der
+        // Rechnungsmaske und beim Finalisieren blockieren sie
+        return new LayoutPreview(r.Pdf, r.Extents, r.Overlaps,
+            [.. r.Notes, .. r.TooWideAmounts ?? [], .. r.OverflowMessage is null ? [] : new[] { r.OverflowMessage }]);
     }
 
     /// <summary>Ergebnis einer Vorschau übernehmen (UI-Thread).</summary>

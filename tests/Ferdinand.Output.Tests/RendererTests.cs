@@ -203,14 +203,21 @@ public class RendererTests
     // ------------------------------------------------------------------ Zeilenhöhe über alle Zellen
 
     [Fact]
-    public void RowHeight_IncludesWrappingNumberColumns()
+    public void Amounts_NeverWrap_TooWideAmountBlocksFinalizing()
     {
         var layout = LayoutConfig.Default with { FontSize = LayoutConfig.MaxFontSize };
         var small = Render(Simple(Line("X", 1, "STK", 1m)), layout: layout);
         var large = Render(Simple(Line("X", 1, "STK", 999_999_999.99m)), layout: layout);
-        // „999.999.999,99 €“ bricht bei 12 pt in Einzelpreis und Gesamt um – die Zeile muss mitwachsen
-        Assert.True(large.Extents.ContentBottom > small.Extents.ContentBottom + 3,
-            $"{small.Extents.ContentBottom:0.0} → {large.Extents.ContentBottom:0.0}");
+        // „999.999.999,99 €“ passt bei 12 pt weder in Einzelpreis noch in Gesamt: nicht umbrechen, sondern melden
+        Assert.Empty(small.TooWideAmounts!);
+        Assert.Contains(large.Blocking, b => b.StartsWith("Der Betrag „999.999.999,99 €“ passt nicht in seine Spalte."));
+        // Grenzen (gemessen 2026-11-30): Informationsblock bei 12 pt bis 9.999,99 €, bei 9 pt bis 999.999,99 €;
+        // die Bezugszeile skaliert ihre Spalten mit der Schrift
+        Assert.Empty(Render(Simple(Line("X", 1, "STK", 9_999.99m)), layout: layout).TooWideAmounts!);
+        Assert.NotEmpty(Render(Simple(Line("X", 1, "STK", 99_999.99m)), layout: layout).TooWideAmounts!);
+        Assert.Empty(Render(Simple(Line("X", 1, "STK", 999_999.99m))).TooWideAmounts!);
+        Assert.Empty(Render(Simple(Line("X", 1, "STK", 999_999.99m)),
+            layout: layout with { Kind = LayoutKind.ReferenceLine }).TooWideAmounts!);
     }
 
     [Fact]

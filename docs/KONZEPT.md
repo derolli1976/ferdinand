@@ -931,6 +931,12 @@ Bildschirmfotos mit `tools/DocBuild/screenshots.ps1` erneuern und die Anleitunge
 | 2026-11-30 | Vorgabedatei unter `%ProgramData%` (Review-Befund 4): Prüfung im Programm – sie gilt nur, wenn sie Administratoren oder SYSTEM gehört und für andere nicht beschreibbar ist. Umsetzung mit Paket B | auf dem Terminal Server dürfen „Benutzer“ unter `C:\ProgramData` Ordner und darin Dateien anlegen (`icacls`: `(CI)(WD,AD,WEA,WA)`); wirkt auch bei Installation pro Benutzer |
 | 2026-11-30 | Reihenfolge: Paket A der Review-Befunde, dann F4 in zwei Schritten (F4a Workflow und PDF, F4b Oberfläche), dann Paket B vor F5 | F4 baut auf den in Paket A korrigierten Stellen auf; Bericht zwischen den Schritten |
 | 2026-11-30 | Liste mit Angeboten (F4b): Filter „Belegart“ (Alle/Rechnungen/Angebote, Vorgabe Alle); Status der Angebote Entwurf/Erstellt/Versendet mit zweitem Etikett angenommen/abgelehnt/abgerechnet („abgerechnet“ vor der Entscheidung, auch im Statusfilter); offene Summe und Exportsummen nur aus Rechnungen, Zähler „Belege“; Export mit Angeboten und Spalte „Belegart“; Befehle Neues Angebot, Rechnung aus Angebot, Angenommen/Abgelehnt/Entscheidung zurücknehmen; Storno, Korrektur und Prüfung nur für Rechnungen; drei Demo-Angebote | Rückfragen 1–6 vor F4b, Empfehlungen übernommen |
+| 2026-12-01 | Release-Pipeline (Review-Befund 10) wird nicht gehärtet | vom Nutzer als überflüssig bewertet |
+| 2026-12-01 | Beträge auf der Rechnung brechen nie um; passt einer nicht in seine Spalte, blockiert das das Finalisieren (im Layout-Editor Hinweis) | eine Zahl über zwei Zeilen ist missverständlich; lieber das Layout anpassen |
+| 2026-12-01 | Briefbogen mit unlesbarem Inhalt wird abgelehnt | ungeprüft könnte die Rechnung kein gültiges PDF/A werden |
+| 2026-12-01 | Vorgabedatei unter `%ProgramData%` gilt nur, wenn sie Administratoren/SYSTEM gehört und von anderen nicht änderbar ist; sonst Meldung beim Start | Benutzer dürfen dort Dateien anlegen (Befund 4) |
+| 2026-12-01 | Geänderte Bankverbindung oder Steuerdaten der Absendefirma: Rückfrage vor dem Speichern, danach fallen ihre freigegebenen Rechnungen auf „zur Prüfung“ | beide stehen auf der Rechnung und gehören zur Freigabe |
+| 2026-12-01 | Nach einem Datenbankfehler beim Filtern springen Auswahlfelder auf den bisherigen Wert zurück, die Suche behält den Text | Filter und Liste passen zusammen; Getipptes geht nicht verloren |
 
 ## 13. Offene Punkte und nächste Schritte
 
@@ -951,6 +957,10 @@ Schätzung 11–17 PT). Das Tutorial-Video pausiert so lange.
 | F3 | **Prüfablauf**: Einstellung je Firma, Einreichen/Freigeben/Zurückweisen (mit Begründung), Rückfall auf „zur Prüfung“ bei Änderung, Finalisieren nur aus „freigegeben“ (wenn aktiv), Protokoll, Liste und Filter, Tests | 2–3 PT |
 | F4 | **Angebot**: Anlegen, Maske (Gültig bis, Einleitung/Schluss, kein Leistungsdatum), PDF/A ohne XML im selben Layout, Ablage, Status, „Rechnung aus Angebot“, „abgerechnet“ beim Finalisieren der Rechnung, Liste/Filter/Suche/Export, Tests – in zwei Schritten: F4a Abläufe und PDF, F4b Oberfläche (beide erledigt) | 4–6 PT |
 | F5 | Anleitungen, Bildschirmfotos, Version, Prüfliste Terminal Server | 1–2 PT |
+
+**Stand 2026-12-01 (Paket B, Schritt B1):** Review-Befunde 4, 9, 11 und die Freigabe mit Stammdaten erledigt, dazu
+die Punkte 7/8 aus F4b und das Nachspiel aus Paket A (Einzelheiten in `docs/REVIEW-BEFUNDE.md`); Befund 10 entfällt.
+Nächster Schritt **B3** (niedrige Befunde, Umfang wie am 2026-11-30 vorgeschlagen), danach F5.
 
 **Stand 2026-11-30 (F4b):** Oberfläche für Angebote erledigt (Kapitel 7.4 „Oberfläche“ und „Maske“), ohne
 Schemaänderung: `InvoiceRepository.List` mit `documentType: null` für alle Belege und Filter nach Angebotsstand
