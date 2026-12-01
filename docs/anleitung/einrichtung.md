@@ -1,7 +1,8 @@
 # FERDInAND – Einrichtung
 
 Diese Anleitung beschreibt, wie **FERDInAND** eingerichtet wird: Installation, Datenbank und Speicherorte,
-Mehrbenutzerbetrieb mit SQL Server, Absendefirmen, Briefbogen, Layout und die Sperre per Admin-PIN. Sie richtet sich
+Mehrbenutzerbetrieb mit SQL Server, Absendefirmen mit Prüfung vor dem Finalisieren, Briefbogen, Layout und die
+Sperre per Admin-PIN. Sie richtet sich
 an die Person, die das Programm für die Firmen betreut; das Kapitel zu SQL Server zusätzlich an die IT.
 Die tägliche Arbeit mit Rechnungen beschreibt die **„FERDInAND – Bedienungsanleitung“** (im Programm: **Hilfe → Bedienungsanleitung**).
 
@@ -53,7 +54,8 @@ aktualisiert wird; Moduswahl und Zielordner werden dann nicht abgefragt.
 Datenbank, Ablage und Einstellungen bleiben erhalten. Eine Datenbank einer älteren Version stellt FERDInAND beim
 ersten Start automatisch um und legt vorher eine Kopie im Datenordner an: von 0.3.0 `ferdinand.db.v4.bak`, von
 0.5.1–0.6.x `ferdinand.db.v5.bak` (Umstellung auf 0.7.0: Bearbeitungsprotokoll), von 0.7.x `ferdinand.db.v6.bak`
-(Umstellung auf 0.8.0: Einstellungen je Benutzer, z. B. Spalten der Rechnungsliste). Im Mehrbenutzerbetrieb stellt nicht
+(Umstellung auf 0.8.0: Einstellungen je Benutzer, z. B. Spalten der Rechnungsliste), von 0.8.x `ferdinand.db.v7.bak`
+(Umstellung auf 0.9.0: Angebote, Prüfung vor dem Finalisieren, eigene Auftragsnummer). Im Mehrbenutzerbetrieb stellt nicht
 das Programm um, sondern die IT mit einem Update-Skript – **vor** dem Update der Arbeitsplätze (Kapitel
 „Mehrbenutzerbetrieb mit SQL Server“, Datensicherung und Notfälle). Ein Programm öffnet nur eine Datenbank mit dem Aufbau, den
 es kennt; passt er nicht (z. B. weil eine neuere Version sie bereits umgestellt hat), meldet es „Die Datenbank … kann
@@ -75,8 +77,9 @@ FERDInAND kennt zwei Betriebsarten:
 Im Einzelplatzbetrieb arbeitet FERDInAND mit zwei Speicherorten:
 
 - **Datenordner**: enthält die Datenbank `ferdinand.db` (Firmen, Empfänger, Rechnungen) und die Sperrdatei.
-- **Ablage**: hier liegen alle finalisierten Rechnungen als PDF, geordnet nach `Ablage\<Firma>\<Jahr>\<Nummer>.pdf`.
-  Bleibt das Feld leer, ist es der Unterordner „Ablage“ im Datenordner.
+- **Ablage**: hier liegen alle finalisierten Rechnungen als PDF, geordnet nach `Ablage\<Firma>\<Jahr>\<Nummer>.pdf`,
+  erstellte Angebote unter `Ablage\<Firma>\Angebote\<Jahr>\<Nummer>.pdf`. Bleibt das Feld leer, ist es der Unterordner
+  „Ablage“ im Datenordner.
 
 Empfohlen ist ein **Netzlaufwerk mit Datensicherung**, z. B. `\\server\buchhaltung\ferdinand`.
 
@@ -107,9 +110,18 @@ auswählen:
 }
 ```
 
-In JSON wird jeder Backslash verdoppelt. `ArchiveDirectory` kann entfallen (dann Unterordner „Ablage“).
-Benutzer sollten die Datei lesen, aber nicht ändern dürfen (Standardrechte von `C:\ProgramData` passen). Die Vorgabe
+In JSON wird jeder Backslash verdoppelt. `ArchiveDirectory` kann entfallen (dann Unterordner „Ablage“). Die Vorgabe
 für SQL Server steht im Kapitel „Mehrbenutzerbetrieb mit SQL Server“.
+
+> **Die Datei muss geschützt sein.** Unter `C:\ProgramData` dürfen normale Benutzer nach Windows-Standard Ordner und
+> Dateien anlegen – eine von ihnen angelegte Vorgabe könnte alle Benutzer auf eine fremde Datenbank umlenken. Ab 0.9.0
+> verwendet FERDInAND die Datei deshalb nur, wenn sie **den Administratoren** (oder SYSTEM) gehört und **niemand
+> sonst sie ändern darf**. Andernfalls übergeht das Programm sie, meldet beim Start „Die Vorgabedatei … wird nicht
+> verwendet: …“ mit dem Grund und arbeitet mit den eigenen Einstellungen des Benutzers. Legen Sie Ordner und Datei
+> deshalb als Administrator an und nehmen Sie den Benutzern am Ordner `C:\ProgramData\Ferdinand` das Schreibrecht –
+> sonst kann dort jemand die Datei anlegen, solange sie noch fehlt. Prüfen lässt sich das mit
+> `icacls C:\ProgramData\Ferdinand\ferdinand.settings.json`: Besitzer und Schreibrechte nur bei Administratoren bzw.
+> SYSTEM, Benutzer höchstens „(RX)“.
 
 Reihenfolge, in der das Programm sucht – die erste vollständige Datei gilt:
 
@@ -290,26 +302,43 @@ Aktion wurde nicht ausgeführt.“ Nach einer Unterbrechung genügt es, die Akti
   nicht auf Version 2, bricht es ohne Änderung ab. Wer von 0.6.x kommt, führt zuerst `ferdinand-update-v2.sql` und
   dann `ferdinand-update-v7.sql` aus.
 
+  **Update von 0.8.x auf 0.9.0:** genauso mit `ferdinand-update-v8.sql`:
+
+  ```
+  sqlcmd -S sql01 -d Ferdinand -E -b -i ferdinand-update-v8.sql
+  ```
+
+  Das Skript ergänzt die Rechnungstabelle um die Angaben für **Angebote**, die **Prüfung vor dem Finalisieren** und
+  die **eigene Auftragsnummer**, erneuert den Sperr-Trigger und den Index der Nummern (eigener Nummernkreis für
+  Angebote), passt die Auswertungssichten an (Abschnitt „Auswertungen“) und meldet „Update auf Schemaversion 8
+  abgeschlossen“. Vorhandene Belege bleiben unverändert (alle sind Rechnungen). Steht die Datenbank nicht auf
+  Version 7, bricht es ohne Änderung ab; scheitert ein Schritt, nimmt es alles zurück – auch ohne `-b` und in
+  Management Studio.
+
 ### Auswertungen
 
-Für Berichte, Excel-Abfragen oder die Übernahme in andere Anwendungen bietet die Datenbank ab 0.8.0 fünf
-**Sichten** im Schema `ferdinand` – mit deutschen Spaltennamen und echten Datentypen (Datum, Zeitpunkt, Dezimalzahl).
+Für Berichte, Excel-Abfragen oder die Übernahme in andere Anwendungen bietet die Datenbank ab 0.8.0 **Sichten** im
+Schema `ferdinand` (ab 0.9.0 sieben) – mit deutschen Spaltennamen und echten Datentypen (Datum, Zeitpunkt, Dezimalzahl).
 Sie sind die vorgesehene Schnittstelle: Die Tabellen dahinter können sich mit neuen Versionen ändern, die Sichten
 bleiben stabil.
 
 | Sicht | Inhalt |
 |---|---|
-| `v_rechnungen` | eine Zeile je Rechnung: Status (Entwurf/Finalisiert/Versendet), Art (Rechnung/Korrektur/Storno), Nummer, Firma, Datumsangaben, Empfänger mit Anschrift und Kundennummer, Lieferadresse, Bestellnummer, Referenz, Bezug einer Korrektur, Preisart, `betrag_brutto`, `betrag_netto`, `betrag_ust`, Zeitpunkte, Ablagepfad |
+| `v_rechnungen` | eine Zeile je Rechnung: Status (Entwurf/Finalisiert/Versendet), Art (Rechnung/Korrektur/Storno), Nummer, Firma, Datumsangaben, Empfänger mit Anschrift und Kundennummer, Lieferadresse, Bestellnummer, Referenz, Bezug einer Korrektur, Preisart, `betrag_brutto`, `betrag_netto`, `betrag_ust`, Zeitpunkte, Ablagepfad; ab 0.9.0 am Ende `pruefstatus`, `auftragsnummer` und `angebot_id` |
 | `v_rechnungssummen` | je Rechnung und Steuersatz: Netto, USt, Brutto – genau wie auf der Rechnung |
 | `v_positionen` | je Position: Bezeichnung, Beschreibung, Menge, Einheit, Einzelpreis (in der Preisart der Rechnung), Steuersatz |
 | `v_empfaenger` | Empfängerstamm mit Kundennummer und Anschrift |
 | `v_absendefirmen` | Absendefirmen mit Anschrift, Steuer- und Bankdaten (ohne Briefbogen und Layout) |
+| `v_angebote` | ab 0.9.0: eine Zeile je Angebot – Status, Nummer, Firma, Angebotsdatum, gültig bis, Empfänger, Referenzen, Einleitung, Texte, `betrag_brutto`, Entscheidung, `abgerechnet` (1, sobald eine Rechnung daraus finalisiert ist), Zeitpunkte, Ablagepfad |
+| `v_angebotspositionen` | ab 0.9.0: je Position eines Angebots wie `v_positionen` |
 
 Hinweise:
 
 - **Entwürfe** sind enthalten (`status = 'Entwurf'`), haben aber noch keine Netto-/USt-Summen. Für Auswertungen
   meist `WHERE status <> 'Entwurf'`.
 - **Korrekturen und Stornos** sind wie gespeichert **positiv**; ob ein Betrag gutgeschrieben wird, steht in `art`.
+- **Angebote** stehen nur in `v_angebote` und `v_angebotspositionen` – Umsatzauswertungen über `v_rechnungen` zählen
+  sie nicht mit. Aus welchem Angebot eine Rechnung stammt, steht in `v_rechnungen.angebot_id`.
 - Bei finalisierten Rechnungen zeigen Empfänger und Firmenname den **Stand der Rechnung**, nicht den heutigen Stamm.
 
 **Zugriff:** Konten für Auswertungen in die Rolle `ferdinand_auswertung` aufnehmen – sie darf nur die Sichten lesen,
@@ -335,8 +364,9 @@ Im Einzelplatzbetrieb (SQLite) gibt es diese Sichten nicht.
 
 ## Bearbeitungsprotokoll
 
-Ab Version 0.7.0 hält FERDInAND jede Änderung fest – in beiden Betriebsarten: Rechnungen (angelegt, geändert,
-gelöscht, finalisiert, als versendet markiert, Datei wiederhergestellt), Absendefirmen samt Briefbogen und Layout,
+Ab Version 0.7.0 hält FERDInAND jede Änderung fest – in beiden Betriebsarten: Rechnungen und Angebote (angelegt,
+geändert, gelöscht, zur Prüfung eingereicht, freigegeben, zurückgewiesen, finalisiert bzw. erstellt, als versendet
+markiert, Entscheidung des Kunden, Datei wiederhergestellt), Absendefirmen samt Briefbogen und Layout,
 Empfänger und Einstellungen. Jeder Eintrag enthält Zeitpunkt, Benutzer, Rechner und die geänderten Felder mit altem
 und neuem Wert. Die Benutzer sehen das in der Rechnungsmaske, bei Absendefirmen und Empfängern und unter
 **Datei → Protokoll…** (Bedienungsanleitung, „Bearbeitungshistorie und Protokoll“).
@@ -367,6 +397,7 @@ Jede Firma, die Rechnungen stellt, wird unter **Stammdaten → Absendefirmen…*
 | Handelsregister | z. B. „HRB 12345 AG Musterstadt“. Pflicht, wenn keine USt-IdNr. vorhanden ist, und bei nicht steuerbaren Leistungen. Empfohlen immer. |
 | IBAN, BIC, Bank | Bankverbindung für die Zahlung. IBAN ist Pflicht und wird geprüft. |
 | Einzelpreise erfassen als | **Bruttopreise (inkl. USt)** – Standard – oder **Nettopreise (zzgl. USt)**. Siehe unten. |
+| Rechnungen vor dem Finalisieren prüfen lassen (Vier-Augen-Prinzip) | eingeschaltet: Jede Rechnung, Korrektur und jedes Storno dieser Firma muss von einer anderen Person freigegeben werden, bevor es finalisiert werden kann (Bedienungsanleitung, „Prüfung vor dem Finalisieren“). Angebote werden nicht geprüft. |
 | Kontakt, Rechnungs-E-Mail | erscheinen in den XML-Daten der E-Rechnung. |
 
 **Preisart.** Bei **Bruttopreisen** geben die Benutzer Endpreise ein; das Programm rechnet die enthaltene
@@ -379,7 +410,10 @@ alle Firmendaten durch die Admin-PIN geschützt. Wie die Benutzer damit arbeiten
 im Abschnitt „Wie gerechnet wird“.
 
 Wechseln Sie zu einer anderen Firma, ohne gespeichert zu haben, fragt das Programm nach (Speichern, Verwerfen
-oder Abbrechen). Änderungen an einer Firma wirken nur auf **neue** Rechnungen. Finalisierte Rechnungen behalten die Firmendaten vom
+oder Abbrechen). Ändern sich **Bankverbindung oder Steuerdaten** (IBAN, BIC, Bank, USt-IdNr., Steuernummer) einer
+Firma mit Prüfung, fragt das Programm vorher, ob ihre schon freigegebenen Rechnungen erneut geprüft werden sollen –
+diese Angaben stehen auf der Rechnung; nach dem Speichern stehen die Rechnungen wieder auf „Zur Prüfung“.
+Änderungen an einer Firma wirken nur auf **neue** Rechnungen. Finalisierte Rechnungen behalten die Firmendaten vom
 Zeitpunkt des Finalisierens.
 
 ## Briefbogen hinterlegen
@@ -402,6 +436,7 @@ verhindern. Diese werden **abgelehnt** – der Briefbogen wird dann nicht gespei
 | Schrift nicht eingebettet | beim Export wurde „Schriften einbetten“ nicht gewählt |
 | LZW-Komprimierung in Grafiken | sehr alte Exportprogramme |
 | Kennwortschutz | die Datei ist geschützt |
+| Inhalt nicht lesbar bzw. nicht prüfbar | die Datei ist beschädigt oder ungewöhnlich aufgebaut – neu exportieren |
 
 **Abhilfe:** Bitten Sie die Agentur bzw. Druckerei um eine Fassung **als PDF/A** oder **mit RGB-Farben und
 eingebetteten Schriften** (z. B. PDF/X-4 mit RGB-Ausgabe). Die Meldung des Programms nennt den genauen Grund.
@@ -430,12 +465,38 @@ Wo Anschrift, Rechnungsangaben und Rechnungsinhalt auf dem Briefbogen stehen, le
 |---|---|---|
 | Absenderzeile (lila) | kleine Zeile über dem Anschriftfeld | 25 / 50 / 85 |
 | Anschriftfeld (blau) | Anschrift des Empfängers | 25 / 56 / 85 |
-| Informationsblock (grün) | Rechnungsnummer, Datum, Leistungsdatum, Bestellnummer … | 125 / 50 / 65 |
+| Informationsblock (grün) | Rechnungsnummer, Datum, Kundennummer, Leistungsdatum, Bestellnummer, Referenz, unsere Auftragsnummer, „Unser Angebot“ … | 125 / 50 / 65 |
 | Rechnungsinhalt (orange) | Titel, Positionen, Summen, Hinweise, Texte | 25 / 103 / 165 |
 | Untere Grenze des Inhalts | Oberkante der Fußzeile des Briefbogens | 262 |
 
 Die Standardwerte entsprechen DIN 5008 (Form B) und passen für Fensterbriefumschläge. Alle Werte gelten ab der
 linken oberen Ecke der Seite.
+
+### Aufbau und Gestaltung
+
+- **Aufbau**: *Informationsblock rechts* (Standard) – alle Angaben neben dem Anschriftfeld – oder *Bezugszeile*: Im
+  Informationsblock steht dann nur das Datum, Nummer, Kundennummer, Bestellung, Referenz, Leistungsdatum, Fälligkeit
+  und USt-IdNr. stehen in einer Zeile zwischen zwei Linien unter dem Titel. Die Tabelle hat dann kleine Spaltenköpfe,
+  der Endbetrag steht über die volle Breite zwischen einfacher und doppelter Linie. **Vorlage Bezugszeile** setzt
+  alle Werte für diesen Aufbau, **Standard wiederherstellen** für den Standard (beide behalten die Beschriftungen von
+  Bestellnummer, Referenz und Leistungsdatum).
+- **Textarten**: Größe der kleinen Schrift, des Titels und des Endbetrags (leer = aus der Grundschrift abgeleitet; die
+  kleine Schrift höchstens so groß wie die Grundschrift), Endbetrag fett, Netto und Steuer klein, Zeilenabstand.
+- **Titel**: in Großbuchstaben, eigene Farbe, **Nummer hinter dem Titel** (z. B. „RECHNUNG RE-2026-0105“; die Nummer
+  steht dann nicht mehr im Informationsblock bzw. in der Bezugszeile) mit Einzug in mm.
+- **Weitere Schalter**: Linienfarbe, Währungszeichen („€“ oder „EUR“), Bezeichnung fett, Datum ausgeschrieben
+  („22. November 2026“), Kundennummer, Fälligkeit, Hinweis zur Preisart und Spalte USt ausblenden (die Spalte erscheint
+  bei unterschiedlichen Steuersätzen trotzdem), „1000 Stück“ als Stückzahl ohne Einheit, Zahlungsbedingungen am
+  unteren Rand.
+- **Beschriftungen**: Die Texte für Bestellnummer, Referenz, Leistungsdatum, unsere Auftragsnummer, „Unser Angebot“,
+  die eigene USt-IdNr., „z. Hd.“, die Spaltenköpfe, Endbetrag, Nettobetrag und die Steuerzeile (mit `{Satz}` für den
+  Steuersatz) lassen sich je Firma ändern, z. B. „Ihre Bestellung“ statt „Bestellnr.“. Die Rechnungsmaske zeigt
+  dieselben Beschriftungen. In der E-Rechnung (XML) ändert sich nichts.
+
+**Beträge** werden nie über zwei Zeilen umbrochen. Passt ein Betrag nicht in seine Spalte, lässt sich die Rechnung
+nicht finalisieren. Beim Aufbau *Informationsblock rechts* passen bei 9 und 10 pt Beträge bis 999.999,99 €, bei 11 pt
+bis 99.999,99 €, bei 12 pt nur bis 9.999,99 €. Beim Aufbau *Bezugszeile* wachsen die Spalten mit der Schrift. Die
+Beispielrechnung im Layout-Editor enthält große Beträge und zeigt solche Grenzen als Hinweis.
 
 ### Bedienung
 
@@ -447,16 +508,19 @@ linken oberen Ecke der Seite.
 - **Mit der Tastatur**: Werte in mm direkt in die Felder links eingeben, Dezimalstellen mit Komma (z. B. 25,5). Eine Eingabe mit Punkt („25.5“) wird abgelehnt und
   bleibt rot markiert im Feld stehen.
 - **Vorschau**: „Beispiel (ungünstigster Fall)“ zeigt eine Rechnung mit allen Feldern, langen Texten, großen
-  Beträgen und einer Lieferanschrift – passt sie, passt jede Rechnung. Alternativ lässt sich die letzte echte
+  Beträgen, Bezug auf ein Angebot und einer Lieferanschrift – passt sie, passt jede Rechnung. Alternativ lässt sich die letzte echte
   Rechnung der Firma anzeigen.
 - Die gestrichelte Linie zeigt, wo der Inhalt tatsächlich endet; sie wird rot, wenn er über die untere Grenze reicht.
 - Unter **Prüfung** stehen Eingabefehler und **Überlappungen** von Blöcken. Beides verhindert das Speichern: Eine
   Rechnung mit überlappenden Blöcken ließe sich auch nicht finalisieren. Reicht der Inhalt der Beispielrechnung nur
-  über die untere Grenze, ist das ein Hinweis – Rechnungen mit kürzeren Texten passen dann trotzdem.
+  über die untere Grenze oder passt einer ihrer großen Beträge nicht in die Spalte, ist das ein Hinweis – Rechnungen
+  mit kürzeren Texten und kleineren Beträgen passen dann trotzdem.
 - Unter **Briefbogen** steht das Prüfergebnis des hinterlegten Briefbogens.
 - **Standard wiederherstellen** setzt alle Werte auf die Standardwerte zurück. **Speichern** übernimmt das Layout.
 
-Das Layout wirkt auf alle neuen Rechnungen und Vorschauen der Firma. Finalisierte Rechnungen bleiben unverändert.
+Das Layout wirkt auf alle neuen Rechnungen, Angebote und Vorschauen der Firma. Finalisierte Rechnungen bleiben
+unverändert. Ist die eingestellte Schrift auf einem Rechner nicht installiert, verwendet FERDInAND eine andere und
+nennt das nach dem Finalisieren als Hinweis.
 
 ## Admin-PIN: Firmenstammdaten sperren
 
@@ -507,13 +571,15 @@ im Demo-Modus“). Für die Einrichtung wichtig:
 | `<Datenordner>\ferdinand.db` | Datenbank (SQLite, Einzelplatz) |
 | `<Datenordner>\ferdinand.lock` | Sperrdatei (nur eine Person gleichzeitig) |
 | `<Ablage>\<Firma>\<Jahr>\<Nummer>.pdf` | finalisierte Rechnungen, schreibgeschützt |
+| `<Ablage>\<Firma>\Angebote\<Jahr>\<Nummer>.pdf` | erstellte Angebote (PDF/A ohne eingebettete Rechnungsdaten), schreibgeschützt |
 | `<Datenordner>\ferdinand.db.v4.bak` | Kopie der Datenbank vor der Umstellung einer Datenbank von Version 0.3.0 |
 | `<Datenordner>\ferdinand.db.v5.bak` | Kopie der Datenbank vor der Umstellung von 0.5.1–0.6.x auf 0.7.0 (Bearbeitungsprotokoll) |
 | `<Datenordner>\ferdinand.db.v6.bak` | Kopie der Datenbank vor der Umstellung von 0.7.x auf 0.8.0 (Einstellungen je Benutzer) |
+| `<Datenordner>\ferdinand.db.v7.bak` | Kopie der Datenbank vor der Umstellung von 0.8.x auf 0.9.0 (Angebote, Prüfung) |
 | `<Datenordner>\pin-reset` | Notfall-Freigabe: entfernt beim nächsten Start die Admin-PIN (wird danach gelöscht; nur Einzelplatz) |
 | Schema `ferdinand` auf dem SQL Server | Datenbank im Mehrbenutzerbetrieb, mit den PDFs der finalisierten Rechnungen |
 | `%LOCALAPPDATA%\Programs\Ferdinand` bzw. `C:\Program Files\Ferdinand` | Programmordner (nur für mich bzw. für alle Benutzer); darin `Hilfe\` mit den Anleitungen und `SQL\` mit dem Einrichtungsskript |
-| `C:\ProgramData\Ferdinand\ferdinand.settings.json` | Datenbank und Speicherorte für alle Benutzer des Rechners (optional) |
+| `C:\ProgramData\Ferdinand\ferdinand.settings.json` | Datenbank und Speicherorte für alle Benutzer des Rechners (optional; gilt nur, wenn sie den Administratoren gehört und nur von ihnen geändert werden kann) |
 | `%APPDATA%\Ferdinand\settings.json` | Datenbank und Speicherorte des einzelnen Benutzers |
 | `%APPDATA%\Ferdinand\ui.json` | nur bis 0.7.x: ausgeblendete Spalte „Zuletzt bearbeitet“; ab 0.8.0 stehen die Spalten je Benutzer in der Datenbank (die Einstellung wird einmal übernommen) |
 | `%LOCALAPPDATA%\Ferdinand` | Zwischenspeicher der Vorschau (alte Dateien werden beim Start gelöscht) |
@@ -524,5 +590,7 @@ im Demo-Modus“). Für die Einrichtung wichtig:
 - **Unveränderbarkeit (GoBD)**: Finalisierte Rechnungen sind in der Datenbank gesperrt (bei SQL Server samt PDF) und in
   der Ablage schreibgeschützt; für jedes PDF ist ein SHA-256-Fingerabdruck gespeichert (**Rechnung → Unverändert prüfen**).
 - **Rechnungsnummern** werden von Hand vergeben und sind je Absendefirma eindeutig – auch für Stornos und Korrekturen.
-  Erlaubt sind Buchstaben ohne Umlaute, Ziffern, Leerzeichen und `- _ . /`, höchstens 40 Zeichen.
+  Angebote haben einen eigenen Nummernkreis (Vorschlag: letzte Angebotsnummer + 1). Erlaubt sind Buchstaben ohne
+  Umlaute, Ziffern, Leerzeichen und `- _ . /`, höchstens 40 Zeichen.
+- **Angebote** sind PDF/A-3-Dateien ohne eingebettetes XML – sie sind keine E-Rechnung.
 - **Version**: steht im Startbild und in der Titelleiste. Bei Rückfragen bitte immer mit angeben.

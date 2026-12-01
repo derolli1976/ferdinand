@@ -959,7 +959,36 @@ Schätzung 11–17 PT). Das Tutorial-Video pausiert so lange.
 | F2 | **Schemaversion 8** für beide Datenbanken: `document_type`, Status „zur Prüfung“/„freigegeben“ (Rechnung) und Angebotsstatus, „gültig bis“, Bezug Rechnung → Angebot, Nummern-Index je Firma und Dokumenttyp; Sperr-Trigger (änderbar bis „freigegeben“, gesperrt ab finalisiert bzw. erstellt); Sichten und `invoice_totals` nur für Rechnungen; Migration SQLite 7 → 8 (Fixture `schema-v7.db` vorher anlegen), `ferdinand-update-v8.sql` (Einrichtungsskript v7 einfrieren), Momentaufnahmen | 2–3 PT |
 | F3 | **Prüfablauf**: Einstellung je Firma, Einreichen/Freigeben/Zurückweisen (mit Begründung), Rückfall auf „zur Prüfung“ bei Änderung, Finalisieren nur aus „freigegeben“ (wenn aktiv), Protokoll, Liste und Filter, Tests | 2–3 PT |
 | F4 | **Angebot**: Anlegen, Maske (Gültig bis, Einleitung/Schluss, kein Leistungsdatum), PDF/A ohne XML im selben Layout, Ablage, Status, „Rechnung aus Angebot“, „abgerechnet“ beim Finalisieren der Rechnung, Liste/Filter/Suche/Export, Tests – in zwei Schritten: F4a Abläufe und PDF, F4b Oberfläche (beide erledigt) | 4–6 PT |
-| F5 | Anleitungen, Bildschirmfotos, Version, Prüfliste Terminal Server | 1–2 PT |
+| F5 | Anleitungen, Bildschirmfotos, Version, Prüfliste Terminal Server (erledigt, Version 0.9.0) | 1–2 PT |
+
+**Stand 2026-12-01 (F5):** Bedienungs- und Einrichtungsanleitung auf 0.9.0 nachgezogen (Angebote, Prüfung vor dem
+Finalisieren, Belegart, Auftragsnummer, Layout mit Aufbau/Gestaltung/Beschriftungen und Betragsgrenzen, Update
+0.8 → 0.9 mit `ferdinand-update-v8.sql`, geschützte Vorgabedatei, neue Sichten), alle Bildschirmfotos neu, zusätzlich
+„Prüfbereich“ (`b20`, im Demo-Modus) und „Angebotsmaske“ (`b21`). Auf Wunsch des Nutzers wird 0.9.0 ausgeliefert, um
+auf dem Terminal Server weiter zu testen; Tutorial-Videos bis 1.0.0 zurückgestellt.
+
+**Prüfliste für 0.9.0 auf dem Terminal Server** (nach dem Test entfernen, Befunde als offene Punkte übernehmen):
+
+1. **Update SQLite 0.8.x → 0.9.0**: Programm beenden, Installer ausführen; beim ersten Start entsteht
+   `ferdinand.db.v7.bak`, Rechnungen, Spalteneinstellungen und Protokoll sind unverändert da. Die Spalte „Art“ heißt
+   „Belegart“.
+2. **Update SQL Server 7 → 8**: `ferdinand-update-v8.sql` mit `db_owner` ausführen („Update auf Schemaversion 8
+   abgeschlossen“), ein zweiter Lauf bricht ohne Änderung ab; ein Arbeitsplatz mit 0.8.x meldet danach „Bitte
+   FERDInAND aktualisieren“, 0.9.0 startet. Auswertungskonto liest `v_rechnungen` und `v_angebote`.
+3. **Vorgabedatei** `C:\ProgramData\Ferdinand\ferdinand.settings.json`: von einem Administrator angelegt → gilt;
+   von einem Benutzer angelegt (vorher Datei entfernen) → Meldung beim Start, eigene Einstellungen gelten.
+   `icacls` des Ordners notieren.
+4. **Angebote** (zwei Benutzer, SQL Server): Angebot anlegen (Nummernvorschlag), erstellen (Ablage
+   `Angebote\<Jahr>`), als versendet markieren, angenommen; Rechnung aus Angebot, finalisieren → „abgerechnet“;
+   „Unser Angebot“ auf dem PDF; Excel-Export mit Summe ohne Angebote.
+5. **Prüfung vor dem Finalisieren** (zwei Benutzer): bei einer Firma einschalten, Benutzer A reicht ein, B gibt frei,
+   A finalisiert; Zurückweisen mit Begründung; Änderung nach Freigabe → „Zur Prüfung“; IBAN der Firma ändern →
+   Rückfrage, Freigabe fällt zurück, Protokoll zeigt „Freigabe zurückgenommen“.
+6. **Layout**: Firma auf „Bezugszeile“ umstellen, Rechnung finalisieren, PDF mit Mustang bzw. im PDF-Programm ansehen;
+   „Informationsblock rechts“ mit 12 pt und einem Betrag ≥ 10.000 € → Finalisieren wird abgelehnt.
+7. **Bisherige Punkte aus 0.8** (dort nicht getestet): Suche, Spalten je Benutzer mit zwei Benutzern, Auswertungen.
+8. **Gleichzeitig**: dieselbe Rechnung in zwei Sitzungen als versendet markieren → Hinweis statt Fehler; Datenbank
+   kurz nicht erreichbar (z. B. Netzwerk trennen) → Filter springt nach der Meldung zurück.
 
 **Stand 2026-12-01 (Paket B, Schritt B3):** niedrige Review-Befunde erledigt (Liste in `docs/REVIEW-BEFUNDE.md`),
 ohne Schemaänderung; neu sind u. a. die Prüfung „Leistungsdatum oder Leistungszeitraum, nicht beides“, die

@@ -104,6 +104,10 @@ public static class DemoSeeder
         seeder.Corrections(sent);
         seeder.Drafts();
         seeder.Offers();
+        // Prüfung vor dem Finalisieren: erst jetzt einschalten (die finalisierten Service-Rechnungen oben brauchten
+        // sonst eine Freigabe); der Entwurf SV-…-0041 wartet auf Freigabe
+        senders.Update(senders.Get(service)! with { RequireReview = true });
+        seeder.SubmitForReview(service);
         return new Result(etiketten, service, kundeAg, today.Year);
     }
 
@@ -230,6 +234,13 @@ public static class DemoSeeder
             IntroText = "vielen Dank für Ihre Anfrage. Gern bieten wir Ihnen an:",
             FreeText = "Wir freuen uns auf Ihren Auftrag.",
         };
+
+        /// <summary>Den Entwurf SV-…-0041 der Service GmbH zur Prüfung einreichen.</summary>
+        public void SubmitForReview(long senderId)
+        {
+            var draft = invoices.List(senderId: senderId, search: No("SV", 41)).Single(s => s.Number == No("SV", 41));
+            invoices.SubmitForReview(draft.Id);
+        }
 
         private string No(string prefix, int n) => $"{prefix}-{today.Year}-{n:0000}";
 

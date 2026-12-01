@@ -241,6 +241,15 @@ Start-Sleep -Seconds 5
 Shot $editor 'b08-altrechnung.png'
 CloseWin $editor
 
+# ---------------------------------------------------------------- Bedienung: Angebot
+SelectRow $main "AN-$y-0013"          # Angebotsentwurf mit Einleitung und Schlusstext
+Click $main 'Öffnen'
+$editor = Find $A::RootElement "Angebot AN-$y-0013 (Entwurf)" $CT::Window
+Resize $editor 1900 1250
+Start-Sleep -Seconds 6
+Shot $editor 'b21-angebot.png'
+CloseWin $editor
+
 # ---------------------------------------------------------------- Einrichtung: Admin-PIN, gesperrte Absendefirmen
 Menu $main 'Stammdaten' 'Admin-PIN…'
 $pin = Find $A::RootElement 'Admin-PIN festlegen' $CT::Window
@@ -299,6 +308,16 @@ $log = Find $A::RootElement 'Protokoll (Demo)' $CT::Window
 Resize $log 1500 900
 Shot $log 'b18-protokoll.png'
 CloseWin $log
+
+# Prüfung vor dem Finalisieren: die Service GmbH lässt prüfen, SV-…-0041 ist in den Demodaten eingereicht
+# (im Demo-Modus, damit der Prüfbereich nur den erfundenen Bearbeiter nennt)
+SelectRow $main "SV-$y-0041"
+Click $main 'Öffnen'
+$editor = Find $A::RootElement "Rechnung SV-$y-0041 (Entwurf) (Demo)" $CT::Window
+Resize $editor 1900 1250
+Start-Sleep -Seconds 6
+Shot $editor 'b20-pruefung.png'
+CloseWin $editor
 
 # Spalten der Rechnungsliste: Dialog mit zwei zusätzlich eingeblendeten Spalten (abgebrochen, ändert nichts)
 Menu $main 'Rechnung' 'Spalten auswählen…'

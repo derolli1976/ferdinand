@@ -42,6 +42,9 @@ public sealed class DemoTests : IDisposable
         Assert.Equal(InvoiceStatus.Finalized, Of($"SV-{y}-0040").Status);
         Assert.Equal(708.05m, Of($"SV-{y}-0040").GrossTotal);      // 595 netto + 19 %
         Assert.Equal(610.49m, Of($"SV-{y}-0041").GrossTotal);      // Nettopreise, Entwurf
+        Assert.Equal(ReviewStatus.InReview, Of($"SV-{y}-0041").ReviewStatus); // Service lässt prüfen
+        Assert.True(senders.Get(result.ServiceId)!.RequireReview);
+        Assert.False(senders.Get(result.EtikettenId)!.RequireReview);
         Assert.Equal(610.60m, Of($"RE-{y}-0105").GrossTotal);      // Beispiel der Anleitung, brutto
         Assert.Equal(4, list.Count(i => i.Status == InvoiceStatus.Draft));
         Assert.Equal(7, list.Count(i => i.Status != InvoiceStatus.Draft));

@@ -44,7 +44,7 @@ public sealed class DemoModeUiTests : IDisposable
     {
         using var demo = DemoSession.Start(DateOnly.FromDateTime(DateTime.Today), _temp.Path);
         var services = new AppServices(demo.Settings);
-        var draft = services.Invoices.List().Single(i => i.Number == $"SV-{DateTime.Today.Year}-0041");
+        var draft = services.Invoices.List().Single(i => i.Number == $"RE-{DateTime.Today.Year}-0105"); // SV-…-0041 wartet auf Freigabe
         var result = services.Workflow.Finalize(draft.Id);
         Assert.True(result.Success, string.Join("; ", result.Issues.Select(i => i.Message)));
 

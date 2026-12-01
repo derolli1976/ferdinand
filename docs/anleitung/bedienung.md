@@ -4,7 +4,8 @@ Mit **FERDInAND** schreiben Sie Rechnungen Ihrer Firmen als **E-Rechnung im ZUGF
 Jede Rechnung ist eine normale PDF-Datei, die Ihre Kunden wie gewohnt lesen und drucken können. In die PDF sind
 zusätzlich die Rechnungsdaten in maschinenlesbarer Form (XML) eingebettet. Damit erfüllt die Rechnung die Pflicht
 zur E-Rechnung im Geschäftsverkehr. Das Programm rechnet, prüft die Pflichtangaben und legt jede fertige Rechnung
-unveränderlich ab. Der Name ist Programm: **FERDInAND** steht für „**F**akturierung **E**lektronischer
+unveränderlich ab. Auch **Angebote** schreiben Sie mit FERDInAND – aus einem angenommenen Angebot wird mit einem
+Klick die Rechnung. Der Name ist Programm: **FERDInAND** steht für „**F**akturierung **E**lektronischer
 **R**echnungen **D**urch **I**ntegrierte **A**usgabe **N**ach **D**IN EN 16931“.
 
 Diese Anleitung richtet sich an alle, die Rechnungen schreiben. Wie das Programm eingerichtet wird (Datenbank und
@@ -22,14 +23,18 @@ Alle Firmen, Kunden und Beträge in den Bildern sind erfunden.
 | Schritt | Status in der Liste | Was passiert |
 |---|---|---|
 | Erfassen | **Entwurf** | Sie erfassen die Rechnung und speichern sie. Ein Entwurf lässt sich beliebig ändern und auch löschen. |
+| Prüfen (nur wenn eingerichtet) | **Zur Prüfung**, **Freigegeben** | Bei Firmen mit Vier-Augen-Prinzip reichen Sie die Rechnung zur Prüfung ein; eine andere Person gibt sie frei (Kapitel „Prüfung vor dem Finalisieren“). |
 | Finalisieren | **Finalisiert** | Das Programm erzeugt die E-Rechnung (PDF mit eingebettetem XML) und legt sie schreibgeschützt ab. Danach ist die Rechnung unveränderlich. |
 | Versenden | **Versendet** | Sie schicken die PDF selbst an den Kunden, z. B. per E-Mail, und markieren die Rechnung als versendet. |
 | Korrigieren | z. B. **Finalisiert** + **storniert** | Fehler in einer finalisierten Rechnung werden nur per Storno oder Rechnungskorrektur behoben. Die Originalrechnung bleibt unverändert. |
 
+Ein **Angebot** durchläuft dieselben Schritte (ohne Prüfung): Entwurf, **Erstellt**, Versendet – mehr im Kapitel
+„Angebote“.
+
 ### Programmstart
 
 Starten Sie **FERDInAND** über das Startmenü. Während das Programm die Daten öffnet, zeigt es kurz ein Startbild
-mit der **Versionsnummer**; sie steht auch in der Titelleiste (z. B. „FERDInAND 0.4.0“) und unter
+mit der **Versionsnummer**; sie steht auch in der Titelleiste (z. B. „FERDInAND 0.9.0“) und unter
 **Hilfe → Über FERDInAND…**. Geben Sie sie bei Rückfragen bitte mit an. Beim ersten Start fragt das Programm
 einmalig nach Datenbank und Speicherorten; das erledigt in der Regel die Einrichtung.
 
@@ -46,19 +51,22 @@ einmalig nach Datenbank und Speicherorten; das erledigt in der Regel die Einrich
 ## Das Hauptfenster
 
 Nach dem Start sehen Sie oben das **Menü**, darunter die **Werkzeugleiste** mit den häufigsten Aktionen, die
-**Filter** und die **Liste aller Rechnungen**, die neuesten oben. Ganz unten steht die **Statusleiste**.
+**Filter** und die **Liste aller Belege** – Rechnungen, Korrekturen, Stornos und Angebote –, die neuesten oben. Ganz
+unten steht die **Statusleiste**.
 
 ![Rechnungsliste](bilder/b01-rechnungsliste.png)
-*Abb. 1: Hauptfenster mit Entwürfen, finalisierten und versendeten Rechnungen, einem Storno und einer Korrektur*{.bild}
+*Abb. 1: Hauptfenster mit Entwürfen, finalisierten und versendeten Rechnungen, einem Storno, einer Korrektur und Angeboten*{.bild}
 
 ### Die Liste
 
-- **Art**: Rechnung, Storno oder Korrektur. Bei Stornos und Korrekturen steht dahinter die Ursprungsrechnung
-  („Storno zu RE-2026-0104“).
+- **Belegart**: Rechnung, Korrektur, Storno oder Angebot. Bei Stornos und Korrekturen steht dahinter die
+  Ursprungsrechnung („Storno zu RE-2026-0104“).
 - **Betrag**: Rechnungsbetrag brutto (Zahlbetrag) – auch bei Rechnungen mit Nettopreisen.
-- **Status** als farbiges Etikett: **Entwurf** (grau), **Finalisiert** (blau) oder **Versendet** (grün). Ist eine
+- **Status** als farbiges Etikett: **Entwurf** (grau), **Zur Prüfung** bzw. **Freigegeben** (bei Firmen mit
+  Vier-Augen-Prinzip), **Finalisiert** – bei Angeboten **Erstellt** – (blau) oder **Versendet** (grün). Ist eine
   Rechnung storniert oder korrigiert worden, steht daneben ein orangefarbenes Etikett: „storniert“, „teilweise
-  korrigiert“ oder „vollständig korrigiert“.
+  korrigiert“ oder „vollständig korrigiert“. Bei Angeboten zeigt das zweite Etikett die Entscheidung des Kunden:
+  „angenommen“ oder „abgerechnet“ (grün) bzw. „abgelehnt“ (orange).
 - **Versendet am**: Datum, an dem Sie die Rechnung als versendet markiert haben.
 - **Zuletzt bearbeitet**: wer die Rechnung zuletzt geändert hat und wann, z. B. „mmuster, 26.11. 14:32“ (siehe
   „Bearbeitungshistorie und Protokoll“).
@@ -74,8 +82,8 @@ Spaltenüberschrift → Spalten auswählen…** (oder **Rechnung → Spalten aus
 ein; zum Verschieben auf den Namen der Spalte klicken und **Nach oben**/**Nach unten** wählen. **Standard** stellt die
 ursprüngliche Ansicht wieder her.
 Zur Auswahl stehen außer den obigen Spalten alle Kopfdaten einer Rechnung: Kundennummer, Leistungsdatum (bzw.
--zeitraum), Fällig am, Bestellnummer, Ihre Referenz, Ansprechpartner, Zahlungsbedingungen, Lieferadresse,
-Ursprungsrechnung, Preisart (brutto/netto), Erstellt am und Finalisiert am. **Nummer** und **Status** bleiben immer
+-zeitraum), Fällig am, Gültig bis (Angebote), Bestellnummer, Ihre Referenz, Unsere Auftragsnr., Ansprechpartner,
+Zahlungsbedingungen, Lieferadresse, Ursprungsrechnung, Preisart (brutto/netto), Erstellt am und Finalisiert am. **Nummer** und **Status** bleiben immer
 sichtbar.
 
 Außerdem können Sie eine Spaltenüberschrift mit der Maus an eine andere Stelle **ziehen** und die **Breite** am
@@ -85,23 +93,27 @@ Arbeitsplatz, an dem Sie sich anmelden. Excel- und PDF-Export der Liste bleiben 
 ![Spalten auswählen](bilder/b19-spalten.png)
 *Abb. 2: Spalten auswählen – hier zusätzlich Kundennummer und Bestellnummer*{.bild}
 
-Die **Statusleiste** zeigt die Anzahl der angezeigten Rechnungen, die Summe der **offenen** Rechnungen (finalisiert,
-aber noch nicht versendet; Stornos und Korrekturen sind abgezogen), die Datenbank („Daten: <Datenordner>“ bzw.
+Die **Statusleiste** zeigt die Anzahl der angezeigten Belege, die Summe der **offenen** Rechnungen (finalisiert,
+aber noch nicht versendet; Stornos und Korrekturen sind abgezogen, Angebote zählen nicht mit), die Datenbank („Daten: <Datenordner>“ bzw.
 „Datenbank: SQL Server …“), die Ablage und die Version.
 
 ### Filter und Suche
 
-Mit **Status**, **Firma** und **Empfänger** schränken Sie die Liste ein, z. B. auf alle noch nicht versendeten
-Rechnungen eines Kunden. Die Empfänger stehen als „Kundennummer – Name“ in der Auswahl, sortiert nach Name; bei
+Mit **Belegart**, **Status**, **Firma** und **Empfänger** schränken Sie die Liste ein, z. B. auf alle noch nicht
+versendeten Rechnungen eines Kunden. **Belegart** zeigt alle Belege, nur Rechnungen (mit Korrekturen und Stornos) oder
+nur Angebote. Unter **Status** gibt es außer Entwürfen, „Zur Prüfung“, „Freigegeben“, „Finalisiert (nicht versendet)“
+– dazu zählen auch erstellte Angebote – und „Versendet“ die Einträge **Angebote: angenommen**, **Angebote: abgelehnt**
+und **Angebote: abgerechnet**. Die Empfänger stehen als „Kundennummer – Name“ in der Auswahl, sortiert nach Name; bei
 geöffneter Auswahl springt das Tippen der ersten Buchstaben zum passenden Namen.
 
-Das **Suchfeld** durchsucht alle Angaben einer Rechnung: Rechnungsnummer, Empfänger (Name, Kundennummer, Anschrift),
-Lieferadresse, Bestellnummer, Ihre Referenz, Ansprechpartner, Zahlungsbedingungen, Freitext, die Nummer der
-Ursprungsrechnung bei Korrekturen sowie Bezeichnung und Beschreibung der Positionen. Groß- und Kleinschreibung spielt
+Das **Suchfeld** durchsucht alle Angaben eines Belegs: Nummer, Empfänger (Name, Kundennummer, Anschrift),
+Lieferadresse, Bestellnummer, Ihre Referenz, unsere Auftragsnummer, Ansprechpartner, Zahlungsbedingungen, Freitext
+bzw. Einleitung und Schlusstext eines Angebots, die Nummer der Ursprungsrechnung bei Korrekturen sowie Bezeichnung und
+Beschreibung der Positionen. Groß- und Kleinschreibung spielt
 keine Rolle, ein Teil des Wortes genügt.
 
-- **Datum**: `26.11.2026` (oder `26.11.26`) findet Rechnungen mit diesem Rechnungs-, Leistungs- oder
-  Fälligkeitsdatum, `26.11.` diesen Tag in jedem Jahr, `11.2026` den ganzen Monat und `2026` das ganze Jahr.
+- **Datum**: `26.11.2026` (oder `26.11.26`) findet Belege mit diesem Rechnungs- bzw. Angebots-, Leistungs-,
+  Fälligkeits- oder „Gültig bis“-Datum, `26.11.` diesen Tag in jedem Jahr, `11.2026` den ganzen Monat und `2026` das ganze Jahr.
 - **Betrag**: `348,75` oder `1.234,50 €` findet Rechnungen mit genau diesem Gesamtbetrag.
 - **Mehrere Wörter** müssen alle vorkommen: `Kunde 11.2026 Etiketten` findet Rechnungen an „Kunde …“ aus dem
   November 2026 mit einer Position „Etiketten“.
@@ -112,12 +124,13 @@ FERDInAND zurückkehren.
 
 ### Werkzeugleiste und Menü
 
-Die Werkzeugleiste enthält **Neue Rechnung**, **Öffnen**, **Duplizieren**, **PDF öffnen**, **Drucken**, **Als versendet
-markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen außerdem im Menü:
+Die Werkzeugleiste enthält **Neue Rechnung**, **Neues Angebot**, **Öffnen**, **Duplizieren**, **PDF öffnen**,
+**Drucken**, **Als versendet markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen außerdem im Menü:
 
 | Menü | Eintrag | Wirkung |
 |---|---|---|
 | Datei | Neue Rechnung (Strg+N) | Öffnet eine leere Rechnungsmaske. |
+| | Neues Angebot (Strg+Umschalt+N) | Öffnet eine leere Angebotsmaske (Kapitel „Angebote“). |
 | | Ablage öffnen | Öffnet den Ordner mit allen abgelegten Rechnungen im Explorer. |
 | | Datenbank und Speicherorte… | Datenbank (Datenordner oder SQL Server) und Ablage ändern (siehe Anleitung „Einrichtung“). |
 | | Protokoll… | Wer hat wann was geändert – für alle Rechnungen, Firmen, Empfänger und Einstellungen, mit Filtern und Excel-Export. |
@@ -129,6 +142,8 @@ markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen au�
 | | Stornieren | Storniert eine finalisierte Rechnung vollständig (siehe Kapitel „Storno und Rechnungskorrektur“). |
 | | Rechnungskorrektur | Erstattet einen Teil einer finalisierten Rechnung. |
 | | Korrektur Altrechnung… | Korrektur zu einer Rechnung, die nicht mit diesem Programm geschrieben wurde. |
+| | Rechnung aus Angebot | Legt aus einem erstellten Angebot einen Rechnungsentwurf an. |
+| | Angebot angenommen / Angebot abgelehnt / Entscheidung zurücknehmen | Hält fest, wie der Kunde sich zu einem Angebot entschieden hat. |
 | | Als versendet markieren | Vermerkt, dass die Rechnung verschickt wurde – mit Versanddatum (vorgeschlagen: heute). |
 | | PDF öffnen | Zeigt die PDF einer finalisierten Rechnung. |
 | | Im Explorer zeigen | Zeigt die PDF-Datei im Explorer markiert – zum Ziehen in eine E-Mail. |
@@ -142,7 +157,8 @@ markieren**, **Stornieren** und **Rechnungskorrektur**. Alle Aktionen stehen au�
 | Hilfe | Bedienungsanleitung (F1) / Einrichtung | Öffnet die Anleitungen als PDF. |
 | | Über FERDInAND… | Version, Datenbank und Speicherorte, Haftungsausschluss und verwendete Bibliotheken. |
 
-Aktionen, die für die markierte Rechnung nicht passen, sind ausgegraut – z. B. „Stornieren“ bei einem Entwurf.
+Aktionen, die für den markierten Beleg nicht passen, sind ausgegraut – z. B. „Stornieren“ bei einem Entwurf oder
+einem Angebot.
 
 ## Empfänger verwalten
 
@@ -200,6 +216,7 @@ die Summen, die offenen Hinweise und eine Vorschau der fertigen Rechnung.
      vorkommen; das Programm warnt kurz nach der Eingabe, wenn sie schon vergeben ist. Erlaubt sind Buchstaben ohne
      Umlaute, Ziffern, Leerzeichen und `- _ . /`, höchstens 40 Zeichen. Im Entwurf darf die Nummer noch fehlen.
    - **Rechnungsdatum** (Pflicht) und optional **Fällig am**.
+   - Stammt die Rechnung aus einem Angebot, steht darunter „Aus Angebot … vom …“.
 2. **Empfänger**
    - Unter **Aus Stamm** den Kunden auswählen – die Anschrift wird übernommen und kann für diese Rechnung noch
      angepasst werden. Alternativ die **Kundennummer** eintippen: Beim Verlassen des Feldes wird der Kunde mit
@@ -218,8 +235,11 @@ die Summen, die offenen Hinweise und eine Vorschau der fertigen Rechnung.
      sein (Name, Straße, PLZ, Ort, Land) und wird auf der Rechnung unter den Positionen gedruckt
      („Lieferanschrift: …“).
 3. **Leistung und Referenzen**
-   - **Leistungsdatum** (Tag der Lieferung/Leistung) oder **Leistungszeitraum** (von – bis). Eins von beiden ist Pflicht.
-   - **Bestellnr.** und **Referenz** des Kunden, falls vorhanden. Sie erscheinen im Infoblock der Rechnung.
+   - **Leistungsdatum** (Tag der Lieferung/Leistung) oder **Leistungszeitraum** (von – bis). Genau eins von beiden ist
+     Pflicht.
+   - **Bestellnummer** und **Referenz** des Kunden sowie **Unsere Auftragsnummer** (eigene Auftrags-, Job- oder
+     Vorgangsnummer), falls vorhanden. Sie erscheinen auf der Rechnung. Die Beschriftungen dieser Felder kann die
+     Einrichtung je Firma ändern (z. B. „Ihre Bestellung“); die Maske zeigt dieselben Texte wie die Rechnung.
 4. **Positionen** (höchstens drei)
    - Zunächst ist nur **Position 1** zu sehen. **+ Weitere Position** blendet die nächste ein (bis drei).
    - **Bezeichnung** und optional eine mehrzeilige **Beschreibung**.
@@ -330,6 +350,9 @@ für die angezeigte Vorschau (mit dem Aufdruck „ENTWURF“ – ein Entwurf ist
 
 Passt der Inhalt nicht auf die Seite (z. B. bei sehr langen Beschreibungen) oder überdeckt eine lange Anschrift den
 Rechnungsinhalt, erscheint das sofort als **Fehler**. Kürzen Sie dann die Texte. Die Rechnung ist immer einseitig.
+Ebenso ein Fehler ist ein **Betrag, der nicht in seine Spalte passt** – Beträge werden nie über zwei Zeilen
+umbrochen. Das kommt nur bei sehr großen Beträgen und großer Schrift vor; dann muss die Einrichtung das Layout
+anpassen.
 
 ### Finalisieren
 
@@ -345,8 +368,36 @@ Rückfrage – prüfen Sie sie, bevor Sie mit „Ja“ bestätigen. Das Programm
 > **Finalisieren ist endgültig.** Eine finalisierte Rechnung lässt sich weder ändern noch löschen
 > (Grundsätze ordnungsmäßiger Buchführung, GoBD). Fehler korrigieren Sie per Storno oder Rechnungskorrektur.
 
+Nach dem Finalisieren nennt die Meldung ggf. **Hinweise** – z. B., dass die eingestellte Schrift auf diesem Rechner
+fehlt und eine andere verwendet wurde. Die Rechnung ist trotzdem gültig; sagen Sie der Einrichtung Bescheid.
+
 ![Fertige Rechnung](bilder/b05-rechnung-pdf.png)
 *Abb. 8: Die fertige Rechnung als PDF – ohne Wasserzeichen, mit eingebettetem XML*{.bild}
+
+### Prüfung vor dem Finalisieren (Vier-Augen-Prinzip)
+
+Bei Absendefirmen, für die die Einrichtung „Rechnungen vor dem Finalisieren prüfen lassen“ eingeschaltet hat, muss
+eine **andere Person** jede Rechnung, Korrektur und jedes Storno freigeben, bevor es finalisiert werden kann. Angebote
+werden nicht geprüft. In der Maske erscheint dann rechts unter den Meldungen der Bereich **Prüfung vor dem
+Finalisieren**:
+
+![Prüfbereich](bilder/b20-pruefung.png)
+*Abb. 9: Prüfbereich einer eingereichten Rechnung – freigeben oder mit Begründung zurückweisen*{.bild}
+
+Im Demo-Modus lässt die Muster Service GmbH ihre Rechnungen prüfen; der Entwurf SV-2026-0041 wartet dort auf die
+Freigabe.
+
+1. Wer die Rechnung schreibt, klickt auf **Zur Prüfung einreichen**. Der Status in der Liste wird **Zur Prüfung**.
+2. Die prüfende Person öffnet die Rechnung (Filter „Zur Prüfung“), prüft sie und klickt auf **Freigeben…** – oder auf
+   **Zurückweisen…** mit einer Begründung, die in der Maske und im Protokoll erscheint. Eine zurückgewiesene Rechnung
+   ist wieder ein normaler Entwurf.
+3. Nach der Freigabe (Status **Freigegeben**) kann finalisiert werden – von beiden.
+
+Wird eine freigegebene Rechnung **geändert**, fällt sie automatisch auf „Zur Prüfung“ zurück und muss erneut
+freigegeben werden. Dasselbe geschieht, wenn sich **Bankverbindung oder Steuerdaten** der Absendefirma ändern – sie
+stehen auf jeder Rechnung; der Prüfbereich nennt dann den Grund. Gibt jemand eine Rechnung frei, die er selbst
+eingereicht hat, weist das Programm darauf hin, lässt es aber zu. Wer eingereicht, freigegeben oder zurückgewiesen hat,
+steht im Protokoll.
 
 ## Steuerfälle
 
@@ -365,7 +416,8 @@ Feld **Hinweis (Pflicht)** mit einem vorbelegten Text, der auf der Rechnung gedr
 Regeln:
 
 - 19 % und 7 % dürfen in einer Rechnung gemischt werden, ebenso steuerpflichtige und steuerfreie Positionen.
-- „Nicht steuerbar“ lässt sich mit keiner anderen Auswahl in derselben Rechnung kombinieren.
+- „Nicht steuerbar“ lässt sich mit keiner anderen Auswahl in derselben Rechnung kombinieren. Die Rechnung nennt dann
+  weder die eigene USt-IdNr. noch die des Kunden.
 - Welcher Fall zutrifft, entscheidet die Buchhaltung bzw. die Steuerberatung – das Programm prüft nur die
   formalen Pflichtangaben.
 
@@ -389,14 +441,16 @@ Unter **Datei → Rechnungsliste** lässt sich die Liste weitergeben, z. B. an d
 
 - **Als Excel exportieren…** speichert eine Excel-Datei (`.xlsx`). Datum und Beträge sind echte Werte – in Excel lässt
   sich damit rechnen, sortieren und filtern. Die Kopfzeile ist fixiert und hat einen Filter, darunter steht eine
-  Summenzeile.
+  Summenzeile (ohne Angebote, auch wenn Sie in Excel filtern oder ändern).
 - **Als PDF speichern…** speichert die Liste als PDF (A4 quer, bei Bedarf mehrseitig, mit Seitenzahlen und Summe).
 - **Drucken…** zeigt diese PDF und öffnet den Windows-Druckdialog.
 
-Was in der Liste steht, bestimmen **Status**, **Firma**, **Empfänger** und **Suche** – genau wie in der Rechnungsliste, aber ohne
-Begrenzung der Anzahl. Die Reihenfolge entspricht der Sortierung der Liste (Klick auf einen Spaltenkopf). Spalten:
-Nummer, Art, Datum, Firma, Kundennummer, Empfänger, **Netto**, **USt**, **Brutto**, Status, Korrektur und Versanddatum.
-**Korrekturen und Stornos stehen mit negativem Betrag** in der Liste, damit die Summe stimmt. Nach dem Speichern
+Was in der Liste steht, bestimmen **Belegart**, **Status**, **Firma**, **Empfänger** und **Suche** – genau wie in der
+Rechnungsliste, aber ohne Begrenzung der Anzahl. Die Reihenfolge entspricht der Sortierung der Liste (Klick auf einen
+Spaltenkopf). Spalten: Nummer, Belegart, Datum, Firma, Kundennummer, Empfänger, **Netto**, **USt**, **Brutto**,
+Status, Vermerk (z. B. „storniert“ oder „angenommen“) und Versanddatum. **Korrekturen und Stornos stehen mit
+negativem Betrag** in der Liste, damit die Summe stimmt. **Angebote** stehen mit ihrem Betrag in der Liste, zählen
+aber **nicht** zur Summe („Summe (12 Rechnungen, ohne 3 Angebote)“). Nach dem Speichern
 fragt FERDInAND, ob die Datei gleich geöffnet werden soll.
 
 Netto und USt werden aus den Positionen berechnet. **Brutto** ist immer der Zahlbetrag – bei Rechnungen mit
@@ -415,7 +469,7 @@ weicht Netto + USt um wenige Cent vom Brutto ab.
   früher verschickt und nur das Markieren vergessen, wählen Sie den richtigen Tag (frühestens der Tag der
   Finalisierung). Danach steht in der Liste „Versendet“ mit diesem Datum. So sehen Sie jederzeit, welche
   Rechnungen noch nicht verschickt sind (Filter „Finalisiert (nicht versendet)“). Das Versanddatum lässt sich danach
-  nicht mehr ändern.
+  nicht mehr ändern. Hat jemand anderes die Rechnung inzwischen schon markiert, weist FERDInAND darauf hin.
 - **Duplizieren**: Für wiederkehrende Rechnungen die letzte Rechnung duplizieren, neue Nummer und Leistungsdatum
   eintragen, finalisieren.
 - **Rechnung → Unverändert prüfen**: Prüft per digitalem Fingerabdruck (SHA-256), ob die PDF noch genau die
@@ -455,10 +509,10 @@ die Anschrift des Kunden inzwischen geändert, bleibt im Storno trotzdem die alt
 Korrektur darf nicht vor dem Datum der Ursprungsrechnung liegen.
 
 ![Storno](bilder/b06-storno.png)
-*Abb. 9: Entwurf einer Stornorechnung (hier zu Rechnung RE-2026-0102) – Positionen und Bezug sind gesperrt*{.bild}
+*Abb. 10: Entwurf einer Stornorechnung (hier zu Rechnung RE-2026-0102) – Positionen und Bezug sind gesperrt*{.bild}
 
 ![Storno als PDF](bilder/b09-storno-pdf.png)
-*Abb. 10: Die fertige Stornorechnung*{.bild}
+*Abb. 11: Die fertige Stornorechnung*{.bild}
 
 In der Liste steht die Ursprungsrechnung danach als **storniert**. Weitere Korrekturen sind nicht mehr möglich.
 
@@ -473,10 +527,10 @@ Beispiel: Der Kunde reklamiert 2 Tsd. der 25 Tsd. Etiketten aus Rechnung RE-2026
 4. Nummer eintragen, **Finalisieren…**. Der Korrekturbetrag ist 25,00 €.
 
 ![Rechnungskorrektur](bilder/b07-teilkorrektur.png)
-*Abb. 11: Entwurf einer Rechnungskorrektur (hier zu Rechnung SV-2026-0040) mit Anzeige des noch nicht korrigierten Betrags*{.bild}
+*Abb. 12: Entwurf einer Rechnungskorrektur (hier zu Rechnung SV-2026-0040) mit Anzeige des noch nicht korrigierten Betrags*{.bild}
 
 ![Korrektur als PDF](bilder/b10-korrektur-pdf.png)
-*Abb. 12: Die fertige Rechnungskorrektur*{.bild}
+*Abb. 13: Die fertige Rechnungskorrektur*{.bild}
 
 Das Programm achtet darauf, dass nicht mehr erstattet wird, als berechnet wurde:
 
@@ -497,14 +551,62 @@ Empfänger und die zu erstattenden Positionen von Hand ein. Eine Betragsprüfung
 sorgfältig mit der Altrechnung abgleichen.
 
 ![Altrechnung](bilder/b08-altrechnung.png)
-*Abb. 13: Leere Korrektur zu einer Altrechnung – Nummer und Datum der Ursprungsrechnung sind frei einzugeben*{.bild}
+*Abb. 14: Leere Korrektur zu einer Altrechnung – Nummer und Datum der Ursprungsrechnung sind frei einzugeben*{.bild}
+
+## Angebote
+
+Angebote schreiben Sie in derselben Maske wie Rechnungen – im selben Layout, auf dem Briefbogen der Firma. Sie haben
+einen **eigenen Nummernkreis** je Absendefirma und werden getrennt abgelegt (`Ablage\<Firma>\Angebote\<Jahr>\`).
+Ein Angebot ist keine E-Rechnung: Es wird als normale, archivfähige PDF (PDF/A) ohne eingebettete Rechnungsdaten
+erzeugt.
+
+### Ein Angebot schreiben
+
+**Datei → Neues Angebot** (Strg+Umschalt+N) oder **Neues Angebot** in der Werkzeugleiste öffnet die Angebotsmaske.
+
+![Angebotsmaske](bilder/b21-angebot.png)
+*Abb. 15: Angebotsmaske – mit Gültig bis, Einleitung und Schlusstext, ohne Leistungsdatum und Fälligkeit*{.bild}
+
+- **Angebotsnummer**: Vorgeschlagen ist die nächste Nummer nach dem zuletzt erstellten Angebot der Firma
+  (AN-2026-0012 → AN-2026-0013); Nummern, die schon vergeben sind oder in einem Entwurf stehen, werden übersprungen.
+  Sie können jede andere Nummer eintragen. Rechnungen und Angebote dürfen dieselbe Nummer haben.
+- **Angebotsdatum** und optional **Gültig bis** (nicht vor dem Angebotsdatum).
+- **Empfänger**, **Referenzen** und **Positionen** wie bei einer Rechnung. Leistungsdatum und Fälligkeit gibt es nicht.
+- **Einleitung**: Text über den Positionen, z. B. „vielen Dank für Ihre Anfrage. Gern bieten wir Ihnen an:“.
+- **Zahlungsbedingungen** und **Schlusstext** unter den Positionen, z. B. „Wir freuen uns auf Ihren Auftrag.“
+- **Angebot erstellen…** erzeugt die PDF, legt sie ab und sperrt das Angebot – wie das Finalisieren einer Rechnung.
+  Ein erstelltes Angebot lässt sich nicht mehr ändern; für ein geändertes Angebot **Duplizieren** (die Gültigkeit
+  verschiebt sich dabei mit dem Datum) und neu erstellen.
+
+Versenden, **Als versendet markieren**, **PDF öffnen** und **Drucken** funktionieren wie bei Rechnungen.
+
+### Entscheidung des Kunden
+
+Mit **Rechnung → Angebot angenommen** bzw. **Angebot abgelehnt** (auch im Kontextmenü) halten Sie fest, wie der Kunde
+entschieden hat. Die Entscheidung lässt sich jederzeit ändern oder mit **Entscheidung zurücknehmen** entfernen; jede
+Änderung steht im Protokoll. In der Liste erscheint sie als zweites Etikett neben dem Status.
+
+### Rechnung aus Angebot
+
+Markieren Sie ein erstelltes (oder versendetes) Angebot und wählen Sie **Rechnung → Rechnung aus Angebot**. Es öffnet
+sich ein Rechnungsentwurf mit Empfänger, Positionen, Preisart, Referenzen und Zahlungsbedingungen des Angebots;
+Einleitung, Schlusstext und Gültigkeit bleiben beim Angebot. Tragen Sie Rechnungsnummer und Leistungsdatum ein und
+finalisieren Sie wie gewohnt. Auf der Rechnung steht „Unser Angebot AN-…“, in der E-Rechnung ist das Angebot als
+zugehöriges Dokument vermerkt.
+
+- Sobald eine Rechnung aus dem Angebot **finalisiert** ist, gilt das Angebot als **abgerechnet** – das geht der
+  Entscheidung des Kunden vor und bleibt auch, wenn die Rechnung später storniert wird.
+- Aus einem Angebot lassen sich mehrere Rechnungen anlegen (z. B. Teillieferungen). Gibt es schon eine, oder ist das
+  Angebot als abgelehnt markiert, fragt FERDInAND vorher nach. Beträge werden nicht abgeglichen.
+- Aus einem Angebotsentwurf lässt sich keine Rechnung anlegen – das Angebot muss erst erstellt sein.
 
 ## Ausprobieren im Demo-Modus
 
 Im Demo-Modus lässt sich FERDInAND gefahrlos kennenlernen oder vorführen. Er startet mit erfundenen Beispieldaten –
 genau denen aus den Bildern dieser Anleitung: die Muster Etiketten GmbH (Bruttopreise) und die Muster Service GmbH
-(Nettopreise) mit Briefbogen, drei Kunden und Rechnungen in allen Zuständen (Entwürfe, finalisiert, versendet, ein
-Storno, eine Teilkorrektur).
+(Nettopreise) mit Briefbogen, drei Kunden, Rechnungen in allen Zuständen (Entwürfe, finalisiert, versendet, ein
+Storno, eine Teilkorrektur, eine Rechnung zur Prüfung) und drei Angeboten (Entwurf, erstellt, abgerechnet). Die Muster
+Service GmbH lässt ihre Rechnungen vor dem Finalisieren prüfen.
 
 **Starten:** FERDInAND mit dem Zusatz `--demo` aufrufen, z. B. über **Windows-Taste + R**:
 
@@ -516,14 +618,14 @@ Storno, eine Teilkorrektur).
 Demo-Modus öfter braucht, legt sich eine Verknüpfung mit diesem Ziel an.
 
 ![Demo-Modus](bilder/b13-demo-modus.png)
-*Abb. 14: Hauptfenster im Demo-Modus – gelbes Hinweisband, „(Demo)“ im Titel*{.bild}
+*Abb. 16: Hauptfenster im Demo-Modus – gelbes Hinweisband, „(Demo)“ im Titel*{.bild}
 
 Was im Demo-Modus gilt:
 
 - Ein gelbes Band im Hauptfenster und „(Demo)“ in allen Fenstertiteln zeigen den Modus an; beim Start erscheint ein
   kurzer Hinweis.
-- **Alles funktioniert wie gewohnt**: Rechnungen schreiben, finalisieren, drucken, stornieren und korrigieren,
-  Stammdaten und Layout ändern, die Rechnungsliste exportieren.
+- **Alles funktioniert wie gewohnt**: Rechnungen und Angebote schreiben, finalisieren, drucken, stornieren und
+  korrigieren, Stammdaten und Layout ändern, die Rechnungsliste exportieren.
 - **Die Daten bleiben nicht erhalten.** Datenbank und Ablage liegen in einem temporären Ordner, der beim Beenden
   gelöscht wird. Jeder Start beginnt wieder mit denselben Beispieldaten (Datumsangaben passend zum heutigen Tag).
   Dateien, die Sie selbst speichern (z. B. eine exportierte Rechnungsliste), bleiben natürlich erhalten; Vorschau- und
@@ -548,7 +650,7 @@ FERDInAND beim Speichern, ob der Datensatz inzwischen woanders geändert wurde.
   angesehen haben.
 
 ![Konfliktrückfrage](bilder/b15-konflikt.png)
-*Abb. 15: Der Entwurf wurde inzwischen in einer anderen Sitzung geändert*{.bild}
+*Abb. 17: Der Entwurf wurde inzwischen in einer anderen Sitzung geändert*{.bild}
 
 - **Der Entwurf wurde woanders gelöscht**: FERDInAND bietet an, Ihre Eingaben als neuen Entwurf zu speichern.
 - **Der Entwurf wurde woanders finalisiert**: Ein Hinweis erscheint, die Maske schließt sich; die fertige Rechnung
@@ -558,7 +660,7 @@ FERDInAND beim Speichern, ob der Datensatz inzwischen woanders geändert wurde.
   Nummer finalisiert, mit **Abbrechen** bleibt sie Entwurf.
 
 ![Rechnungsnummer vergeben](bilder/b16-rechnungsnummer.png)
-*Abb. 16: Die Rechnungsnummer ist schon vergeben – Vorschlag der nächsten freien Nummer*{.bild}
+*Abb. 18: Die Rechnungsnummer ist schon vergeben – Vorschlag der nächsten freien Nummer*{.bild}
 
 **PDFs im Mehrbenutzerbetrieb.** Die PDF jeder finalisierten Rechnung liegt in der Datenbank; je nach Einrichtung
 zusätzlich als Datei in der Ablage. **PDF öffnen**, **Drucken** und **Im Explorer zeigen** funktionieren in beiden
@@ -567,7 +669,7 @@ wieder verschwindet. **Unverändert prüfen** meldet PDF in der Datenbank und Da
 Ablage oder wurde sie verändert, bietet FERDInAND an, sie aus der Datenbank wiederherzustellen.
 
 ![Datei wiederherstellen](bilder/b14-wiederherstellen.png)
-*Abb. 17: Die Datei fehlt in der Ablage – Wiederherstellen aus der Datenbank*{.bild}
+*Abb. 19: Die Datei fehlt in der Ablage – Wiederherstellen aus der Datenbank*{.bild}
 
 **Wenn der Server nicht erreichbar ist**, meldet FERDInAND beim Start die Ursache und bietet „Erneut versuchen“,
 „Einstellungen ändern“ und „Beenden“ an; während der Arbeit erscheint „Die Datenbank … ist gerade nicht erreichbar.
@@ -582,21 +684,21 @@ Einrichtung.
 
 **In der Rechnungsmaske** steht unten links „Zuletzt bearbeitet von … am …“. Am Ende der Eingabefelder klappt
 **Bearbeitungshistorie** alle Einträge auf, die neuesten oben: Zeitpunkt, Benutzer, Aktion (angelegt, geändert,
-finalisiert, als versendet markiert …) und darunter jede Änderung als „Feld: alt → neu“. Beim Anlegen stehen dort die
+zur Prüfung eingereicht, freigegeben, finalisiert bzw. bei Angeboten erstellt, als versendet markiert …) und darunter jede Änderung als „Feld: alt → neu“. Beim Anlegen stehen dort die
 Anfangswerte. Dieselbe Zeile und dieselbe Historie zeigen die Fenster **Absendefirmen** und **Empfänger** für den
 gewählten Eintrag. Rechnungen aus der Zeit vor dem Protokoll (vor Version 0.7.0) haben keine Einträge.
 
 ![Bearbeitungshistorie](bilder/b17-historie.png)
-*Abb. 18: Bearbeitungshistorie eines Entwurfs – zuerst angelegt, dann die Bestellnummer geändert*{.bild}
+*Abb. 20: Bearbeitungshistorie eines Entwurfs – zuerst angelegt, dann die Bestellnummer geändert*{.bild}
 
 **Datei → Protokoll…** zeigt alle Einträge in einem Fenster, die neuesten oben. Eingrenzen lässt sich nach
-**Zeitraum** (vorbelegt: die letzten 30 Tage), **Benutzer**, **Art** (Rechnung, Absendefirma, Empfänger,
+**Zeitraum** (vorbelegt: die letzten 30 Tage), **Benutzer**, **Art** (Rechnung oder Angebot, Absendefirma, Empfänger,
 Einstellung) und einem **Suchbegriff** (z. B. Rechnungsnummer, Kunde oder ein geänderter Wert). Unten stehen alle
 Änderungen des markierten Eintrags. So lässt sich auch nachvollziehen, wer einen Entwurf gelöscht hat – sein Inhalt
 steht im Protokoll. **Als Excel exportieren…** speichert die angezeigten Einträge.
 
 ![Protokoll](bilder/b18-protokoll.png)
-*Abb. 19: Datei → Protokoll – alle Änderungen mit Filtern*{.bild}
+*Abb. 21: Datei → Protokoll – alle Änderungen mit Filtern*{.bild}
 
 ## Häufige Meldungen
 
@@ -611,6 +713,14 @@ steht im Protokoll. **Als Excel exportieren…** speichert die angezeigten Eintr
 | Empfänger: Die USt-IdNr. „…“ ist ungültig. | USt-IdNr. mit Länderkürzel eingeben, z. B. ATU12345678. |
 | Lieferanschrift: … fehlt. | Lieferanschrift vervollständigen oder den Haken „Abweichende Lieferanschrift“ entfernen. |
 | Leistungsdatum oder Leistungszeitraum angeben. | Unter „Leistung und Referenzen“ ein Datum bzw. Beginn und Ende eintragen. |
+| Entweder Leistungsdatum oder Leistungszeitraum angeben, nicht beides. | Eins von beiden entfernen. |
+| Der Betrag „…“ passt nicht in seine Spalte. | Sehr großer Betrag bei großer Schrift – die Einrichtung muss die Schrift im Layout verkleinern. |
+| Bei dieser Absendefirma wird jede Rechnung vor dem Finalisieren geprüft. | Zuerst **Zur Prüfung einreichen** und von einer anderen Person freigeben lassen (Kapitel „Prüfung vor dem Finalisieren“). |
+| Die Rechnung ist noch nicht freigegeben (bzw. wurde nach der Freigabe geändert). | Erneut prüfen und freigeben lassen. |
+| Bankverbindung bzw. Steuerdaten der Firma ändern sich. Die freigegebene Rechnung … muss danach erneut geprüft werden. | Rückfrage beim Speichern einer Absendefirma: „Ja“ speichert, die Rechnung steht danach wieder auf „Zur Prüfung“. |
+| „Gültig bis“ liegt vor dem Angebotsdatum. | Datum im Angebot korrigieren. |
+| Das Angebot ist noch ein Entwurf. Eine Rechnung lässt sich erst aus einem erstellten Angebot anlegen. | Angebot zuerst erstellen. |
+| Aus Angebot … wurde bereits eine Rechnung angelegt. | Rückfrage – „Ja“ legt eine weitere Rechnung aus dem Angebot an. |
 | Reverse Charge / Innergemeinschaftliche Lieferung: Die USt-IdNr. des Empfängers ist Pflicht. | USt-IdNr. beim Empfänger eintragen. |
 | Innergemeinschaftliche Lieferung: Das Lieferland muss ein anderer EU-Staat sein. | Ländercode des Empfängers bzw. der Lieferanschrift prüfen – bei Lieferungen innerhalb Deutschlands ist der Fall „Steuerpflichtig“. |
 | Ländercode ist ungültig. | Zweistelligen Code verwenden, z. B. AT, CH, GB (nicht UK). |
@@ -631,6 +741,9 @@ steht im Protokoll. **Als Excel exportieren…** speichert die angezeigten Eintr
 | Die Datenbank … ist gerade nicht erreichbar. Die Aktion wurde nicht ausgeführt. | Kurz warten und die Aktion wiederholen. Eingaben in einer offenen Rechnungsmaske bleiben erhalten. |
 | … wurde inzwischen in einer anderen Sitzung geändert. … nicht gespeichert. | Siehe „Mit mehreren Personen arbeiten“: „Ja“ lädt den aktuellen Stand, „Nein“ lässt Ihre Eingaben stehen. |
 | Die Rechnungsnummer „…“ ist für diese Absendefirma bereits vergeben (z. B. inzwischen in einer anderen Sitzung finalisiert). | Vorgeschlagene Nummer übernehmen oder eine andere eingeben. |
+| … wurde inzwischen in einer anderen Sitzung als versendet markiert. | Nichts zu tun – die Liste wird aktualisiert. |
+| Die Schrift „…“ ist auf diesem Rechner nicht vorhanden – verwendet wurde „…“. | Hinweis nach dem Finalisieren; die Rechnung ist gültig. Die Einrichtung informieren. |
+| Die Vorgabedatei … wird nicht verwendet: … | Meldung beim Start: Die Vorgabe für alle Benutzer ist nicht ausreichend geschützt. Bitte die IT informieren; bis dahin gelten Ihre eigenen Einstellungen. |
 | Das PDF fehlt oder wurde verändert – es wird nicht geöffnet / gedruckt. | **Unverändert prüfen** zeigt die Einzelheiten; die Einrichtung informieren. |
 | Bitte FERDInAND aktualisieren. | Eine neuere Version hat die Datenbank schon genutzt – die aktuelle Version installieren. |
 | Die Datenbank … kann mit dieser Programmversion nicht geöffnet werden. | Meist ist Ihr Programm veraltet – die aktuelle Version installieren (die Einrichtung hat den Installer). Hilft das nicht, den Support verständigen. |

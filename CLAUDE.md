@@ -34,8 +34,9 @@ Hinweise für Claude Code. Gilt auf jedem Rechner, auf dem an diesem Repo gearbe
   Dokumenttyp. F1 (Layout), F2 (Schemaversion 8), F3 (Prüfablauf) und **F4a** (Angebot: Abläufe, PDF/A ohne XML,
   Ablage, Rechnung aus Angebot) und **F4b** (Oberfläche: gemeinsame Liste mit Spalte und Filter „Belegart“,
   Angebotsmaske, Befehle, Export, Demodaten; Konzept 7.4) umgesetzt, Version 0.9.0 (nicht ausgeliefert); von Paket B
-  der Review-Befunde sind **B1** und **B3** erledigt (Paket B abgeschlossen), **nächster Schritt F5**. Befund 10
-  (Release-Pipeline) entfällt; zurückgestellte Punkte stehen in `docs/REVIEW-BEFUNDE.md`. Zurückgestellt auf Wunsch des Nutzers: Anleitungen und
+  der Review-Befunde sind **B1** und **B3** erledigt (Paket B abgeschlossen), F5 (Anleitungen, Bildschirmfotos) erledigt,
+  **0.9.0 ausgeliefert** (2026-12-01) zum Test auf dem Terminal Server – Prüfliste im Konzept, Kapitel 13 „Stand
+  F5“. Befund 10 (Release-Pipeline) entfällt; zurückgestellte Punkte stehen in `docs/REVIEW-BEFUNDE.md`. Zurückgestellt auf Wunsch des Nutzers: Anleitungen und
   Bildschirmfotos (Layout-Editor, Maske mit Auftragsnummer und Prüfbereich, Einrichtung mit `ferdinand-update-v8.sql`)
   – vor dem Release in F5 nachziehen. Kundendokumente nie ins Repo einchecken.
 - **Code-Review vom 2026-11-29** (Stand F3): Behoben sind die beiden hohen Befunde (`1b9526c`) und am 2026-11-30 fünf
